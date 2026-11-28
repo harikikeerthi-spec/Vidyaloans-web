@@ -766,12 +766,34 @@ export default function DocumentVaultPage() {
         });
     };
 
+    const isPrimaryStudentIdentity = (type: string) => {
+        const t = type.toLowerCase();
+        return t === 'passport' || t === 'national_id' || t === 'aadhar' || t === 'aadhaar';
+    };
+
     const triggerFileInput = (docType: string) => {
+        if (!hasIdentityDocUploaded && !isPrimaryStudentIdentity(docType)) {
+            showAlert(
+                "Upload Aadhaar or Passport First",
+                "Please upload either your Aadhaar Card or Passport first. Your name will be anchored from that document, and subsequent documents will be verified against it.",
+                "warning"
+            );
+            return;
+        }
         const input = document.getElementById(`file-input-${docType}`) as HTMLInputElement;
         if (input) input.click();
     };
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, docType: string, docName?: string) => {
+        if (!hasIdentityDocUploaded && !isPrimaryStudentIdentity(docType)) {
+            showAlert(
+                "Upload Aadhaar or Passport First",
+                "Please upload either your Aadhaar Card or Passport first before uploading other documents.",
+                "warning"
+            );
+            e.target.value = "";
+            return;
+        }
         const file = e.target.files?.[0];
         if (!file || !user?.id) {
             showAlert("Information Missing", "File or user information is missing.", "warning");
@@ -1828,54 +1850,6 @@ export default function DocumentVaultPage() {
                                 </div>
                             </div>
                         )}
-
-                        {/* "What we need from you" action panel */}
-                        {(() => {
-                            const actionItems = allRequiredDocs
-                                .filter((req) => req.required !== false)
-                                .map((req) => {
-                                    const existing = findDocForRequirement(req.type);
-                                    const st = existing?.status;
-                                    const reason = existing?.verificationMetadata?.rejectionReason || existing?.rejectionReason || "";
-                                    if (!existing?.uploaded) return { req, state: "Not uploaded" as const, reason: "" };
-                                    if (st === "rejected" || st === "reupload_requested") {
-                                        return { req, state: st === "reupload_requested" ? ("Re-upload requested" as const) : ("Rejected" as const), reason };
-                                    }
-                                    return null;
-                                })
-                                .filter(Boolean) as { req: any; state: "Not uploaded" | "Rejected" | "Re-upload requested"; reason: string }[];
-
-                            if (actionItems.length === 0) return null;
-                            return (
-                                <div className="mb-8 p-5 bg-amber-50/70 border border-amber-200 rounded-2xl">
-                                    <div className="flex items-center justify-between gap-2 mb-3">
-                                        <h3 className="text-sm font-bold text-amber-950 flex items-center gap-2">
-                                            <span className="material-symbols-outlined text-[18px] text-amber-600">assignment_late</span>
-                                            What we need from you ({actionItems.length})
-                                        </h3>
-                                        <span className="text-[11px] font-semibold text-amber-800">All required items must be verified before bank review</span>
-                                    </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                        {actionItems.map(({ req, state, reason }) => (
-                                            <div key={req.type} className="bg-white rounded-xl p-3 border border-amber-200/80 flex items-center justify-between gap-3">
-                                                <div className="min-w-0">
-                                                    <p className="text-xs font-bold text-gray-900 truncate">{req.label}</p>
-                                                    <p className={`text-[11px] font-medium ${state === "Not uploaded" ? "text-slate-500" : "text-rose-600"}`}>
-                                                        {state}{reason ? `: ${reason}` : ""}
-                                                    </p>
-                                                </div>
-                                                <button
-                                                    onClick={() => document.getElementById(`file-input-${req.type}`)?.click()}
-                                                    className="px-3 py-1.5 bg-[#6605c7] hover:bg-[#5504a6] text-white text-[11px] font-bold rounded-lg shrink-0 cursor-pointer"
-                                                >
-                                                    {state === "Not uploaded" ? "Upload" : "Re-upload"}
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })()}
 
                         {/* <div className="mb-12">
                             <div className="bg-gradient-to-br from-[#004791] to-[#0b84ff] rounded-[32px] p-8 text-white relative overflow-hidden shadow-2xl shadow-blue-500/20">

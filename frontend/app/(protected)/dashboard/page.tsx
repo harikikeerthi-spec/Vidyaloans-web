@@ -990,7 +990,6 @@ export default function DashboardPage() {
                                                                     <span className="font-semibold text-gray-700">₹{app.amount?.toLocaleString("en-IN")}</span>
                                                                     {app.universityName && <span>• {app.universityName}</span>}
                                                                     {app.country && <span>• {app.country}</span>}
-
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -1000,8 +999,8 @@ export default function DashboardPage() {
                                                         <div className="flex-1 bg-gray-100 rounded-full h-1.5">
                                                             <div
                                                                 className={`h-1.5 rounded-full transition-all duration-700 ${isSanctionedOrDisbursed
-                                                                        ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                                                                        : 'bg-gradient-to-r from-[#6605c7] to-purple-400'
+                                                                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                                                                    : 'bg-gradient-to-r from-[#6605c7] to-purple-400'
                                                                     }`}
                                                                 style={{ width: `${getDynamicProgress(app, data.documents, data.profile)}%` }}
                                                             />

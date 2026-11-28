@@ -33,6 +33,8 @@ export const HttpApiPaths = {
         logout: () => `${HTTP_API_PREFIX}/auth/logout`,
         dashboard: () => `${HTTP_API_PREFIX}/auth/dashboard`,
         dashboardData: () => `${HTTP_API_PREFIX}/auth/dashboard-data`,
+        dashboardDataByUser: (userId: string) =>
+            `${HTTP_API_PREFIX}/auth/dashboard-data/${enc(userId)}`,
         updateDetails: () => `${HTTP_API_PREFIX}/auth/update-details`,
         requestEmailChange: () => `${HTTP_API_PREFIX}/auth/request-email-change`,
         confirmEmailChange: () => `${HTTP_API_PREFIX}/auth/confirm-email-change`,

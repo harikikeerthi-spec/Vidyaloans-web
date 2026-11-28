@@ -422,6 +422,7 @@ export async function initializeCsrf(forceRefresh = false): Promise<string | nul
             const res = await fetch(`${API_URL}/csrf-token`, {
                 method: "GET",
                 credentials: "include",
+                cache: "no-store",
             });
             if (!res.ok) return null;
             const data = await res.json();
@@ -737,10 +738,7 @@ export const authApi = {
         }),
 
     getDashboardData: (userId: string) =>
-        apiFetch(HttpApiPaths.auth.dashboardData(), {
-            method: "POST",
-            body: JSON.stringify({ userId }),
-        }),
+        apiFetch(HttpApiPaths.auth.dashboardDataByUser(userId)),
 
     updateDetails: (email: string, details: {
         firstName?: string;

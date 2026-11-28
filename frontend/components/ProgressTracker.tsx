@@ -415,23 +415,19 @@ export default function ProgressTracker({
                 </div>
             </div>
 
-            {/* Timeline */}
-            <div className={`relative px-2 ${compact ? 'mb-10' : 'mb-12'} select-none overflow-x-auto custom-scrollbar`}>
-                <div className="min-w-[640px] relative pb-4">
-                    {/* Background Line */}
-                    <div className="absolute top-5 left-0 right-0 h-[2px] bg-gray-100 rounded-full mx-6" />
+            {/* Timeline (no horizontal scroll, full labels in flow) */}
+            <div className={`relative px-1 ${compact ? 'mb-2' : 'mb-4'} select-none`}>
+                <div className="relative w-full">
+                    {/* Background Line (desktop 8-col row) */}
+                    <div className="hidden sm:block absolute top-5 left-[6%] right-[6%] h-[2px] bg-gray-100 rounded-full" />
 
                     {/* Active Progress Line */}
                     <div
-                        className={`absolute top-5 left-0 h-[3px] rounded-full mx-6 transition-all duration-1000 ease-out ${
-                            isDisbursedOrClosed || isSanctionedOrApproved
-                                ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_10px_rgba(16,185,129,0.3)]'
-                                : 'bg-[#6605c7] shadow-[0_0_10px_rgba(102,5,199,0.3)]'
-                        }`}
-                        style={{ width: `calc(${calculatedProgress}% - 48px)` }}
+                        className="hidden sm:block absolute top-5 left-[6%] h-[3px] rounded-full transition-all duration-1000 ease-out bg-gradient-to-r from-indigo-600 to-[#6605c7] shadow-[0_0_10px_rgba(102,5,199,0.25)]"
+                        style={{ width: `${Math.max(0, Math.min(88, (calculatedProgress / 100) * 88))}%` }}
                     />
 
-                    <div className="relative flex justify-between">
+                    <div className="relative grid grid-cols-4 sm:grid-cols-8 gap-x-1 gap-y-4">
                         {STAGES_LIST.map((stage) => {
                             const isCompleted = stage.order <= maxCompletedOrder;
                             const isCurrent = !isCompleted && Boolean(currentStage) && stage.id === currentStageKey;
@@ -439,13 +435,13 @@ export default function ProgressTracker({
                             const stageTimestampFormatted = formatToIST(stageTimestamp);
 
                             return (
-                                <div key={stage.id} className="flex flex-col items-center group relative" style={{ width: '48px' }}>
+                                <div key={stage.id} className="flex flex-col items-center group relative min-w-0">
                                     {/* Step Circle */}
                                     <div className={`
-                                        w-10 h-10 rounded-full flex items-center justify-center z-10 transition-all duration-500 border-2
-                                        ${isCompleted ? 'bg-emerald-500 border-emerald-100 text-white shadow-lg shadow-emerald-500/10' :
-                                            isCurrent ? 'bg-white border-[#6605c7] text-[#6605c7] shadow-lg shadow-[#6605c7]/10 scale-110' :
-                                                'bg-white border-gray-100 text-gray-300'}
+                                        w-10 h-10 rounded-full flex items-center justify-center z-10 transition-all duration-500 border-2 shrink-0
+                                        ${isCompleted ? 'bg-[#6605c7] border-purple-200 text-white shadow-md shadow-[#6605c7]/15' :
+                                            isCurrent ? 'bg-violet-50 border-[#6605c7] text-[#6605c7] shadow-md shadow-[#6605c7]/15 scale-105' :
+                                                'bg-white border-gray-200 text-gray-300'}
                                     `}>
                                         <span className={`material-symbols-outlined text-[18px] ${isCurrent ? 'animate-pulse' : ''}`}>
                                             {isCompleted ? 'check' : stage.icon}
@@ -453,12 +449,12 @@ export default function ProgressTracker({
                                     </div>
 
                                     {/* Label & Completion Timestamp */}
-                                    <div className="absolute top-12 whitespace-nowrap text-center flex flex-col items-center">
-                                        <span className={`text-[10px] font-bold uppercase tracking-tighter ${isCompleted ? 'text-emerald-600' : isCurrent ? 'text-[#6605c7]' : 'text-gray-400'}`}>
+                                    <div className="mt-2 text-center flex flex-col items-center px-0.5 min-w-0">
+                                        <span className={`text-[10px] font-bold uppercase tracking-tight leading-tight break-words ${isCompleted ? 'text-indigo-700' : isCurrent ? 'text-[#6605c7]' : 'text-gray-400'}`}>
                                             {stage.label}
                                         </span>
                                         {stageTimestampFormatted && (
-                                            <div className="text-[8px] leading-tight text-gray-400 font-bold tracking-wider mt-1 select-none tabular-nums text-center">
+                                            <div className="text-[8px] leading-tight text-gray-400 font-semibold tracking-wide mt-1 select-none tabular-nums text-center">
                                                 <div>{stageTimestampFormatted.date}</div>
                                                 <div className="text-gray-400/80 font-medium mt-0.5">{stageTimestampFormatted.time}</div>
                                             </div>

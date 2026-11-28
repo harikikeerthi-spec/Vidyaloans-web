@@ -60,10 +60,20 @@ const getActivityColor = (type: string): { bg: string; text: string; border: str
   return colorMap[type] || { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-100" };
 };
 
+const parseUtcTimestamp = (dateStr: string): Date => {
+  const raw = String(dateStr).trim();
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  if (hasTz) return new Date(raw);
+  // Treat bare ISO/SQL timestamps from Postgres/Supabase as UTC
+  const normalized = raw.includes("T") ? `${raw}Z` : `${raw.replace(" ", "T")}Z`;
+  return new Date(normalized);
+};
+
 const formatRelativeTime = (dateStr: string): string => {
   if (!dateStr) return "Just now";
   try {
-    const date = new Date(dateStr);
+    const date = parseUtcTimestamp(dateStr);
+    if (isNaN(date.getTime())) return "Just now";
     const now = new Date();
     const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
@@ -71,7 +81,7 @@ const formatRelativeTime = (dateStr: string): string => {
     if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m ago`;
     if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h ago`;
     if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)}d ago`;
-    return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   } catch {
     return "Just now";
   }
