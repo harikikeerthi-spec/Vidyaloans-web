@@ -8,6 +8,7 @@ import Link from "next/link";
 import DynamicBlogEditor from "@/components/DynamicBlogEditor";
 import AdminBlogBuilder from "@/components/AdminBlogBuilder";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { parseUTCDate } from "@/lib/utils";
 
 type BlockType =
   | "heading"
@@ -2371,7 +2372,7 @@ export default function ITBlogsPage() {
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/(^-|-$)/g, "");
 
-      const isAdminApprover = user?.role === "admin" || user?.role === "super_admin";
+      const isAdminApprover = ["admin", "super_admin", "it", "it_admin"].includes((user?.role || "").toLowerCase());
       const payload = {
         title: blogTitle,
         slug: finalSlug,
@@ -2731,6 +2732,7 @@ export default function ITBlogsPage() {
                     <th className="px-4 py-4">Article & Public Link</th>
                     <th className="px-6 py-4">Category</th>
                     <th className="px-6 py-4">Author</th>
+                    <th className="px-6 py-4">Created</th>
                     <th className="px-6 py-4">Status</th>
                     <th className="px-6 py-4 text-center">Actions & Links</th>
                   </tr>
@@ -2738,7 +2740,7 @@ export default function ITBlogsPage() {
                 <tbody className="divide-y divide-slate-50">
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="px-8 py-20 text-center text-slate-400">
+                      <td colSpan={7} className="px-8 py-20 text-center text-slate-400">
                         <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                         <p className="text-xs font-bold">Loading blog articles...</p>
                       </td>
@@ -2810,6 +2812,24 @@ export default function ITBlogsPage() {
                               {blog.authorName || "IT Staff"}
                             </span>
                           </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            {(() => {
+                              const rawDate = blog.createdAt || blog.publishedAt;
+                              if (!rawDate) return <span className="text-xs text-slate-400">—</span>;
+                              const d = parseUTCDate(rawDate);
+                              if (isNaN(d.getTime())) return <span className="text-xs text-slate-400">—</span>;
+                              return (
+                                <div className="text-xs">
+                                  <div className="font-semibold text-slate-700">
+                                    {d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" })}
+                                  </div>
+                                  <div className="text-[11px] text-slate-400">
+                                    {d.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true })}
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </td>
                           <td className="px-6 py-4">
                             {(() => {
                               const isPub = blog.isPublished !== undefined ? blog.isPublished : blog.published;
@@ -2853,15 +2873,14 @@ export default function ITBlogsPage() {
                               </Link>
                               {(() => {
                                 const isPub = blog.isPublished !== undefined ? blog.isPublished : blog.published;
-                                const isAdminApprover = user?.role === "admin" || user?.role === "super_admin";
+                                const isAdminApprover = ["admin", "super_admin", "it", "it_admin"].includes((user?.role || "").toLowerCase());
                                 const lockLive = Boolean(isPub && !isAdminApprover);
                                 return (
                                   <>
                                     <button
                                       onClick={() => handleEditBlog(blog)}
-                                      disabled={lockLive}
-                                      title={lockLive ? "Live published posts require Admin unpublish before editing" : "Edit draft"}
-                                      className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl transition-all border border-indigo-200 cursor-pointer flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                                      title="Edit blog"
+                                      className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl transition-all border border-indigo-200 cursor-pointer flex items-center gap-1"
                                     >
                                       <span className="material-symbols-outlined text-[14px]" aria-hidden="true">edit</span>
                                       Edit
@@ -2885,7 +2904,7 @@ export default function ITBlogsPage() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={6} className="px-8 py-20 text-center text-slate-400">
+                      <td colSpan={7} className="px-8 py-20 text-center text-slate-400">
                         <span className="material-symbols-outlined text-4xl mb-2">newspaper</span>
                         <p className="text-xs font-bold uppercase tracking-wider">No Blog Articles Found</p>
                       </td>

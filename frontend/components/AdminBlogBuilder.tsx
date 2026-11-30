@@ -2203,6 +2203,17 @@ export default function AdminBlogBuilder({ onBack, onPublished, backHref = "/it/
         setSaveStatus("Unsaved");
     };
 
+    const moveBlock = (index: number, direction: "up" | "down") => {
+        setBlocks((prev) => {
+            const targetIndex = direction === "up" ? index - 1 : index + 1;
+            if (targetIndex < 0 || targetIndex >= prev.length) return prev;
+            const next = [...prev];
+            [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+            return next;
+        });
+        setSaveStatus("Unsaved");
+    };
+
     const duplicateBlock = (id: string) => {
         setBlocks((prev) => {
             const index = prev.findIndex((b) => b.id === id);
@@ -6430,8 +6441,30 @@ export default function AdminBlogBuilder({ onBack, onPublished, backHref = "/it/
                                             {/* Block Controls */}
                                             <div className="absolute -top-3 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                                                 <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); moveBlock(index, "up"); }}
+                                                    disabled={index === 0}
+                                                    title="Move block up"
+                                                    aria-label="Move block up"
+                                                    className="px-2 py-1 bg-white border border-slate-200 rounded text-xs shadow-xs hover:bg-slate-50 text-slate-700 flex items-center disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                                                >
+                                                    <span className="material-symbols-outlined text-xs">arrow_upward</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); moveBlock(index, "down"); }}
+                                                    disabled={index === blocks.length - 1}
+                                                    title="Move block down"
+                                                    aria-label="Move block down"
+                                                    className="px-2 py-1 bg-white border border-slate-200 rounded text-xs shadow-xs hover:bg-slate-50 text-slate-700 flex items-center disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                                                >
+                                                    <span className="material-symbols-outlined text-xs">arrow_downward</span>
+                                                </button>
+                                                <button
+                                                    type="button"
                                                     onClick={() => openEditModal(block)}
-                                                    className="px-2 py-1 bg-white border border-slate-200 rounded text-xs shadow-xs hover:bg-slate-50 text-slate-700 flex items-center"
+                                                    title="Edit block"
+                                                    className="px-2 py-1 bg-white border border-slate-200 rounded text-xs shadow-xs hover:bg-slate-50 text-slate-700 flex items-center cursor-pointer"
                                                 >
                                                     <span className="material-symbols-outlined text-xs">edit</span>
                                                 </button>

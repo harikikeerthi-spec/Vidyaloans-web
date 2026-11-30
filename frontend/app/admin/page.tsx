@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { adminApi, assignmentApi, staffProfileApi, referenceApi, documentApi } from "@/lib/api";
 import { format, formatDistanceToNow } from "date-fns";
+import { formatIST } from "@/lib/utils";
 import ChatInterface from "@/components/Chat/ChatInterface";
 import CampaignsDashboard from "@/components/Admin/CampaignsDashboard";
 import AdminBanksSection from "@/components/Admin/AdminBanksSection";
@@ -2657,7 +2658,7 @@ export default function AdminDashboardPage() {
                                             ) : pagedAuditLogs.length > 0 ? pagedAuditLogs.map((log: any, i: number) => (
                                                 <tr key={i} className="hover:bg-slate-50 transition-colors text-xs">
                                                     <td className="px-4 py-3 text-slate-500 tabular-nums">
-                                                        {format(new Date(log.createdAt), 'MMM d, yyyy · HH:mm')}
+                                                        {formatIST(log.createdAt, true)}
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         <span className={`px-2 py-0.5 rounded text-[10px] font-medium capitalize ${log.action === 'create' ? 'bg-emerald-50 text-emerald-700' : log.action === 'delete' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>
@@ -4292,7 +4293,7 @@ export default function AdminDashboardPage() {
                                                         </span>
                                                     </td>
                                                     <td className="px-4 py-2.5 text-[10px] text-slate-500">
-                                                        {item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-IN') : '—'}
+                                                        {item.createdAt ? formatIST(item.createdAt, true) : '—'}
                                                     </td>
                                                     <td className="px-4 py-2.5 text-right font-semibold text-slate-900 text-xs tabular-nums">
                                                         {item.views || 0} UITS

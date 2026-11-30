@@ -1000,8 +1000,8 @@ export class BlogService {
     let query = this.db
       .from('Blog')
       .select('id, title, slug, excerpt, content, category, authorName, authorImage, authorRole, featuredImage, readTime, views, isFeatured, isPublished, publishedAt, createdAt, tags:BlogTag(tag:Tag(name))', { count: 'exact' })
-      .order('isFeatured', { ascending: false })
-      .order('publishedAt', { ascending: false })
+      .order('createdAt', { ascending: false })
+      .order('publishedAt', { ascending: false, nullsFirst: false })
       .range(offset, offset + limit - 1);
 
     if (category) query = query.eq('category', category);

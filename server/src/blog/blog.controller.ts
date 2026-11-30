@@ -346,7 +346,7 @@ export class BlogController {
 
     private isAdminRole(user: any): boolean {
         const role = (user?.role || '').toLowerCase();
-        return role === 'admin' || role === 'super_admin';
+        return role === 'admin' || role === 'super_admin' || role === 'it' || role === 'it_admin';
     }
 
     private assertEditorialContributor(user: any): void {
@@ -504,16 +504,21 @@ export class BlogController {
             if (!existing) {
                 throw new NotFoundException('Blog not found');
             }
-            if (existing.isPublished || existing.status === 'published') {
-                throw new ForbiddenException('Live published posts cannot be edited directly by IT/Staff; request Admin to unpublish first');
-            }
             if (body.isPublished === true || body.published === true || body.status === 'published') {
                 throw new ForbiddenException('Only Admins can publish blog posts; submit for approval instead');
             }
-            updatePayload.isPublished = false;
-            updatePayload.published = false;
-            if (body.submitForApproval || body.status === 'pending') {
-                updatePayload.status = 'pending';
+            if (existing.isPublished || existing.status === 'published') {
+                updatePayload.isPublished = Boolean(existing.isPublished);
+                updatePayload.published = Boolean(existing.isPublished);
+                if (existing.status) {
+                    updatePayload.status = existing.status;
+                }
+            } else {
+                updatePayload.isPublished = false;
+                updatePayload.published = false;
+                if (body.submitForApproval || body.status === 'pending') {
+                    updatePayload.status = 'pending';
+                }
             }
         }
 
