@@ -4,6 +4,28 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { fetchTopGoogleReviews } from "@/lib/googleReviews";
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://vidyaloans.in").replace(/\/$/, "");
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+    const knownSlugs = new Set<string>(Object.keys(banks));
+    try {
+        const backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:5000";
+        const res = await fetch(`${backendUrl}/api/reference/banks`, { next: { revalidate: 3600 } });
+        const json = await res.json();
+        const list = json?.data || [];
+        if (Array.isArray(list)) {
+            list.forEach((b: any) => {
+                if (b?.shortName) knownSlugs.add(String(b.shortName).toLowerCase());
+            });
+        }
+    } catch {
+        // Fallback to static bank slugs
+    }
+    return Array.from(knownSlugs).map((slug) => ({ slug }));
+}
+
 interface Props {
     params: Promise<{
         slug: string;
@@ -31,10 +53,10 @@ export async function generateMetadata({ params }: Props) {
     const description = dbBank ? (dbBank.features?.[0] || `Get customized education loans from ${dbBank.name}.`) : (banks[slug]?.description || "");
 
     return {
-        title: `${name} Education Loan - Interest Rates & Eligibility`,
+        title: `${name} Education Loan: Interest Rate, Eligibility | VidyaLoans`,
         description: description,
         alternates: {
-            canonical: `/bank/${slug}`,
+            canonical: `${SITE_URL}/bank/${slug}`,
         },
     };
 }

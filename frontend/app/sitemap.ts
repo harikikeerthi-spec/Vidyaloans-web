@@ -2,7 +2,7 @@ import { MetadataRoute } from 'next';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://vidyaloans.in').replace(/\/$/, '');
-  const currentDate = new Date().toISOString();
+  const staticLastModified = '2026-11-28T00:00:00.000Z';
 
   const routes = [
     { url: '', priority: 1.0, changeFrequency: 'daily' as const },
@@ -40,7 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const sitemapEntries: MetadataRoute.Sitemap = routes.map((route) => ({
     url: `${baseUrl}${route.url}`,
-    lastModified: currentDate,
+    lastModified: staticLastModified,
     changeFrequency: route.changeFrequency,
     priority: route.priority,
   }));
@@ -61,7 +61,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           if (slug && b.isPublished !== false) {
             sitemapEntries.push({
               url: `${baseUrl}/blog/${slug}`,
-              lastModified: b.updatedAt || b.publishedAt || currentDate,
+              lastModified: b.updatedAt || b.publishedAt || b.createdAt || staticLastModified,
               changeFrequency: 'weekly',
               priority: 0.8,
             });

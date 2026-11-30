@@ -86,7 +86,7 @@ export function trackUserLogout() {
 export function trackLeadConversion(formName: string, details?: Record<string, any>) {
   if (typeof window === "undefined") return;
 
-  // 1. Google Tag Manager dataLayer event
+  // Fire via dataLayer for GTM (avoids duplicate generate_lead hits from both dataLayer + gtag)
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push({
     event: "generate_lead",
@@ -97,17 +97,10 @@ export function trackLeadConversion(formName: string, details?: Record<string, a
     ...details,
   });
 
-  // 2. Direct GA4 & Google Ads gtag calls if gtag is present
-  if (typeof window.gtag === "function") {
-    window.gtag("event", "generate_lead", {
-      event_category: "Leads",
-      event_label: formName,
-      form_name: formName,
-      ...details,
-    });
-
+  // Only fire Google Ads conversion directly when an explicit conversion_id is supplied
+  if (typeof window.gtag === "function" && details?.conversion_id) {
     window.gtag("event", "conversion", {
-      send_to: details?.conversion_id,
+      send_to: details.conversion_id,
       event_category: "Leads",
       event_label: formName,
     });
