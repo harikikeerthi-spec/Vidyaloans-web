@@ -273,7 +273,21 @@ export class SiteSettingsService {
     }
   }
 
+  private readPersistedFile(): any | null {
+    try {
+      if (fs.existsSync(PERSISTENT_SETTINGS_PATH)) {
+        const raw = fs.readFileSync(PERSISTENT_SETTINGS_PATH, 'utf8');
+        return JSON.parse(raw);
+      }
+    } catch (e) {
+      this.logger.warn(`Failed to read persisted site settings file: ${e.message}`);
+    }
+    return null;
+  }
+
   async getSettings() {
+    const fileSettings = this.readPersistedFile();
+
     try {
       if ((this.prisma as any).siteSetting) {
         const settings = await this.prisma.withRetry<any>(() =>
@@ -283,20 +297,29 @@ export class SiteSettingsService {
         );
 
         if (settings) {
+          const dbTime = settings.updatedAt ? new Date(settings.updatedAt).getTime() : 0;
+          const fileTime = fileSettings?.updatedAt ? new Date(fileSettings.updatedAt).getTime() : 0;
+          const useFilePriority = fileSettings && fileTime > dbTime;
+
+          const baseMerged = useFilePriority
+            ? { ...DEFAULT_SETTINGS, ...settings, ...fileSettings }
+            : { ...DEFAULT_SETTINGS, ...(fileSettings || {}), ...settings };
+
           memorySettingsStore = cleanPlaceholderSettings({
-            ...DEFAULT_SETTINGS,
-            ...settings,
-            openRouterApiKey: settings.openRouterApiKey || process.env.OPENROUTER_API_KEY || '',
-            awsSesRegion: settings.awsSesRegion || process.env.AWS_REGION || 'ap-south-1',
-            awsSesSenderEmail: settings.awsSesSenderEmail || process.env.EMAIL_FROM_ADDRESS || 'support@vidyaloans.in',
-            awsSesAccessKey: settings.awsSesAccessKey || process.env.SMTP_USER || process.env.AWS_ACCESS_KEY_ID || '',
-            awsSesSecretKey: settings.awsSesSecretKey || process.env.SMTP_PASS || process.env.AWS_SECRET_ACCESS_KEY || '',
-            smtpHost: settings.smtpHost || process.env.SMTP_HOST || 'email-smtp.ap-south-1.amazonaws.com',
-            smtpPort: Number(settings.smtpPort) || Number(process.env.SMTP_PORT) || 587,
-            smtpUser: settings.smtpUser || process.env.SMTP_USER || '',
-            smtpPassword: settings.smtpPassword || process.env.SMTP_PASS || '',
+            ...baseMerged,
+            openRouterApiKey: baseMerged.openRouterApiKey || process.env.OPENROUTER_API_KEY || '',
+            awsSesRegion: baseMerged.awsSesRegion || process.env.AWS_REGION || 'ap-south-1',
+            awsSesSenderEmail: baseMerged.awsSesSenderEmail || process.env.EMAIL_FROM_ADDRESS || 'support@vidyaloans.in',
+            awsSesAccessKey: baseMerged.awsSesAccessKey || process.env.SMTP_USER || process.env.AWS_ACCESS_KEY_ID || '',
+            awsSesSecretKey: baseMerged.awsSesSecretKey || process.env.SMTP_PASS || process.env.AWS_SECRET_ACCESS_KEY || '',
+            smtpHost: baseMerged.smtpHost || process.env.SMTP_HOST || 'email-smtp.ap-south-1.amazonaws.com',
+            smtpPort: Number(baseMerged.smtpPort) || Number(process.env.SMTP_PORT) || 587,
+            smtpUser: baseMerged.smtpUser || process.env.SMTP_USER || '',
+            smtpPassword: baseMerged.smtpPassword || process.env.SMTP_PASS || '',
           });
-          this.persistToFile(memorySettingsStore);
+          if (!useFilePriority) {
+            this.persistToFile(memorySettingsStore);
+          }
           return memorySettingsStore;
         }
 

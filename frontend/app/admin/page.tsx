@@ -17,6 +17,7 @@ import RegistrationLeadsSection from "@/components/Admin/RegistrationLeadsSectio
 import AdminErrorLogsSection from "@/components/Admin/AdminErrorLogsSection";
 import WebmailAdminManager from "@/components/Admin/WebmailAdminManager";
 import AdminITManagement from "@/components/Admin/AdminITManagement";
+import AdminBlogsSection from "@/components/Admin/AdminBlogsSection";
 import ProgressTracker from "@/components/ProgressTracker";
 import {
     Building2,
@@ -1902,6 +1903,7 @@ export default function AdminDashboardPage() {
         { section: "system", icon: "admin_panel_settings", label: "System Control", badge: announcements.length },
         { section: "banks", icon: "account_balance", label: "Bank Partners", badge: 0 },
         { section: "countries", icon: "public", label: "Study Countries", badge: 0 },
+        { section: "blogs", icon: "newspaper", label: "Blog Management", badge: 0 },
         { section: "chat", icon: "forum", label: "Student Chat", badge: 0 },
         { section: "community", icon: "groups", label: "Community", badge: 0 },
         { section: "site_settings", icon: "settings_suggest", label: "Site Settings", badge: 0 },
@@ -4240,78 +4242,13 @@ export default function AdminDashboardPage() {
 
                     {/* ─── BLOGS DASHBOARD ──────────────────────────────────────── */}
                     {activeSection === "blogs" && (
-                        <div className="space-y-6 animate-fade-in max-w-[1400px] mx-auto">
-                            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-                                <div>
-                                    <h2 className="text-xl font-semibold text-slate-900 tracking-tight">Editorial Domain</h2>
-                                    <p className="text-slate-500 text-[11px] mt-1 font-medium flex items-center gap-1.5">
-                                        <span className="material-symbols-outlined text-[14px]">history_edu</span>
-                                        Manage platform publications and editorial timeline
-                                    </p>
-                                </div>
-                                <div className="flex gap-2 flex-wrap">
-                                    <div className="flex bg-white rounded border border-slate-200 overflow-hidden shadow-sm">
-                                        <button onClick={() => setFilterBlogTime('all')} className={`px-3 py-1.5 text-[9px] font-semibold uppercase tracking-wider transition-colors ${filterBlogTime === 'all' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>All Time</button>
-                                        <button onClick={() => setFilterBlogTime('week')} className={`px-3 py-1.5 border-l border-slate-200 text-[9px] font-semibold uppercase tracking-wider transition-colors ${filterBlogTime === 'week' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>Weekly</button>
-                                        <button onClick={() => setFilterBlogTime('month')} className={`px-3 py-1.5 border-l border-slate-200 text-[9px] font-semibold uppercase tracking-wider transition-colors ${filterBlogTime === 'month' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>Monthly</button>
-                                        <button onClick={() => setFilterBlogTime('year')} className={`px-3 py-1.5 border-l border-slate-200 text-[9px] font-semibold uppercase tracking-wider transition-colors ${filterBlogTime === 'year' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>Yearly</button>
-                                    </div>
-                                    <button onClick={() => loadData()} className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all bg-white border border-slate-200 rounded-lg shadow-sm">
-                                        <span className="material-symbols-outlined text-[20px]">refresh</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="rounded border border-slate-200 shadow-sm bg-white overflow-hidden">
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left text-xs">
-                                        <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
-                                            <tr>
-                                                <th className="px-4 py-2 font-semibold text-slate-600 text-[9px] uppercase tracking-wider">Post Metadata</th>
-                                                <th className="px-4 py-2 font-semibold text-slate-600 text-[9px] uppercase tracking-wider w-32">Status</th>
-                                                <th className="px-4 py-2 font-semibold text-slate-600 text-[9px] uppercase tracking-wider w-40">Created</th>
-                                                <th className="px-4 py-2 font-semibold text-slate-600 text-[9px] uppercase tracking-wider w-32 text-right">Engagement</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-gray-100">
-                                            {loading ? (
-                                                <tr><td colSpan={4} className="px-6 py-12 text-center">
-                                                    <div className="flex flex-col items-center">
-                                                        <div className="w-10 h-10 border-4 border-[#6605c7]/10 border-t-[#6605c7] rounded-full animate-spin mb-3" />
-                                                        <p className="text-[12px] font-bold text-slate-500">Loading publications...</p>
-                                                    </div>
-                                                </td></tr>
-                                            ) : filteredData.length > 0 ? filteredData.map((item: any, idx: number) => (
-                                                <tr key={idx} className="hover:bg-slate-50/50 transition-colors group">
-                                                    <td className="px-4 py-2.5">
-                                                        <p className="text-xs font-semibold text-slate-900 leading-tight mb-0.5">{item.title}</p>
-                                                        <p className="text-[10px] text-slate-500">Writer: {item.authorName}</p>
-                                                    </td>
-                                                    <td className="px-4 py-2.5">
-                                                        <span className={`px-2 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider border ${item.isPublished ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                                                            {item.isPublished ? 'Live' : 'Draft'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-2.5 text-[10px] text-slate-500">
-                                                        {item.createdAt ? formatIST(item.createdAt, true) : '—'}
-                                                    </td>
-                                                    <td className="px-4 py-2.5 text-right font-semibold text-slate-900 text-xs tabular-nums">
-                                                        {item.views || 0} UITS
-                                                    </td>
-                                                </tr>
-                                            )) : (
-                                                <tr>
-                                                    <td colSpan={4} className="px-6 py-16 text-center">
-                                                        <span className="material-symbols-outlined text-4xl mb-3 opacity-20 block">history_edu</span>
-                                                        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">No matching posts found</p>
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
+                        <AdminBlogsSection
+                            blogs={data}
+                            loading={loading}
+                            filterTime={filterBlogTime}
+                            onFilterTimeChange={setFilterBlogTime}
+                            onRefresh={() => loadData()}
+                        />
                     )}
 
                     {/* ─── Application Detail Drawer ────────────────────────────────── */}

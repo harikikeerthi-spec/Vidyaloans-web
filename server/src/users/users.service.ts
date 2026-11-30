@@ -3499,6 +3499,16 @@ export class UsersService implements OnModuleInit {
   }
 
   async deleteUser(userId: string) {
+    // Clean up AuditLog rows referencing this user first (AuditLog.initiatedBy is NOT NULL with onDelete: SetNull)
+    const { error: auditErr } = await this.db
+      .from('AuditLog')
+      .delete()
+      .eq('initiatedBy', userId);
+
+    if (auditErr) {
+      console.warn(`[UsersService.deleteUser] Non-fatal error cleaning AuditLog for ${userId}:`, auditErr.message);
+    }
+
     const { error } = await this.db
       .from('User')
       .delete()
@@ -3506,9 +3516,10 @@ export class UsersService implements OnModuleInit {
 
     if (error) {
       console.error(`[UsersService.deleteUser] Error deleting user ${userId}:`, error);
-      throw error;
+      throw new Error(error.message || 'Database error deleting user');
     }
 
+    this.clearCache();
     return { success: true };
   }
 

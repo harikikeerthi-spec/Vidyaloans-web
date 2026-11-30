@@ -286,19 +286,11 @@ export default function SiteSettingsSection() {
       const res = await adminApi.getSiteSettings();
       if (res && res.data) {
         const cleaned = cleanSettingsData(res.data);
-        // Smart merge: ensure full 4,600+ domain list is present in the UI along with any DB custom domains
-        const dbDomains = (cleaned.blockedDomains || "")
-          .split(/[\n,]+/)
-          .map((d: string) => d.trim().toLowerCase())
-          .filter(Boolean);
-        const defaultDomains = DEFAULT_BLOCKED_DOMAINS.split(", ").map((d: string) => d.trim().toLowerCase());
-        const mergedSet = new Set([...defaultDomains, ...dbDomains]);
-        const fullBlocked = Array.from(mergedSet).sort().join(", ");
-
+        const hasSavedBlocked = typeof cleaned.blockedDomains === "string" && cleaned.blockedDomains.trim().length > 0;
         const mergedForm: SiteSettings = {
           ...DEFAULT_FORM,
           ...cleaned,
-          blockedDomains: fullBlocked,
+          blockedDomains: hasSavedBlocked ? cleaned.blockedDomains : DEFAULT_BLOCKED_DOMAINS,
         };
 
         setForm(mergedForm);
@@ -352,6 +344,9 @@ export default function SiteSettingsSection() {
     try {
       const payload = cleanSettingsData(form) as SiteSettings;
       const res = await adminApi.updateSiteSettings(payload);
+      if (res && res.success === false) {
+        throw new Error(res.message || "Failed to save site settings");
+      }
       const updatedData = res?.data ? (cleanSettingsData(res.data) as SiteSettings) : payload;
       setForm((prev) => ({ ...prev, ...updatedData }));
       setInitialForm((prev) => ({ ...prev, ...updatedData }));

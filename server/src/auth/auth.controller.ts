@@ -1123,7 +1123,7 @@ export class AuthController {
     } catch (error: any) {
       return {
         success: false,
-        message: 'Failed to delete account',
+        message: error?.message || 'Failed to delete account',
         error: error?.message,
       };
     }
