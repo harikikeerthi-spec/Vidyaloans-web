@@ -376,7 +376,7 @@ export default function ProfilePage() {
                         </div>
 
                         {/* Account & Data Management */}
-                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-4">
+                        <div className="mt-8 bg-white rounded-xl border border-gray-100 shadow-sm p-6 space-y-4">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div className="space-y-1">
                                     <h3 className="font-bold text-gray-900 text-sm flex items-center gap-2">

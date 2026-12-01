@@ -194,7 +194,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
     const [studentsLoading, setStudentsLoading] = useState(false);
     const [eligLoading, setEligLoading] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
     const [autoStartUser, setAutoStartUser] = useState<any>(null);
     const [toast, setToast] = useState<{ message: string; type: "success" | "info" | "warning" } | null>(null);
     const [unreadChatCount, setUnreadChatCount] = useState(0);

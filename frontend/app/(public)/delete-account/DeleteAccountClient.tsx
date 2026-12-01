@@ -79,9 +79,7 @@ export default function DeleteAccountClient() {
             if (res && res.success !== false) {
                 setDirectDeleted(true);
                 setShowDirectDeleteModal(false);
-                setTimeout(() => {
-                    logout();
-                }, 3000);
+                await logout();
             } else {
                 setDirectDeleteError(res?.message || "Failed to delete account. Please try again or contact support.");
             }

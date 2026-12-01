@@ -1612,6 +1612,28 @@ export default function AdminDashboardPage() {
 
     const handleCreateUser = async (e?: React.FormEvent, isDraft = false) => {
         if (e) e.preventDefault();
+        const trimmedFirst = (newUserQuery.firstName || "").trim();
+        const trimmedLast = (newUserQuery.lastName || "").trim();
+        const trimmedEmail = (newUserQuery.email || "").trim().toLowerCase();
+        const rawDigits = (newUserQuery.mobile || "").replace(/\D/g, "");
+        const indianDigits = rawDigits.length === 12 && rawDigits.startsWith("91") ? rawDigits.slice(2) : rawDigits;
+
+        if (!trimmedFirst || trimmedFirst.length > 30) {
+            alert("Error: First Name is required and must be at most 30 characters.");
+            return;
+        }
+        if (!trimmedLast || trimmedLast.length > 30) {
+            alert("Error: Last Name is required and must be at most 30 characters.");
+            return;
+        }
+        if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(trimmedEmail)) {
+            alert("Error: Please enter a valid email address.");
+            return;
+        }
+        if (!/^[6-9]\d{9}$/.test(indianDigits)) {
+            alert("Error: Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.");
+            return;
+        }
         if (newUserQuery.role === 'bank' && (!newUserQuery.bank || !newUserQuery.bank.trim())) {
             alert("Error: Please select an Assigned Lending Bank Partner before creating the Bank Representative profile.");
             return;
@@ -1623,6 +1645,10 @@ export default function AdminDashboardPage() {
                 : "";
             const payload = {
                 ...newUserQuery,
+                firstName: trimmedFirst,
+                lastName: trimmedLast,
+                email: trimmedEmail,
+                mobile: `+91${indianDigits}`,
                 mailboxPrefix: cleanPrefix,
                 mailboxEmail: newUserQuery.mailboxEmail ? newUserQuery.mailboxEmail.trim().toLowerCase() : "",
                 isDraft
@@ -2196,7 +2222,7 @@ export default function AdminDashboardPage() {
                                 </div>
                                 <div className="flex gap-2">
                                     <button onClick={() => setShowCreateUserModal(true)} className="px-3 py-1.5 rounded bg-white border border-slate-200 text-slate-700 font-medium text-[11px] hover:bg-slate-50 hover:text-slate-900 transition-all flex items-center gap-1.5 shadow-sm">
-                                        <span className="material-symbols-outlined text-[16px]">person_add</span> User Node
+                                        <span className="material-symbols-outlined text-[16px]">person_add</span> Add Student
                                     </button>
                                 </div>
                             </div>
@@ -5568,93 +5594,108 @@ export default function AdminDashboardPage() {
                                 className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6"
                             >
                                 <div
-                                    className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"
+                                    className="absolute inset-0 bg-[rgba(15,23,42,0.35)] backdrop-blur-[6px] transition-opacity"
                                     onClick={() => setShowCreateUserModal(false)}
                                 />
-                                <div className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200/80 flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+                                <div className="relative w-full max-w-2xl bg-[#FFFFFF] rounded-2xl shadow-[0_20px_25px_-5px_rgba(15,23,42,0.08)] overflow-hidden border border-[#E2E8F0] flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
                                     {/* Modal Header */}
-                                    <div className="p-6 sm:p-8 pb-5 border-b border-slate-100 shrink-0 flex items-start justify-between gap-4 bg-slate-50/50">
-                                        <div className="flex items-center gap-3.5">
-                                            <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0 shadow-xs">
-                                                <span className="material-symbols-outlined text-2xl">
+                                    <div className="px-7 pt-6 pb-5 border-b border-[#F1F5F9] shrink-0 flex items-start justify-between gap-4 bg-[#FFFFFF]">
+                                        <div className="flex items-start gap-3.5">
+                                            <div className="w-11 h-11 rounded-[12px] bg-[#EEF2FF] text-[#3730A3] ring-4 ring-[#EEF2FF]/60 flex items-center justify-center shrink-0">
+                                                <span className="material-symbols-outlined text-[22px]">
                                                     {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'badge' :
                                                         newUserQuery.role === 'agent' ? 'support_agent' :
                                                             newUserQuery.role === 'bank' ? 'account_balance' : 'school'}
                                                 </span>
                                             </div>
                                             <div>
-                                                <h3 id="create-user-modal-title" className="text-xl sm:text-2xl font-bold font-display text-slate-900 tracking-tight flex items-center gap-2">
+                                                <h3 id="create-user-modal-title" className="text-lg sm:text-xl font-bold font-display text-[#1E293B] tracking-tight leading-snug">
                                                     {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'Create Staff Profile' :
                                                         newUserQuery.role === 'agent' ? 'Create Agent Partner Profile' :
                                                             newUserQuery.role === 'bank' ? 'Create Bank Representative Profile' : 'Create Student Profile'}
                                                 </h3>
-                                                <p className="text-xs sm:text-sm font-normal text-slate-500 mt-0.5">
-                                                    {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'Register and onboard a new loan processing officer, verification staff, or team lead.' :
-                                                        newUserQuery.role === 'agent' ? 'Register a new education consultant or referral channel partner.' :
-                                                            newUserQuery.role === 'bank' ? 'Register a new lending partner officer or bank representative.' :
-                                                                'Comprehensive registration and account setup for study abroad student applicants.'}
-                                                </p>
+                                                {newUserQuery.role && newUserQuery.role !== 'user' && newUserQuery.role !== 'student' && (
+                                                    <p className="text-[13px] font-normal text-[#64748B] mt-0.5 leading-relaxed">
+                                                        {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'Register and onboard a new loan processing officer, verification staff, or team lead.' :
+                                                            newUserQuery.role === 'agent' ? 'Register a new education consultant or referral channel partner.' :
+                                                                newUserQuery.role === 'bank' ? 'Register a new lending partner officer or bank representative.' :
+                                                                    ''}
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
 
-                                        {/* Accessible Large Close Button (48x48px target) outside form inputs */}
+                                        {/* Close Button (32x32px circular target) */}
                                         <button
                                             type="button"
                                             onClick={() => setShowCreateUserModal(false)}
                                             aria-label="Close dialog"
-                                            className="w-12 h-12 -mr-2 -mt-2 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer shrink-0"
+                                            className="w-8 h-8 rounded-full flex items-center justify-center text-[#64748B] hover:text-[#1E293B] hover:bg-[#F1F5F9] transition-colors focus:outline-none focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] cursor-pointer shrink-0 mt-0.5"
                                         >
-                                            <span className="material-symbols-outlined text-2xl" aria-hidden="true">close</span>
+                                            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
                                         </button>
                                     </div>
 
                                     {/* Modal Body */}
-                                    <div className="overflow-y-auto no-scrollbar p-6 sm:p-8 space-y-6">
+                                    <div className="overflow-y-auto no-scrollbar px-7 py-6 space-y-6 bg-[#FFFFFF]">
                                         <form id="student-creation-form" onSubmit={handleCreateUser} className="space-y-6">
                                             <section>
-                                                <div className="inline-flex items-center gap-2 mb-5 text-indigo-600 font-bold text-xs uppercase tracking-widest leading-none">
-                                                    <span className="material-symbols-outlined text-base">face</span>
-                                                    <span>Basic Information</span>
+                                                <div className="flex items-center gap-3 mb-5">
+                                                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#475569] whitespace-nowrap">
+                                                        Basic Information
+                                                    </span>
+                                                    <div className="h-px flex-1 bg-[#F1F5F9]" />
                                                 </div>
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                                                     <div>
-                                                        <label htmlFor="create-user-first-name" className="text-xs font-bold text-slate-700 mb-1.5 block">
-                                                            First Name <span className="text-rose-500">*</span>
-                                                        </label>
+                                                        <div className="flex items-center justify-between mb-1.5">
+                                                            <label htmlFor="create-user-first-name" className="text-[13px] font-medium text-[#1E293B]">
+                                                                First Name <span className="text-[#4F46E5]">*</span>
+                                                            </label>
+                                                            <span className="text-[11px] text-[#94A3B8] tabular-nums">
+                                                                {(newUserQuery.firstName || "").length}/30
+                                                            </span>
+                                                        </div>
                                                         <input
                                                             id="create-user-first-name"
                                                             required
                                                             type="text"
+                                                            maxLength={30}
                                                             value={newUserQuery.firstName}
-                                                            onChange={e => setNewUserQuery({ ...newUserQuery, firstName: e.target.value })}
-                                                            className="w-full min-h-[48px] px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400"
+                                                            onChange={e => setNewUserQuery({ ...newUserQuery, firstName: e.target.value.slice(0, 30) })}
+                                                            className="w-full h-[44px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
                                                             placeholder="E.g. Hari"
                                                         />
                                                     </div>
                                                     <div>
-                                                        <label htmlFor="create-user-last-name" className="text-xs font-bold text-slate-700 mb-1.5 block">
-                                                            Last Name <span className="text-rose-500">*</span>
-                                                        </label>
+                                                        <div className="flex items-center justify-between mb-1.5">
+                                                            <label htmlFor="create-user-last-name" className="text-[13px] font-medium text-[#1E293B]">
+                                                                Last Name <span className="text-[#4F46E5]">*</span>
+                                                            </label>
+                                                            <span className="text-[11px] text-[#94A3B8] tabular-nums">
+                                                                {(newUserQuery.lastName || "").length}/30
+                                                            </span>
+                                                        </div>
                                                         <input
                                                             id="create-user-last-name"
                                                             required
                                                             type="text"
+                                                            maxLength={30}
                                                             value={newUserQuery.lastName}
-                                                            onChange={e => setNewUserQuery({ ...newUserQuery, lastName: e.target.value })}
-                                                            className="w-full min-h-[48px] px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400"
+                                                            onChange={e => setNewUserQuery({ ...newUserQuery, lastName: e.target.value.slice(0, 30) })}
+                                                            className="w-full h-[44px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
                                                             placeholder="E.g. Kalyan"
                                                         />
                                                     </div>
                                                 </div>
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 mt-4">
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 mt-4">
                                                     <div>
-                                                        <label htmlFor="create-user-email" className="text-xs font-bold text-slate-700 mb-1.5 block">
-                                                            Email Address <span className="text-rose-500">*</span>
+                                                        <label htmlFor="create-user-email" className="text-[13px] font-medium text-[#1E293B] mb-1.5 block">
+                                                            Email Address <span className="text-[#4F46E5]">*</span>
                                                         </label>
                                                         <div className="relative flex items-center">
-                                                            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-2 pointer-events-none text-slate-400">
+                                                            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
                                                                 <span className="material-symbols-outlined text-[18px]">mail</span>
-                                                                <span className="w-px h-4 bg-slate-300"></span>
                                                             </div>
                                                             <input
                                                                 id="create-user-email"
@@ -5662,30 +5703,44 @@ export default function AdminDashboardPage() {
                                                                 type="email"
                                                                 value={newUserQuery.email}
                                                                 onChange={e => setNewUserQuery({ ...newUserQuery, email: e.target.value })}
-                                                                className="w-full min-h-[48px] pl-12 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400"
+                                                                className="w-full h-[44px] pl-10 pr-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
                                                                 placeholder={newUserQuery.role === 'staff' ? 'staff.name@vidyaloans.com' : newUserQuery.role === 'bank' ? 'officer@bank.com' : 'example@gmail.com'}
                                                             />
                                                         </div>
+                                                        {newUserQuery.email && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(newUserQuery.email.trim()) && (
+                                                            <p className="text-[11px] text-rose-600 mt-1 font-medium">Enter a valid email address.</p>
+                                                        )}
                                                     </div>
                                                     <div>
-                                                        <label htmlFor="create-user-mobile" className="text-xs font-bold text-slate-700 mb-1.5 block">
-                                                            Mobile Number <span className="text-rose-500">*</span>
+                                                        <label htmlFor="create-user-mobile" className="text-[13px] font-medium text-[#1E293B] mb-1.5 block">
+                                                            Mobile Number <span className="text-[#4F46E5]">*</span>
                                                         </label>
-                                                        <div className="relative flex items-center">
-                                                            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-2 pointer-events-none text-slate-400">
-                                                                <span className="material-symbols-outlined text-[18px]">call</span>
-                                                                <span className="w-px h-4 bg-slate-300"></span>
-                                                            </div>
+                                                        <div className="group/phone flex items-center h-[44px] bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] overflow-hidden focus-within:bg-[#FFFFFF] focus-within:border-[#3730A3] focus-within:ring-[3px] focus-within:ring-[rgba(55,48,163,0.12)] transition-all">
+                                                            <span className="h-full px-3 bg-[#F8FAFC] border-r border-[#E2E8F0] flex items-center text-[13px] font-semibold text-[#475569] select-none shrink-0">
+                                                                +91
+                                                            </span>
                                                             <input
                                                                 id="create-user-mobile"
                                                                 required
                                                                 type="tel"
+                                                                inputMode="numeric"
+                                                                maxLength={10}
+                                                                pattern="[6-9][0-9]{9}"
                                                                 value={newUserQuery.mobile}
-                                                                onChange={e => setNewUserQuery({ ...newUserQuery, mobile: e.target.value })}
-                                                                className="w-full min-h-[48px] pl-12 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400"
-                                                                placeholder="+91 98765 43210"
+                                                                onChange={e => {
+                                                                    let digits = e.target.value.replace(/\D/g, "");
+                                                                    if (digits.length > 10 && digits.startsWith("91")) {
+                                                                        digits = digits.slice(2);
+                                                                    }
+                                                                    setNewUserQuery({ ...newUserQuery, mobile: digits.slice(0, 10) });
+                                                                }}
+                                                                className="w-full h-full px-3.5 bg-transparent text-sm font-medium text-[#1E293B] focus:outline-none placeholder:text-slate-400"
+                                                                placeholder="9876543210"
                                                             />
                                                         </div>
+                                                        {newUserQuery.mobile && !/^[6-9]\d{9}$/.test(newUserQuery.mobile) && (
+                                                            <p className="text-[11px] text-rose-600 mt-1 font-medium">Enter a valid 10-digit Indian number (starts with 6–9).</p>
+                                                        )}
                                                     </div>
                                                 </div>
 
@@ -6011,12 +6066,12 @@ export default function AdminDashboardPage() {
                                         </form>
                                     </div>
 
-                                    {/* Modal Footer with 48px min-height buttons */}
-                                    <div className="p-5 sm:p-6 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center gap-3 shrink-0">
+                                    {/* Action Footer Bar */}
+                                    <div className="px-7 py-4 bg-[#F8FAFC] border-t border-[#F1F5F9] flex flex-col-reverse sm:flex-row items-center justify-end gap-3 shrink-0">
                                         <button
                                             type="button"
                                             onClick={() => setShowCreateUserModal(false)}
-                                            className="w-full sm:w-auto min-h-[48px] px-6 py-3 bg-white hover:bg-slate-100 text-slate-700 rounded-xl font-bold text-xs uppercase tracking-wider border border-slate-200 transition-all cursor-pointer text-center"
+                                            className="w-full sm:w-auto px-5 py-2.5 bg-[#FFFFFF] hover:bg-[#F1F5F9] text-[#475569] rounded-[10px] font-medium text-[14px] border border-[#CBD5E1] transition-all cursor-pointer text-center"
                                         >
                                             Cancel
                                         </button>
@@ -6027,10 +6082,10 @@ export default function AdminDashboardPage() {
                                                 type="button"
                                                 disabled={createUserLoading || !newUserQuery.email || !newUserQuery.firstName}
                                                 onClick={() => handleCreateUser(undefined, true)}
-                                                className="w-full sm:w-auto min-h-[48px] px-6 py-3 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-xl font-bold text-xs uppercase tracking-wider border border-amber-300 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                                                className="w-full sm:w-auto px-5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-[10px] font-semibold text-[14px] border border-amber-300 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
                                                 title="Save agent information with incomplete details as Draft without sending notification email"
                                             >
-                                                <span className="material-symbols-outlined text-base">save</span>
+                                                <span className="material-symbols-outlined text-[18px]">save</span>
                                                 Save as Draft
                                             </button>
                                         )}
@@ -6048,13 +6103,13 @@ export default function AdminDashboardPage() {
                                                     !newUserQuery.mobile?.trim()
                                                 ))
                                             }
-                                            className="w-full sm:flex-1 min-h-[48px] bg-slate-900 hover:bg-slate-800 text-white px-6 py-3 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10 active:scale-[0.99] transition-all cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
+                                            className="w-full sm:w-auto bg-[#1E293B] hover:bg-[#3730A3] text-[#FFFFFF] px-5 py-2.5 rounded-[10px] font-semibold text-[14px] flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
                                         >
                                             {createUserLoading ? (
                                                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                                             ) : (
                                                 <>
-                                                    <span className="material-symbols-outlined text-lg">check_circle</span>
+                                                    <span className="material-symbols-outlined text-[18px]">check_circle</span>
                                                     {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'Create Staff Profile' :
                                                         newUserQuery.role === 'agent' ? 'Submit & Activate Agent Profile' :
                                                             newUserQuery.role === 'bank' ? 'Create Bank Officer Profile' : 'Create Student Profile'}

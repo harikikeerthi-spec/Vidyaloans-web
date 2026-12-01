@@ -515,6 +515,10 @@ export default function ApplyLoanPage() {
         if (formData.coApplicant === "other" && !formData.otherRelation) {
             errors.otherRelation = "Please select other relation type";
         }
+        const applicantFullName = `${formData.firstName || ""} ${formData.lastName || ""}`.trim().toLowerCase().replace(/\s+/g, " ");
+        const applicantPhone = (formData.phone || "").replace(/\D/g, "").slice(-10);
+        const applicantEmail = (formData.email || "").trim().toLowerCase();
+
         if (formData.coApplicant && formData.coApplicant !== "none") {
             const coName = formData.coApplicantName.trim();
             if (!coName) {
@@ -523,6 +527,8 @@ export default function ApplyLoanPage() {
                 errors.coApplicantName = "Co-applicant name must be at least 2 characters";
             } else if (!/^[A-Za-z\s.-]+$/.test(coName)) {
                 errors.coApplicantName = "Co-applicant name must only contain letters, spaces, dots, or hyphens";
+            } else if (applicantFullName && coName.toLowerCase().replace(/\s+/g, " ") === applicantFullName) {
+                errors.coApplicantName = "Co-applicant name cannot be the same as the applicant's name";
             }
 
             const coPhone = formData.coApplicantPhone.trim();
@@ -534,6 +540,8 @@ export default function ApplyLoanPage() {
                 errors.coApplicantPhone = "Phone number must start with 6, 7, 8, or 9";
             } else if (!isPhoneValid(coPhone)) {
                 errors.coApplicantPhone = "This phone number is not realistic";
+            } else if (applicantPhone && coPhone.replace(/\D/g, "").slice(-10) === applicantPhone) {
+                errors.coApplicantPhone = "Co-applicant phone number cannot be the same as the applicant's phone number";
             }
 
             const coEmail = formData.coApplicantEmail.trim().toLowerCase();
@@ -543,6 +551,8 @@ export default function ApplyLoanPage() {
                 errors.coApplicantEmail = "Email must not exceed 100 characters";
             } else if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(coEmail)) {
                 errors.coApplicantEmail = "Please enter a valid email address (e.g., name@gmail.com)";
+            } else if (applicantEmail && coEmail === applicantEmail) {
+                errors.coApplicantEmail = "Co-applicant email cannot be the same as the applicant's email address";
             }
 
             const cleanIncome = formData.income.replace(/,/g, "");
@@ -1211,7 +1221,15 @@ export default function ApplyLoanPage() {
                                             value={formData.coApplicantName}
                                             onChange={(v) => update("coApplicantName", v.replace(/[^A-Za-z\s.-]/g, "").slice(0, 50))}
                                             placeholder="e.g. Ramesh Sharma"
-                                            error={stepErrors.coApplicantName}
+                                            error={
+                                                stepErrors.coApplicantName ||
+                                                (formData.coApplicantName.trim() &&
+                                                    `${formData.firstName || ""} ${formData.lastName || ""}`.trim() &&
+                                                    formData.coApplicantName.trim().toLowerCase().replace(/\s+/g, " ") ===
+                                                    `${formData.firstName || ""} ${formData.lastName || ""}`.trim().toLowerCase().replace(/\s+/g, " ")
+                                                    ? "Co-applicant name cannot be the same as the applicant's name"
+                                                    : undefined)
+                                            }
                                             required
                                         />
                                         <SelectField name="coApplicant" id="apply-coApplicant" label="Relationship" icon="family_history" value={formData.coApplicant} onChange={(v) => {
@@ -1252,7 +1270,13 @@ export default function ApplyLoanPage() {
                                             value={formData.coApplicantPhone}
                                             onChange={(v) => update("coApplicantPhone", v.replace(/\D/g, "").slice(0, 10))}
                                             placeholder="e.g. 9876543210"
-                                            error={stepErrors.coApplicantPhone}
+                                            error={
+                                                stepErrors.coApplicantPhone ||
+                                                (formData.coApplicantPhone.trim().length === 10 &&
+                                                    (formData.phone || "").replace(/\D/g, "").slice(-10) === formData.coApplicantPhone.trim().replace(/\D/g, "").slice(-10)
+                                                    ? "Co-applicant phone number cannot be the same as the applicant's phone number"
+                                                    : undefined)
+                                            }
                                             required
                                         />
                                         <InputField
@@ -1268,7 +1292,14 @@ export default function ApplyLoanPage() {
                                                 update("coApplicantEmail", cleaned);
                                             }}
                                             placeholder="e.g. coapplicant@gmail.com"
-                                            error={stepErrors.coApplicantEmail}
+                                            error={
+                                                stepErrors.coApplicantEmail ||
+                                                (formData.coApplicantEmail.trim() &&
+                                                    formData.email.trim() &&
+                                                    formData.coApplicantEmail.trim().toLowerCase() === formData.email.trim().toLowerCase()
+                                                    ? "Co-applicant email cannot be the same as the applicant's email address"
+                                                    : undefined)
+                                            }
                                             required
                                         />
                                     </div>
