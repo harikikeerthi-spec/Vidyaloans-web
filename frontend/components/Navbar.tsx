@@ -277,7 +277,7 @@ export default function Navbar() {
                                     className="nav-link flex items-center gap-1 text-[13px] font-semibold uppercase tracking-wider transition-colors duration-500 text-[#190f23]/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6605c7] rounded-md px-1 py-0.5"
                                 >
                                     Loans
-                                    <span className="material-symbols-outlined text-sm" aria-hidden="true">expand_more</span>
+                                    {/* <span className="material-symbols-outlined text-sm" aria-hidden="true">expand_more</span> */}
                                 </button>
                                 <div className={`absolute top-full left-0 w-[850px] pt-4 transition-all duration-300 ease-out z-50 ${activeDesktopMenu === 'loans' ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-2 group-hover/nav:opacity-100 group-hover/nav:visible group-hover/nav:translate-y-0 focus-within:opacity-100 focus-within:visible focus-within:translate-y-0'}`}>
                                     <div className="bg-white/95 backdrop-blur-2xl border border-white/20 rounded-2xl shadow-xl p-6">
@@ -349,7 +349,7 @@ export default function Navbar() {
                                     className="nav-link flex items-center gap-1 text-[13px] font-semibold uppercase tracking-wider transition-colors duration-500 text-[#190f23]/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6605c7] rounded-md px-1 py-0.5"
                                 >
                                     Services
-                                    <span className="material-symbols-outlined text-sm" aria-hidden="true">expand_more</span>
+                                    {/* <span className="material-symbols-outlined text-sm" aria-hidden="true">expand_more</span> */}
                                 </button>
                                 <div className={`absolute top-full left-0 w-[850px] pt-4 transition-all duration-300 ease-out z-50 ${activeDesktopMenu === 'services' ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-2 group-hover/nav:opacity-100 group-hover/nav:visible group-hover/nav:translate-y-0 focus-within:opacity-100 focus-within:visible focus-within:translate-y-0'}`}>
                                     <div className="bg-white/95 backdrop-blur-2xl border border-white/20 rounded-2xl shadow-xl p-8">
@@ -406,7 +406,7 @@ export default function Navbar() {
                                     className="nav-link flex items-center gap-1 text-[13px] font-semibold uppercase tracking-wider transition-colors duration-500 text-[#190f23]/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6605c7] rounded-md px-1 py-0.5"
                                 >
                                     Community
-                                    <span className="material-symbols-outlined text-sm" aria-hidden="true">expand_more</span>
+                                    {/* <span className="material-symbols-outlined text-sm" aria-hidden="true">expand_more</span> */}
                                 </button>
                                 <div className={`absolute top-full left-0 w-[500px] pt-4 transition-all duration-300 ease-out z-50 ${activeDesktopMenu === 'community' ? 'opacity-100 visible translate-y-0' : 'opacity-0 invisible translate-y-2 group-hover/nav:opacity-100 group-hover/nav:visible group-hover/nav:translate-y-0 focus-within:opacity-100 focus-within:visible focus-within:translate-y-0'}`}>
                                     <div className="bg-white/95 backdrop-blur-2xl border border-white/20 rounded-2xl shadow-xl overflow-hidden">

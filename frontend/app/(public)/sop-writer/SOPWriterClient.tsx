@@ -63,7 +63,7 @@ export default function SOPWriterPage() {
         if (!formData.fieldOfStudy.trim()) return "Please enter your Field of Study.";
         if (formData.fieldOfStudy.length > 30) return "Field of Study cannot exceed 30 characters.";
 
-        if (formData.currentDegree.length > 20) return "Current Degree cannot exceed 20 characters.";
+        if (formData.currentDegree.length > 50) return "Current Degree cannot exceed 50 characters.";
         if (formData.currentUniversity.length > 30) return "Current University cannot exceed 30 characters.";
 
         if (formData.researchInterests.length > 500) return "Research Interests cannot exceed 500 characters.";

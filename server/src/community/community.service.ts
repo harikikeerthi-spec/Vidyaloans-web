@@ -16,6 +16,17 @@ export class CommunityService {
     private openRouterService: OpenRouterService,
   ) {}
 
+  private extractCount(val: any): number {
+    if (typeof val === 'number') return val;
+    if (Array.isArray(val)) {
+      if (val.length === 0) return 0;
+      if (val[0] && typeof val[0].count === 'number') return val[0].count;
+      return val.length;
+    }
+    if (val && typeof val.count === 'number') return val.count;
+    return 0;
+  }
+
   private sanitizePublicMentor(mentor: any) {
     if (!mentor) return null;
     const photo = mentor.photo || mentor.image || null;
@@ -417,7 +428,7 @@ export class CommunityService {
         ...post,
         createdAt: this.normalizeDate(post.createdAt),
         updatedAt: this.normalizeDate(post.updatedAt),
-        commentCount: Array.isArray(post.commentCount) ? post.commentCount.length : (post.commentCount || 0),
+        commentCount: this.extractCount(post.commentCount),
         liked: likedPostIds.has(post.id),
       })),
       pagination: { total: count || 0, limit, offset, hasMore: (offset || 0) + (posts?.length || 0) < (count || 0) },
@@ -506,7 +517,7 @@ export class CommunityService {
     scored.sort((a, b) => b.score - a.score);
     const top5 = scored.slice(0, 5).map(({ score, ...p }: any) => ({
       ...p,
-      commentCount: Array.isArray(p.comments) ? p.comments.length : 0,
+      commentCount: this.extractCount(p.comments),
     }));
 
     return { success: true, data: top5 };
@@ -801,7 +812,7 @@ export class CommunityService {
         ...p,
         createdAt: this.normalizeDate(p.createdAt),
         updatedAt: this.normalizeDate(p.updatedAt),
-        commentCount: Array.isArray(p.comments) ? p.comments.length : 0,
+        commentCount: this.extractCount(p.comments),
       })),
       pagination: { total: count || 0, limit, offset, hasMore: (offset || 0) + (posts?.length || 0) < (count || 0) },
     };
