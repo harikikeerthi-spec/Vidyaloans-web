@@ -1,6 +1,8 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException, Logger } from '@nestjs/common';
 import { SupabaseService } from '../supabase/supabase.service';
 import { UsersService } from '../users/users.service';
+import { AuthService } from '../auth/auth.service';
+import { EmailService } from '../auth/email.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 @Injectable()
@@ -13,6 +15,8 @@ export class AgentService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly usersService: UsersService,
+    private readonly authService: AuthService,
+    private readonly emailService: EmailService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -254,6 +258,7 @@ export class AgentService {
     // 1. Check if user already exists or create new
     let user = await this.usersService.findOne(email);
     if (!user) {
+      this.authService.verifyStudentEmailToken(data?.emailVerificationToken, email);
       user = await this.usersService.create({
         email,
         firstName: data.firstName,
@@ -261,6 +266,9 @@ export class AgentService {
         phoneNumber: data.phoneNumber,
         role: 'user',
       });
+      void this.emailService
+        .sendDashboardWelcomeEmail(email, data.firstName, data.lastName)
+        .catch((err) => this.logger.warn(`Welcome email failed for ${email}: ${err?.message}`));
     }
 
     // 2. Record referral map

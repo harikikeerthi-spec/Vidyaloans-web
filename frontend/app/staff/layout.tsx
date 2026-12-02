@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { adminApi, staffProfileApi, apiFetch } from "@/lib/api";
+import { adminApi, staffProfileApi, apiFetch, universityInquiryApi } from "@/lib/api";
 import { format } from "date-fns";
 import NotificationsPanel from "@/components/staff/NotificationsPanel";
 import SupportTicketModal from "@/components/SupportTicketModal";
@@ -40,6 +40,7 @@ export const useStaffLayout = () => {
 const DASHBOARD_SECTIONS = [
     "overview",
     "incoming_queue",
+    "registration_leads",
     "applications",
     "tasks",
     "performance",
@@ -99,6 +100,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     const [nowTime, setNowTime] = useState<Date>(new Date());
     const [unreadChatCount, setUnreadChatCount] = useState(0);
     const [incomingCount, setIncomingCount] = useState(0);
+    const [assignedLeadsCount, setAssignedLeadsCount] = useState(0);
     const [pendingCount, setPendingCount] = useState(0);
     const [tasksCount, setTasksCount] = useState(0);
     const [remindersCount, setRemindersCount] = useState(0);
@@ -141,6 +143,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     const activeSection = useMemo(() => {
         if (pathname.includes("/staff/inbox")) return "inbox";
         if (pathname.includes("/staff/inactive-pipeline")) return "inactive_applications";
+        if (pathname.includes("/staff/registration-leads")) return "registration_leads";
         if (pathname.includes("/staff/incoming-queue")) return "incoming_queue";
         if (pathname.includes("/staff/applications")) return "applications";
         if (pathname.includes("/staff/users")) return "users";
@@ -159,11 +162,31 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     const fetchBadgeStats = useCallback(async () => {
         if (!token) return;
         try {
-            const [appStats, conversationsRes, appsRes]: [any, any, any] = await Promise.all([
+            const [appStats, conversationsRes, appsRes, leadsRes]: [any, any, any, any] = await Promise.all([
                 adminApi.getApplicationStats().catch(() => null),
                 apiFetch<any[]>("/api/chat/conversations").catch(() => null),
                 adminApi.getApplications({ limit: "1000" }).catch(() => null),
+                universityInquiryApi.getInquiries().catch(() => null),
             ]);
+
+            if (leadsRes) {
+                const rawLeads: any[] = Array.isArray(leadsRes?.data) ? leadsRes.data : (Array.isArray(leadsRes) ? leadsRes : []);
+                const staffId = (user?.id || '').toLowerCase();
+                const staffEmail = (user?.email || '').toLowerCase();
+                const myOpenLeads = rawLeads.filter((lead: any) => {
+                    const assignedId = (lead.assignedStaffId || '').toLowerCase();
+                    const assignedEmail = (lead.assignedStaffEmail || '').toLowerCase();
+                    const matchesStaff = (
+                        (staffId && assignedId === staffId) ||
+                        (staffEmail && assignedId === staffEmail) ||
+                        (staffEmail && assignedEmail === staffEmail)
+                    );
+                    if (!matchesStaff) return false;
+                    const st = (lead.status || 'pending').toLowerCase();
+                    return st !== 'converted' && st !== 'approved' && st !== 'closed';
+                });
+                setAssignedLeadsCount(myOpenLeads.length);
+            }
 
             if (appsRes) {
                 const rawItems: any[] = Array.isArray(appsRes?.data) ? appsRes.data : (Array.isArray(appsRes) ? appsRes : []);
@@ -364,6 +387,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     const navItems = [
         { section: "dashboard", path: "/staff/dashboard", icon: "dashboard", label: "Dashboard", badge: 0 },
         { section: "incoming_queue", path: "/staff/incoming-queue", icon: "move_to_inbox", label: "Incoming Queue", badge: incomingCount, maxBadge: 9 },
+        { section: "registration_leads", path: "/staff/registration-leads", icon: "contact_phone", label: "Assigned Leads", badge: assignedLeadsCount, maxBadge: 99 },
         { section: "applications", path: "/staff/applications", icon: "folder_open", label: "Active Pipeline", badge: pendingCount, maxBadge: 9 },
         { section: "inactive_applications", path: "/staff/inactive-pipeline", icon: "archive", label: "Inactive Pipeline", badge: 0 },
         { section: "users", path: "/staff/users", icon: "group", label: "Bank & Staff Members", badge: 0 },

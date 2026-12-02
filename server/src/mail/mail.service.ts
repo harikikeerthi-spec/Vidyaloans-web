@@ -302,7 +302,7 @@ export class MailService implements OnModuleInit {
         if (currentUser.mailboxEmail) {
           const slug = currentUser.mailboxEmail.split('@')[0].toLowerCase().replace(/[^a-z0-9_-]/g, '');
           staffPrefix = `${slug}/`;
-        } else if (currentUser.email) {
+        } else if (currentUser.email && currentUser.email.toLowerCase().endsWith('@vidyaloans.in')) {
           const slug = currentUser.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_-]/g, '');
           staffPrefix = `staff/${slug}/`;
         } else {
@@ -311,7 +311,7 @@ export class MailService implements OnModuleInit {
       }
       if (!staffPrefix.endsWith('/')) staffPrefix += '/';
 
-      const label = currentUser.mailboxEmail || currentUser.email;
+      const label = currentUser.mailboxEmail || (currentUser.email?.toLowerCase().endsWith('@vidyaloans.in') ? currentUser.email : 'support@vidyaloans.in');
       const staffCount = await this.countPrefixObjects(staffPrefix);
 
       // ONLY return the staff member's assigned mailbox — never other mailboxes
@@ -464,7 +464,7 @@ export class MailService implements OnModuleInit {
         if (currentUser.mailboxEmail) {
           const slug = currentUser.mailboxEmail.split('@')[0].toLowerCase().replace(/[^a-z0-9_-]/g, '');
           staffPrefix = `${slug}/`;
-        } else if (currentUser.email) {
+        } else if (currentUser.email && currentUser.email.toLowerCase().endsWith('@vidyaloans.in')) {
           const slug = currentUser.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_-]/g, '');
           staffPrefix = `staff/${slug}/`;
         } else {
@@ -644,10 +644,43 @@ export class MailService implements OnModuleInit {
       });
 
       const listRes = await this.s3Client.send(listCmd);
-      const objects = listRes.Contents || [];
+      const objects = [...(listRes.Contents || [])];
 
-      // Filter out directory placeholders
-      const emailObjects = objects.filter((o) => o.Key && !o.Key.endsWith('/') && (o.Size || 0) > 0);
+      // Determine target mailbox address for cross-prefix routing (SES may store inbound @vidyaloans.in mail under privacy/ or incoming/)
+      const slugFromPrefix = prefix.replace(/^staff\//, '').replace(/\/$/, '').trim().toLowerCase();
+      const targetMailboxEmail = (
+        currentUser?.mailboxEmail ||
+        (slugFromPrefix && slugFromPrefix !== 'incoming' ? `${slugFromPrefix}@vidyaloans.in` : '')
+      ).toLowerCase();
+
+      const sharedRoutingKeys = new Set<string>();
+      if (targetMailboxEmail && prefix !== 'privacy/' && prefix !== 'incoming/') {
+        const extraPrefixes = ['privacy/', 'incoming/'];
+        const extraResults = await Promise.all(
+          extraPrefixes.map((p) =>
+            this.s3Client
+              .send(new ListObjectsV2Command({ Bucket: this.bucketName, Prefix: p }))
+              .catch(() => ({ Contents: [] as any[] })),
+          ),
+        );
+        extraResults.forEach((r) => {
+          (r.Contents || []).forEach((o: any) => {
+            if (o.Key && !o.Key.endsWith('/') && (o.Size || 0) > 0) {
+              sharedRoutingKeys.add(o.Key);
+              objects.push(o);
+            }
+          });
+        });
+      }
+
+      // Filter out directory placeholders and deduplicate by Key
+      const seenKeys = new Set<string>();
+      const emailObjects = objects.filter((o) => {
+        if (!o.Key || o.Key.endsWith('/') || (o.Size || 0) <= 0) return false;
+        if (seenKeys.has(o.Key)) return false;
+        seenKeys.add(o.Key);
+        return true;
+      });
 
       const emailPromises = emailObjects.map(async (obj): Promise<MailSummary | null> => {
         try {
@@ -665,6 +698,17 @@ export class MailService implements OnModuleInit {
           const toText = Array.isArray(parsed.to)
             ? parsed.to.map((t) => t.text).join(', ')
             : (parsed.to?.text || parsed.to?.value?.[0]?.address || '');
+
+          if (sharedRoutingKeys.has(obj.Key!) && targetMailboxEmail) {
+            const ccText = Array.isArray(parsed.cc)
+              ? parsed.cc.map((c) => c.text).join(', ')
+              : (parsed.cc?.text || '');
+            const deliveredTo = String(parsed.headers?.get?.('delivered-to') || '');
+            const recipientsHaystack = `${toText} ${ccText} ${deliveredTo}`.toLowerCase();
+            if (!recipientsHaystack.includes(targetMailboxEmail)) {
+              return null;
+            }
+          }
 
           const subject = parsed.subject || '(No Subject)';
           const dateStr = parsed.date
@@ -1523,12 +1567,17 @@ export class MailService implements OnModuleInit {
       }
     }
 
-    if (!cleanTarget) {
-      cleanTarget = (currentUser?.mailboxEmail || currentUser?.email || 'support@vidyaloans.in').trim().toLowerCase();
-    }
-
     const userRole = (currentUser?.role || '').toLowerCase();
     const isAdmin = ['admin', 'super_admin'].includes(userRole);
+
+    if (!cleanTarget && !isAdmin) {
+      cleanTarget = (
+        currentUser?.mailboxEmail ||
+        (currentUser?.email?.toLowerCase().endsWith('@vidyaloans.in') ? currentUser.email : 'support@vidyaloans.in')
+      )
+        .trim()
+        .toLowerCase();
+    }
 
     try {
       let rows: any[] = [];

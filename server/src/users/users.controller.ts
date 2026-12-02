@@ -1,5 +1,6 @@
-import { Controller, Get, Post, Body, UseGuards, Param, Put, Patch, Delete, Query, Req, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Post, Body, UseGuards, Param, Put, Patch, Delete, Query, Req, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { UsersService } from './users.service';
+import { AuthService } from '../auth/auth.service';
 import { AdminGuard } from '../auth/admin.guard';
 import { SuperAdminGuard } from '../auth/super-admin.guard';
 import { StaffGuard } from '../auth/staff.guard';
@@ -46,6 +47,8 @@ export class UsersController {
         private readonly usersService: UsersService,
         private readonly emailService: EmailService,
         private readonly auditLogService: AuditLogService,
+        @Inject(forwardRef(() => AuthService))
+        private readonly authService: AuthService,
     ) { }
 
     @Post('profile')
@@ -416,6 +419,7 @@ export class UsersController {
             bank?: string;
             bankName?: string;
             branch?: string;
+            emailVerificationToken?: string;
         }
     ) {
         console.log('=== ADMIN CREATE USER START ===');
@@ -440,6 +444,10 @@ export class UsersController {
         const existing = await this.usersService.findOne(cleanEmail);
         if (existing) {
             return { success: false, message: 'User with this email already exists' };
+        }
+
+        if (roleLower === 'user' || roleLower === 'student') {
+            this.authService.verifyStudentEmailToken(body.emailVerificationToken, cleanEmail);
         }
 
         try {
@@ -545,6 +553,18 @@ export class UsersController {
                     );
                 } catch (emailErr: any) {
                     console.warn('[adminCreateUser] Staff welcome email non-blocking failed:', emailErr?.message);
+                }
+            } else if (roleLower === 'user' || roleLower === 'student') {
+                // Student registration from Admin or Staff portal: send polished student welcome email
+                try {
+                    console.log(`[adminCreateUser] Dispatching Student welcome email to: ${cleanEmail}`);
+                    await this.emailService.sendDashboardWelcomeEmail(
+                        cleanEmail,
+                        body.firstName,
+                        body.lastName,
+                    );
+                } catch (emailErr: any) {
+                    console.warn('[adminCreateUser] Student welcome email non-blocking failed:', emailErr?.message);
                 }
             } else {
                 // Send standard welcome email for other non-agents

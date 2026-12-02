@@ -222,6 +222,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         lastName: "",
         phoneNumber: "",
         email: "",
+        emailVerificationToken: "",
         dob: "",
         pincode: "",
         address: "",
@@ -554,6 +555,10 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
             showToast("Please fill all required student basics and loan details", "warning");
             return false;
         }
+        if (!leadForm.emailVerificationToken) {
+            showToast("Please verify the student's email via OTP before submitting", "warning");
+            return false;
+        }
 
         setLoading(true);
         try {
@@ -562,6 +567,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
                 firstName: leadForm.firstName,
                 lastName: leadForm.lastName,
                 email: leadForm.email,
+                emailVerificationToken: leadForm.emailVerificationToken,
                 phoneNumber: leadForm.phoneNumber,
                 dob: leadForm.dob,
                 pincode: leadForm.pincode,
@@ -586,6 +592,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
                     lastName: "",
                     phoneNumber: "",
                     email: "",
+                    emailVerificationToken: "",
                     dob: "",
                     pincode: "",
                     address: "",

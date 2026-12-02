@@ -657,6 +657,7 @@ export class AuthController {
       notes?: string;
       pincode?: string;
       admissionStatus?: string;
+      emailVerificationToken?: string;
     }
   ) {
     const cleanEmail = (body?.email || '').trim().toLowerCase();
@@ -735,6 +736,10 @@ export class AuthController {
           success: false,
           message: 'Valid personal email is required to submit your loan application',
         };
+      }
+
+      if (isStaffOrAdmin) {
+        this.authService.verifyStudentEmailToken(body.emailVerificationToken, cleanEmail);
       }
 
       // Auto-create student user account for new lead
@@ -1127,6 +1132,26 @@ export class AuthController {
         error: error?.message,
       };
     }
+  }
+
+  /**
+   * Send OTP to verify a student's email before creating their account (Admin / Staff / Agent / Public Registration)
+   * POST /auth/student-email/send-otp
+   */
+  @Post('student-email/send-otp')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async sendStudentVerificationOtp(@Body() body: { email: string }) {
+    return this.authService.sendStudentVerificationOtp(body?.email);
+  }
+
+  /**
+   * Verify student email OTP and return a short-lived emailVerificationToken
+   * POST /auth/student-email/verify-otp
+   */
+  @Post('student-email/verify-otp')
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  async verifyStudentVerificationOtp(@Body() body: { email: string; otp: string }) {
+    return this.authService.verifyStudentVerificationOtp(body?.email, body?.otp);
   }
 
   /**

@@ -19,6 +19,7 @@ import WebmailAdminManager from "@/components/Admin/WebmailAdminManager";
 import AdminITManagement from "@/components/Admin/AdminITManagement";
 import AdminBlogsSection from "@/components/Admin/AdminBlogsSection";
 import ProgressTracker from "@/components/ProgressTracker";
+import StudentEmailOtpVerifier from "@/components/StudentEmailOtpVerifier";
 import {
     Building2,
     X,
@@ -391,6 +392,7 @@ export default function AdminDashboardPage() {
     // Create user
     const [showCreateUserModal, setShowCreateUserModal] = useState(false);
     const [createUserLoading, setCreateUserLoading] = useState(false);
+    const [studentEmailVerificationToken, setStudentEmailVerificationToken] = useState("");
     const [newUserQuery, setNewUserQuery] = useState({
         email: "", firstName: "", lastName: "", middleName: "", mobile: "", role: "user", bank: "",
         officeId: "", officeLocation: "",
@@ -847,8 +849,8 @@ export default function AdminDashboardPage() {
         }
     }, []);
 
-    const loadOverview = useCallback(async () => {
-        setLoading(true);
+    const loadOverview = useCallback(async (silent?: boolean) => {
+        if (!silent) setLoading(true);
         try {
             const [blogStats, appStats, users, logs, banksRes, healthRes]: [any, any, any, any, any, any] = await Promise.all([
                 adminApi.getBlogStats().catch(() => ({ data: {} })),
@@ -1013,11 +1015,13 @@ export default function AdminDashboardPage() {
     useEffect(() => {
         // Set up intervals for different data types
         if (activeSection === "overview") {
-            // Refresh overview every 30 seconds
-            autoRefreshInterval.current = setInterval(() => {
-                loadOverview();
-                setLastRefresh(new Date());
-            }, 30000);
+            // Refresh overview silently every 30 seconds
+            if (autoRefreshEnabled) {
+                autoRefreshInterval.current = setInterval(() => {
+                    loadOverview(true);
+                    setLastRefresh(new Date());
+                }, 30000);
+            }
         } else if (activeSection === "community") {
             // Refresh community data every 20 seconds
             autoRefreshInterval.current = setInterval(() => {
@@ -1634,6 +1638,10 @@ export default function AdminDashboardPage() {
             alert("Error: Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.");
             return;
         }
+        if ((newUserQuery.role === 'user' || newUserQuery.role === 'student') && !studentEmailVerificationToken) {
+            alert("Error: Please verify the student's email via OTP before creating the student profile.");
+            return;
+        }
         if (newUserQuery.role === 'bank' && (!newUserQuery.bank || !newUserQuery.bank.trim())) {
             alert("Error: Please select an Assigned Lending Bank Partner before creating the Bank Representative profile.");
             return;
@@ -1649,6 +1657,7 @@ export default function AdminDashboardPage() {
                 lastName: trimmedLast,
                 email: trimmedEmail,
                 mobile: `+91${indianDigits}`,
+                emailVerificationToken: studentEmailVerificationToken || undefined,
                 mailboxPrefix: cleanPrefix,
                 mailboxEmail: newUserQuery.mailboxEmail ? newUserQuery.mailboxEmail.trim().toLowerCase() : "",
                 isDraft
@@ -1671,6 +1680,7 @@ export default function AdminDashboardPage() {
                     alert(`New ${label} account created successfully: ${res.user.email || ''}`);
                 }
                 setShowCreateUserModal(false);
+                setStudentEmailVerificationToken("");
                 setNewUserQuery({
                     email: "", firstName: "", lastName: "", middleName: "", mobile: "", role: "user", bank: "",
                     officeId: "", officeLocation: "",
@@ -1950,6 +1960,14 @@ export default function AdminDashboardPage() {
     const isUserSection = activeSection === "users_students" || activeSection === "users_staff" || activeSection === "users_agents" || activeSection === "users_banks" || activeSection === "users";
     const isUserOrWebmailSection = isUserSection || activeSection === "webmail" || activeSection === "users_it";
 
+    useEffect(() => {
+        if (isUserOrWebmailSection) setUsersExpanded(true);
+    }, [isUserOrWebmailSection]);
+
+    useEffect(() => {
+        if (activeSection.startsWith('campaigns_')) setMarketingExpanded(true);
+    }, [activeSection]);
+
     // Marketing sub-nav items
     const marketingNavItems = [
         { section: "campaigns_dashboard", icon: "dashboard", label: "Dashboard" },
@@ -2064,7 +2082,7 @@ export default function AdminDashboardPage() {
                             onClick={() => { setUsersExpanded(e => !e); if (!usersExpanded && !isUserOrWebmailSection) setActiveSection('users_students'); }}
                             title="User Management"
                             aria-label="User Management"
-                            aria-expanded={usersExpanded || isUserOrWebmailSection}
+                            aria-expanded={usersExpanded}
                             className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium ${isUserOrWebmailSection ? 'bg-indigo-500/10 text-indigo-400 font-bold' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
                         >
                             <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
@@ -2074,10 +2092,10 @@ export default function AdminDashboardPage() {
                                 User Management
                             </span>
                             <span className={`material-symbols-outlined text-[14px] opacity-50 transition-opacity duration-200 ${sidebarOpen ? 'inline-block' : 'hidden group-hover/sidebar:inline-block'}`} aria-hidden="true">
-                                {usersExpanded || isUserOrWebmailSection ? 'expand_less' : 'expand_more'}
+                                {usersExpanded ? 'expand_less' : 'expand_more'}
                             </span>
                         </button>
-                        {(usersExpanded || isUserOrWebmailSection) && (
+                        {usersExpanded && (
                             <div className={`ml-3 mt-0.5 space-y-0.5 border-l border-slate-700/50 pl-2 transition-all duration-300 ${sidebarOpen ? 'opacity-100' : 'opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto'}`}>
                                 {userNavItems.map(item => (
                                     <button
@@ -2103,10 +2121,10 @@ export default function AdminDashboardPage() {
                     <div className="px-1 mt-4 mb-1">
                         <div className="border-t border-slate-800 pt-3" />
                         <button
-                            onClick={() => { setMarketingExpanded(e => !e); if (!marketingExpanded) setActiveSection('campaigns_dashboard'); }}
+                            onClick={() => { setMarketingExpanded(e => !e); if (!marketingExpanded && !activeSection.startsWith('campaigns_')) setActiveSection('campaigns_dashboard'); }}
                             title="Email Campaigns"
                             aria-label="Email Campaigns"
-                            aria-expanded={marketingExpanded || activeSection.startsWith('campaigns_')}
+                            aria-expanded={marketingExpanded}
                             className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium ${activeSection.startsWith('campaigns_') ? 'bg-indigo-500/10 text-indigo-400 font-bold' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
                         >
                             <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
@@ -2116,10 +2134,10 @@ export default function AdminDashboardPage() {
                                 Email Campaigns
                             </span>
                             <span className={`material-symbols-outlined text-[14px] opacity-50 transition-opacity duration-200 ${sidebarOpen ? 'inline-block' : 'hidden group-hover/sidebar:inline-block'}`} aria-hidden="true">
-                                {marketingExpanded || activeSection.startsWith('campaigns_') ? 'expand_less' : 'expand_more'}
+                                {marketingExpanded ? 'expand_less' : 'expand_more'}
                             </span>
                         </button>
-                        {(marketingExpanded || activeSection.startsWith('campaigns_')) && (
+                        {marketingExpanded && (
                             <div className={`ml-3 mt-0.5 space-y-0.5 border-l border-slate-700/50 pl-2 transition-all duration-300 ${sidebarOpen ? 'opacity-100' : 'opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto'}`}>
                                 {marketingNavItems.map(item => (
                                     <button
@@ -2260,7 +2278,7 @@ export default function AdminDashboardPage() {
                                         <div>
                                             <h3 className="font-semibold text-slate-900 tracking-wide text-sm">System Audit Log</h3>
                                         </div>
-                                        <button onClick={loadOverview} className="p-1 text-slate-400 hover:text-slate-700 bg-white border border-slate-200 rounded shadow-sm transition-colors">
+                                        <button onClick={() => loadOverview(false)} className="p-1 text-slate-400 hover:text-slate-700 bg-white border border-slate-200 rounded shadow-sm transition-colors">
                                             <span className="material-symbols-outlined text-[14px]">refresh</span>
                                         </button>
                                     </div>
@@ -2982,14 +3000,14 @@ export default function AdminDashboardPage() {
                                                 activeSection === "users_agents" ? "Channel Agents & Partners" :
                                                     activeSection === "users_banks" ? "Bank Representatives & Officers" : "User Identity Directory"}
                                     </h2>
-                                    <p className="text-slate-500 text-[11px] mt-1 font-medium flex items-center gap-1.5">
+                                    {/* <p className="text-slate-500 text-[11px] mt-1 font-medium flex items-center gap-1.5">
                                         <span className="material-symbols-outlined text-[14px]">info</span>
                                         {activeSection === "users_students" ? `Managing ${stats.studentCount || 0} registered student accounts and study abroad applicants` :
                                             activeSection === "users_staff" ? `Managing ${stats.staffCount || 0} loan processing officers, underwriters, and operations staff` :
                                                 activeSection === "users_agents" ? `Managing ${stats.agentCount || 0} referral partners, consultants, and channel agents` :
                                                     activeSection === "users_banks" ? `Managing ${stats.bankCount || 0} bank partner accounts and financial institution officers` :
                                                         `Managing ${stats.userCount || 0} authenticated platform identity nodes`}
-                                    </p>
+                                    </p> */}
                                 </div>
                                 <div className="flex gap-2 items-center">
                                     {activeSection === "users_staff" && (
@@ -5710,6 +5728,14 @@ export default function AdminDashboardPage() {
                                                         {newUserQuery.email && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(newUserQuery.email.trim()) && (
                                                             <p className="text-[11px] text-rose-600 mt-1 font-medium">Enter a valid email address.</p>
                                                         )}
+                                                        {(newUserQuery.role === 'user' || newUserQuery.role === 'student') && (
+                                                            <StudentEmailOtpVerifier
+                                                                email={newUserQuery.email}
+                                                                verificationToken={studentEmailVerificationToken}
+                                                                onVerified={(tok) => setStudentEmailVerificationToken(tok)}
+                                                                onReset={() => setStudentEmailVerificationToken("")}
+                                                            />
+                                                        )}
                                                     </div>
                                                     <div>
                                                         <label htmlFor="create-user-mobile" className="text-[13px] font-medium text-[#1E293B] mb-1.5 block">
@@ -6095,6 +6121,7 @@ export default function AdminDashboardPage() {
                                             type="submit"
                                             disabled={
                                                 createUserLoading ||
+                                                ((newUserQuery.role === 'user' || newUserQuery.role === 'student') && !studentEmailVerificationToken) ||
                                                 (newUserQuery.role === 'bank' && (
                                                     !newUserQuery.bank ||
                                                     !newUserQuery.firstName?.trim() ||

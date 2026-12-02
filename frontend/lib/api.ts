@@ -699,6 +699,21 @@ export const authApi = {
             body: JSON.stringify({ email, otp, referralCode }),
         }),
 
+    sendStudentEmailOtp: (email: string) =>
+        apiFetch<{ success: boolean; message?: string }>(`${API_URL}/auth/student-email/send-otp`, {
+            method: "POST",
+            body: JSON.stringify({ email }),
+        }),
+
+    verifyStudentEmailOtp: (email: string, otp: string) =>
+        apiFetch<{ success: boolean; email?: string; emailVerificationToken?: string; message?: string }>(
+            `${API_URL}/auth/student-email/verify-otp`,
+            {
+                method: "POST",
+                body: JSON.stringify({ email, otp }),
+            },
+        ),
+
     itLogin: (email: string, password: string) =>
         apiFetch(HttpApiPaths.auth.itLogin(), {
             method: "POST",

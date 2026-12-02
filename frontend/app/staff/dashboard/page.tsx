@@ -218,18 +218,54 @@ export default function StaffDashboardPage() {
     const loadOverview = useCallback(async (silent?: boolean) => {
         if (!silent) setLoading(true);
         try {
-            const [blogStats, appStats, userStats, todayRes, mailStatsRes, draftsRes]: [any, any, any, any, any, any] = await Promise.all([
+            const [blogStats, appStats, userStats, todayRes, mailStatsRes, draftsRes, appsListRes]: [any, any, any, any, any, any, any] = await Promise.all([
                 adminApi.getBlogStats().catch(() => ({ data: {} })),
                 adminApi.getApplicationStats().catch(() => ({ data: {} })),
                 adminApi.getUserStats().catch(() => ({ data: {} })),
                 staffProfileApi.getTodayDashboard().catch(() => ({ data: {} })),
                 mailApi.getStats().catch(() => ({ data: {} })),
                 mailApi.getDrafts().catch(() => ({ data: [] })),
+                adminApi.getApplications({ limit: "1000" }).catch(() => null),
             ]);
+
+            let computedAppsStats = appStats.data || {};
+            if (appsListRes) {
+                const rawItems: any[] = Array.isArray(appsListRes?.data)
+                    ? appsListRes.data
+                    : (Array.isArray(appsListRes) ? appsListRes : []);
+                const isPureStaff = user?.role === 'staff';
+                const staffId = (user?.id || '').toLowerCase();
+                const staffEmail = (user?.email || '').toLowerCase();
+
+                const visibleApps = (isPureStaff && staffId)
+                    ? rawItems.filter((app: any) => {
+                        const assignedId = (app.assignedStaffId || '').toLowerCase();
+                        const assignedEmail = (app.assignedStaffEmail || '').toLowerCase();
+                        return (
+                            assignedId === staffId ||
+                            (staffEmail && assignedId === staffEmail) ||
+                            (staffEmail && assignedEmail === staffEmail)
+                        );
+                    })
+                    : rawItems;
+
+                const statusStats: Record<string, number> = {};
+                visibleApps.forEach((app: any) => {
+                    const st = (app.status || 'draft').toLowerCase();
+                    statusStats[st] = (statusStats[st] || 0) + 1;
+                });
+
+                computedAppsStats = {
+                    ...(appStats.data || {}),
+                    total: visibleApps.length,
+                    statusStats,
+                    ...(isPureStaff ? { monthlyComparison: undefined } : {}),
+                };
+            }
 
             setStats({
                 blogs: blogStats.data || {},
-                apps: appStats.data || {},
+                apps: computedAppsStats,
                 users: userStats.data || {},
             });
             setTodayStats(todayRes?.data || todayRes || {});
@@ -276,7 +312,7 @@ export default function StaffDashboardPage() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [user?.id, user?.email, user?.role]);
 
     const loadFullActivities = useCallback(async () => {
         setActivitiesLoading(true);
@@ -610,20 +646,6 @@ export default function StaffDashboardPage() {
                                 {Object.keys(stats.apps?.statusStats || {}).length === 0 && !loading && (
                                     <div className="text-[12px] font-medium text-slate-500 text-center py-2">No pipeline data available</div>
                                 )}
-                            </div>
-                            <div className="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-slate-100">
-                                <div className="text-center">
-                                    <p className="text-lg font-semibold text-slate-900">{approvedCount + rejectedCount}</p>
-                                    <p className="text-[10px] font-medium text-slate-400 mt-0.5">Processed</p>
-                                </div>
-                                <div className="text-center border-x border-slate-100">
-                                    <p className="text-lg font-semibold text-slate-900">{Number(stats.users?.total ?? 0)}</p>
-                                    <p className="text-[10px] font-medium text-slate-400 mt-0.5">Users</p>
-                                </div>
-                                <div className="text-center cursor-pointer hover:opacity-80 transition-opacity" onClick={() => router.push('/staff/inactive-pipeline')} title="View Inactive Pipeline">
-                                    <p className="text-lg font-semibold text-rose-600">{rejectedCount + Number(stats.apps?.cancelled ?? 0)}</p>
-                                    <p className="text-[10px] font-medium text-slate-400 mt-0.5">Rejected</p>
-                                </div>
                             </div>
                         </div>
 

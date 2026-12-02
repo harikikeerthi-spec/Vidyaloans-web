@@ -248,19 +248,7 @@ export class ReferenceService {
       .order('name', { ascending: true });
 
     const dbList = data || [];
-    const merged = [...dbList];
-
-    // Ensure all 5 core banks exist in the list even if missing in DB
-    for (const core of ReferenceService.DEFAULT_CORE_BANKS) {
-      const exists = merged.some(b => {
-        const short = (b.shortName || '').toLowerCase().trim();
-        const name = (b.name || '').toLowerCase().trim();
-        return short === core.shortName || short.includes(core.shortName) || name.includes(core.shortName);
-      });
-      if (!exists) {
-        merged.push(core);
-      }
-    }
+    const merged = dbList.length > 0 ? [...dbList] : [...ReferenceService.DEFAULT_CORE_BANKS];
 
     return { success: true, data: this.sortBanksByFixedOrder(merged) };
   }
@@ -295,13 +283,44 @@ export class ReferenceService {
     return { success: true, data };
   }
 
+  private sanitizeBankPayload(bankData: any): Record<string, any> {
+    const allowedFields = [
+      'name',
+      'shortName',
+      'country',
+      'type',
+      'loanTypes',
+      'educationLoan',
+      'interestRateMin',
+      'interestRateMax',
+      'maxLoanAmount',
+      'collateralRequired',
+      'collateralFreeLimit',
+      'processingFee',
+      'processingTime',
+      'features',
+      'website',
+      'contactNumber',
+      'email',
+      'logoUrl',
+      'isPopular',
+    ];
+    const sanitized: Record<string, any> = {};
+    for (const key of allowedFields) {
+      if (bankData && bankData[key] !== undefined) {
+        sanitized[key] = bankData[key];
+      }
+    }
+    return sanitized;
+  }
+
   async createBank(bankData: any) {
     const now = new Date().toISOString();
     const payload = {
       id: bankData.id || randomUUID(),
       createdAt: now,
       updatedAt: now,
-      ...bankData,
+      ...this.sanitizeBankPayload(bankData),
     };
     const { data, error } = await this.db.from('Bank').insert([payload]).select().single();
     if (error) throw new Error(error.message);
@@ -326,11 +345,9 @@ export class ReferenceService {
   async updateBank(id: string, bankData: any) {
     const now = new Date().toISOString();
     const payload = {
-      ...bankData,
+      ...this.sanitizeBankPayload(bankData),
       updatedAt: now,
     };
-    delete payload.id;
-    delete payload.createdAt;
 
     // Check if the bank exists in the database
     const { data: existing } = await this.db.from('Bank').select('id, name, shortName').eq('id', id).maybeSingle();
@@ -343,7 +360,7 @@ export class ReferenceService {
       );
 
       const insertPayload = {
-        ...(fallback || {}),
+        ...this.sanitizeBankPayload(fallback || {}),
         ...payload,
         id,
         createdAt: now,
@@ -366,11 +383,6 @@ export class ReferenceService {
   }
 
   async deleteBank(id: string) {
-    const { data: existing } = await this.db.from('Bank').select('shortName, name').eq('id', id).maybeSingle();
-    if (existing && ReferenceService.FIXED_PARTNER_SLUGS.includes((existing.shortName || '').toLowerCase().trim())) {
-      throw new Error(`Cannot delete fixed core partner bank: ${existing.name}`);
-    }
-
     const { error } = await this.db.from('Bank').delete().eq('id', id);
     if (error) throw new Error(error.message);
     return { success: true, message: 'Bank deleted successfully' };

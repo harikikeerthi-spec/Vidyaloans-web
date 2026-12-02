@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { trackLeadConversion } from "@/lib/analytics";
+import StudentEmailOtpVerifier from "@/components/StudentEmailOtpVerifier";
 
 type FormStep = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -41,6 +42,7 @@ function RegistrationContent() {
 
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [emailVerificationToken, setEmailVerificationToken] = useState<string>("");
   const [submittedLead, setSubmittedLead] = useState<RegistrationData | null>(null);
 
   // Pre-fill query parameters if navigated from a specific blog or campaign
@@ -70,18 +72,27 @@ function RegistrationContent() {
   const handleStep1Next = () => {
     const name = formData.name.trim();
     const email = formData.email.trim();
-    const phone = formData.phone.trim().replace(/\D/g, "");
+    const rawDigits = formData.phone.trim().replace(/\D/g, "");
+    const phone = rawDigits.length === 12 && rawDigits.startsWith("91") ? rawDigits.slice(2) : rawDigits;
 
-    if (!name) {
-      setErrorMsg("Please enter your full name.");
+    if (!name || name.length < 2) {
+      setErrorMsg("Please enter your full name (at least 2 characters).");
       return;
     }
-    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+    if (name.length > 50) {
+      setErrorMsg("Full name cannot exceed 50 characters.");
+      return;
+    }
+    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)) {
       setErrorMsg("Please enter a valid email address.");
       return;
     }
-    if (!phone || phone.length < 10) {
-      setErrorMsg("Please enter a valid 10-digit mobile or WhatsApp number.");
+    if (!emailVerificationToken) {
+      setErrorMsg("Please verify your email address via OTP before continuing.");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      setErrorMsg("Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.");
       return;
     }
 
@@ -138,6 +149,7 @@ function RegistrationContent() {
         blogTitle: formData.blogTitle || "VidyaLoans Direct Registration",
         blogSlug: formData.blogSlug || "/registration",
         source: formData.source || "registration_page",
+        emailVerificationToken,
         details: {
           admissionStatus: formData.admissionStatus,
           loanStatus: formData.loanStatus,
@@ -285,13 +297,19 @@ function RegistrationContent() {
 
                 <div className="space-y-3.5 pt-1">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Full Name <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Full Name <span className="text-rose-500">*</span>
+                      </label>
+                      <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                        {formData.name.length}/50
+                      </span>
+                    </div>
                     <input
                       type="text"
+                      maxLength={50}
                       value={formData.name}
-                      onChange={(e) => updateField("name", e.target.value)}
+                      onChange={(e) => updateField("name", e.target.value.slice(0, 50))}
                       onKeyDown={(e) => e.key === "Enter" && handleStep1Next()}
                       placeholder="Enter student full name"
                       autoFocus
@@ -306,10 +324,22 @@ function RegistrationContent() {
                     <input
                       type="email"
                       value={formData.email}
-                      onChange={(e) => updateField("email", e.target.value)}
+                      onChange={(e) => updateField("email", e.target.value.trim().toLowerCase())}
                       onKeyDown={(e) => e.key === "Enter" && handleStep1Next()}
                       placeholder="student@example.com"
                       className="w-full px-4 py-3 bg-slate-50/70 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#6605c7] focus:bg-white focus:ring-2 focus:ring-purple-100 transition-all"
+                    />
+                    {formData.email && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(formData.email.trim()) && (
+                      <p className="text-[11px] text-rose-600 font-medium mt-1">Enter a valid email address.</p>
+                    )}
+                    <StudentEmailOtpVerifier
+                      email={formData.email}
+                      verificationToken={emailVerificationToken}
+                      onVerified={(tok) => {
+                        setEmailVerificationToken(tok);
+                        setErrorMsg("");
+                      }}
+                      onReset={() => setEmailVerificationToken("")}
                     />
                   </div>
 
@@ -323,14 +353,25 @@ function RegistrationContent() {
                       </span>
                       <input
                         type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        pattern="[6-9][0-9]{9}"
                         value={formData.phone}
-                        onChange={(e) => updateField("phone", e.target.value)}
+                        onChange={(e) => {
+                          let digits = e.target.value.replace(/\D/g, "");
+                          if (digits.length > 10 && digits.startsWith("91")) {
+                            digits = digits.slice(2);
+                          }
+                          updateField("phone", digits.slice(0, 10));
+                        }}
                         onKeyDown={(e) => e.key === "Enter" && handleStep1Next()}
-                        placeholder="98765 43210"
-                        maxLength={15}
+                        placeholder="9876543210"
                         className="w-full pl-12 pr-4 py-3 bg-slate-50/70 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#6605c7] focus:bg-white focus:ring-2 focus:ring-purple-100 transition-all"
                       />
                     </div>
+                    {formData.phone && !/^[6-9]\d{9}$/.test(formData.phone) && (
+                      <p className="text-[11px] text-rose-600 font-medium mt-1">Enter a valid 10-digit Indian number (starts with 6–9).</p>
+                    )}
                   </div>
                 </div>
 

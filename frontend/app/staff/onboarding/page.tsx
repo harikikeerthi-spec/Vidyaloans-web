@@ -13,6 +13,7 @@ import { examYearToEndDate, inferStartDate, normalizeStateName } from "@/lib/aca
 import { format } from "date-fns";
 import ChatInterface from "@/components/Chat/ChatInterface";
 import ApplicationDetailView from "@/components/staff/ApplicationDetailView";
+import StudentEmailOtpVerifier from "@/components/StudentEmailOtpVerifier";
 import { getAllCountries, getStatesByCountry } from "@/lib/countriesData";
 import { formatPhone, formatAadhar, formatPan, isPhoneValid, isAadharValid, isPanValid } from "@/lib/validation";
 import {
@@ -885,6 +886,7 @@ export default function OnboardingPage() {
     const [onboardStep, setOnboardStep] = useState<1 | 2 | 3 | 4>(1);
     const [createdUser, setCreatedUser] = useState<any>(null);
     const [quickForm, setQuickForm] = useState({ firstName: "", lastName: "", email: "", phone: "" });
+    const [studentEmailVerificationToken, setStudentEmailVerificationToken] = useState("");
     const [profileTab, setProfileTab] = useState<"personal" | "academic" | "loan" | "work" | "tests" | "family">("personal");
     const [newStudent, setNewStudent] = useState(createEmptyNewStudent);
     const [createLoading, setCreateLoading] = useState(false);
@@ -1519,6 +1521,11 @@ export default function OnboardingPage() {
             return;
         }
 
+        if (!studentEmailVerificationToken) {
+            alert("Please verify the student's email via OTP before registering.");
+            return;
+        }
+
         setCreateLoading(true);
         try {
             const res: any = await adminApi.createUser({
@@ -1527,6 +1534,7 @@ export default function OnboardingPage() {
                 email: quickForm.email,
                 mobile: quickForm.phone,
                 role: "student",
+                emailVerificationToken: studentEmailVerificationToken,
             });
 
             console.log("Create User Response Full:", JSON.stringify(res, null, 2));
@@ -3583,6 +3591,12 @@ export default function OnboardingPage() {
                                                     {quickForm.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(quickForm.email) && (
                                                         <p className="text-[10px] text-rose-500 font-semibold mt-1 ml-1 animate-in fade-in duration-200">Please enter a valid email format</p>
                                                     )}
+                                                    <StudentEmailOtpVerifier
+                                                        email={quickForm.email}
+                                                        verificationToken={studentEmailVerificationToken}
+                                                        onVerified={(tok) => setStudentEmailVerificationToken(tok)}
+                                                        onReset={() => setStudentEmailVerificationToken("")}
+                                                    />
                                                 </div>
 
                                                 {/* Mobile Number */}

@@ -3,6 +3,8 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { SupabaseService } from '../supabase/supabase.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../auth/email.service';
+import { AuthService } from '../auth/auth.service';
+import { UsersService } from '../users/users.service';
 import { randomUUID } from 'crypto';
 import { sanitizeBlogContentWithMetadata } from '../common/utils/html-sanitizer.util';
 
@@ -42,6 +44,8 @@ export class BlogService {
     private supabase: SupabaseService,
     private prisma: PrismaService,
     private emailService: EmailService,
+    private authService: AuthService,
+    private usersService: UsersService,
   ) {}
 
   async createBlogInquiry(data: {
@@ -78,6 +82,14 @@ export class BlogService {
 
     const isRegistrationPage = rawData.source === 'registration_page' || rawData.blogSlug === '/registration';
     const leadType = isRegistrationPage ? 'registration_lead' : 'blog_registration';
+
+    if (isRegistrationPage) {
+      const cleanRegEmail = (rawData.email || '').trim().toLowerCase();
+      if (!cleanRegEmail) {
+        throw new BadRequestException('A valid email address is required for registration');
+      }
+      this.authService.verifyStudentEmailToken(rawData.emailVerificationToken, cleanRegEmail);
+    }
 
     const parts = [leadCountry];
     if (leadAmount && leadAmount !== 'Not Specified') parts.push(`[${leadAmount}]`);
@@ -119,6 +131,32 @@ export class BlogService {
         savedResult = sbInq || inquiryRecord;
       } catch (sbErr) {
         savedResult = inquiryRecord;
+      }
+    }
+
+    // 1.5 If registration page submission, ensure a Student User record exists so it appears in /admin/users/students
+    if (isRegistrationPage && data.email) {
+      const cleanRegEmail = data.email.trim().toLowerCase();
+      try {
+        const existingUser = await this.usersService.findOne(cleanRegEmail);
+        if (!existingUser) {
+          const nameParts = leadName.split(/\s+/).filter(Boolean);
+          const firstName = nameParts[0] || leadName;
+          const lastName = nameParts.slice(1).join(' ') || '';
+          await this.usersService.create({
+            email: cleanRegEmail,
+            firstName,
+            lastName,
+            phoneNumber: leadMobile,
+            mobile: leadMobile,
+            role: 'user',
+          });
+          void this.emailService
+            .sendDashboardWelcomeEmail(cleanRegEmail, firstName, lastName)
+            .catch((err) => console.warn('[BlogService] Student welcome email failed:', err?.message));
+        }
+      } catch (userErr) {
+        console.warn('[BlogService.createBlogInquiry] Non-fatal error creating student user from registration:', userErr);
       }
     }
 

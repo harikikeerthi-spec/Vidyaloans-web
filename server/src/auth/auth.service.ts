@@ -1648,5 +1648,108 @@ export class AuthService {
       user: safeUser,
     };
   }
+
+  private studentEmailOtpStore = new Map<string, { otp: string; expiresAt: number; attempts: number }>();
+
+  /**
+   * Send a 6-digit OTP to verify a student's email before creating their account
+   * from Admin, Staff, or Agent portals.
+   */
+  async sendStudentVerificationOtp(email: string) {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new BadRequestException('Please enter a valid student email address');
+    }
+
+    const disposableCheck = await this.siteSettingsService.checkDisposableEmail(cleanEmail);
+    if (disposableCheck.blocked) {
+      throw new BadRequestException(
+        disposableCheck.reason || 'Temporary or disposable email addresses are not allowed.',
+      );
+    }
+
+    const rateCheck = this.checkSendRateLimit(`student_verify:${cleanEmail}`);
+    if (!rateCheck.allowed) {
+      throw new BadRequestException(rateCheck.message);
+    }
+
+    const otp = randomInt(100000, 1000000).toString();
+    this.studentEmailOtpStore.set(cleanEmail, {
+      otp,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      attempts: 0,
+    });
+
+    await this.emailService.sendOtp(cleanEmail, otp, 'student', {
+      purpose: 'student_creation',
+      expiryMinutes: 10,
+    });
+
+    return {
+      success: true,
+      message: `Verification OTP sent to ${cleanEmail}`,
+    };
+  }
+
+  /**
+   * Verify the 6-digit OTP for student email verification and issue a short-lived
+   * signed token required by student-creation endpoints.
+   */
+  async verifyStudentVerificationOtp(email: string, otp: string) {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanOtp = (otp || '').trim();
+    if (!cleanEmail || !cleanOtp) {
+      throw new BadRequestException('Email and 6-digit OTP are required');
+    }
+
+    const record = this.studentEmailOtpStore.get(cleanEmail);
+    if (!record || record.expiresAt < Date.now()) {
+      this.studentEmailOtpStore.delete(cleanEmail);
+      throw new BadRequestException('OTP has expired or was not requested. Please resend OTP.');
+    }
+
+    if (record.attempts >= 5) {
+      this.studentEmailOtpStore.delete(cleanEmail);
+      throw new BadRequestException('Too many invalid OTP attempts. Please request a new OTP.');
+    }
+
+    if (record.otp !== cleanOtp) {
+      record.attempts += 1;
+      throw new BadRequestException('Invalid OTP. Please check and try again.');
+    }
+
+    this.studentEmailOtpStore.delete(cleanEmail);
+
+    const emailVerificationToken = this.jwtService.sign(
+      { email: cleanEmail, purpose: 'student_creation' },
+      { expiresIn: '15m' },
+    );
+
+    return {
+      success: true,
+      email: cleanEmail,
+      emailVerificationToken,
+      message: 'Student email verified successfully',
+    };
+  }
+
+  /**
+   * Validate a student email verification token before persisting a new student User.
+   */
+  verifyStudentEmailToken(token: string | undefined, expectedEmail: string): void {
+    const cleanExpected = (expectedEmail || '').trim().toLowerCase();
+    if (!token || typeof token !== 'string') {
+      throw new BadRequestException('Student email OTP verification is required before creating the student account.');
+    }
+    try {
+      const payload = this.jwtService.verify(token) as { email?: string; purpose?: string };
+      if (payload?.purpose !== 'student_creation' || (payload?.email || '').toLowerCase() !== cleanExpected) {
+        throw new BadRequestException('Email verification token does not match the student email.');
+      }
+    } catch (err: any) {
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException('Student email verification has expired. Please verify the OTP again.');
+    }
+  }
 }
 

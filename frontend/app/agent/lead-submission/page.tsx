@@ -6,6 +6,7 @@ import { useAgent } from "../AgentContext";
 import { agentApi, aiApi } from "@/lib/api";
 import { isPhoneValid, formatPhone } from "@/lib/validation";
 import { getAllCountries } from "@/lib/countriesData";
+import StudentEmailOtpVerifier from "@/components/StudentEmailOtpVerifier";
 
 const popularCountries = ["USA", "UK", "Canada", "Australia", "Germany", "Ireland", "New Zealand", "Other"];
 
@@ -327,6 +328,8 @@ export default function AgentLeadSubmission() {
                 newErrors.email = "Email is required";
             } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
                 newErrors.email = "Invalid email format";
+            } else if (!leadForm.emailVerificationToken) {
+                newErrors.email = "Please verify the student's email via OTP";
             }
 
             if (!dobVal) {
@@ -748,6 +751,15 @@ export default function AgentLeadSubmission() {
                                             }} className={`w-full px-4 py-3 rounded-xl bg-slate-50/80 border text-xs font-semibold text-slate-900 focus:outline-none transition-all ${errors.email ? "border-rose-400 focus:ring-2 focus:ring-rose-200 focus:border-rose-500" : "border-slate-200 focus:ring-2 focus:ring-[#6605c7]/20 focus:bg-white focus:border-[#6605c7]"
                                                 }`} placeholder="student@example.com" />
                                             {errors.email && <p className="text-[10px] font-bold text-rose-500 animate-fade-in">{errors.email}</p>}
+                                            <StudentEmailOtpVerifier
+                                                email={leadForm.email}
+                                                verificationToken={leadForm.emailVerificationToken || ""}
+                                                onVerified={(tok) => {
+                                                    setLeadForm((prev: any) => ({ ...prev, emailVerificationToken: tok }));
+                                                    if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
+                                                }}
+                                                onReset={() => setLeadForm((prev: any) => ({ ...prev, emailVerificationToken: "" }))}
+                                            />
                                         </div>
                                         <div className="space-y-1.5">
                                             <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">Date of Birth *</label>

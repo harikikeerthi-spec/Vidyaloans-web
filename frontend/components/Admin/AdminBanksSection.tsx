@@ -399,11 +399,6 @@ export default function AdminBanksSection() {
     };
 
     const handleDelete = async (id: string, name: string) => {
-        const target = banks.find(b => b.id === id);
-        if (target && isFixedBank(target)) {
-            alert(`"${name}" is a fixed core lending partner and cannot be deleted.`);
-            return;
-        }
         if (!confirm(`Are you sure you want to delete bank partner "${name}"?`)) return;
         try {
             const res = await adminApi.deleteBank(id) as any;
@@ -612,9 +607,8 @@ export default function AdminBanksSection() {
                                 </tr>
                             ) : (
                                 sortedFilteredBanks.map((bank) => {
-                                    const isFixed = isFixedBank(bank);
                                     return (
-                                        <tr key={bank.id} className={`hover:bg-slate-50/50 transition-colors text-xs font-medium ${isFixed ? "bg-slate-50/20" : ""}`}>
+                                        <tr key={bank.id} className="hover:bg-slate-50/50 transition-colors text-xs font-medium">
                                             <td className="px-5 py-4 flex items-center gap-3">
                                                 <div className="w-8 h-8 rounded border border-slate-200 bg-white p-1 overflow-hidden flex items-center justify-center flex-shrink-0">
                                                     {bank.logoUrl ? (
@@ -626,12 +620,6 @@ export default function AdminBanksSection() {
                                                 <div>
                                                     <div className="flex items-center gap-2">
                                                         <span className="font-bold text-slate-900 block">{bank.name}</span>
-                                                        {isFixed && (
-                                                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs" title="Core Lending Partner - Fixed">
-                                                                <span className="material-symbols-outlined text-[11px] text-amber-600">verified</span>
-                                                                Fixed Partner
-                                                            </span>
-                                                        )}
                                                     </div>
                                                     <span className="text-[10px] text-slate-400 block">{bank.website || "No website"}</span>
                                                 </div>
@@ -701,22 +689,13 @@ export default function AdminBanksSection() {
                                                     >
                                                         <span className="material-symbols-outlined text-[16px]">edit</span>
                                                     </button>
-                                                    {isFixed ? (
-                                                        <span
-                                                            className="p-1 text-slate-300 cursor-not-allowed inline-flex items-center justify-center"
-                                                            title="Core Lending Partner - Fixed & Protected from Deletion"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[16px]">lock</span>
-                                                        </span>
-                                                    ) : (
-                                                        <button
-                                                            onClick={() => handleDelete(bank.id, bank.name)}
-                                                            className="p-1 text-slate-600 hover:text-red-600 hover:bg-slate-100 rounded transition-colors cursor-pointer"
-                                                            title="Delete Bank Partner"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[16px]">delete</span>
-                                                        </button>
-                                                    )}
+                                                    <button
+                                                        onClick={() => handleDelete(bank.id, bank.name)}
+                                                        className="p-1 text-slate-600 hover:text-red-600 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                                                        title="Delete Bank Partner"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[16px]">delete</span>
+                                                    </button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -859,17 +838,11 @@ export default function AdminBanksSection() {
                                         <input
                                             type="text"
                                             required
-                                            disabled={!!editingBank && isFixedBank(editingBank)}
                                             value={form.shortName}
                                             onChange={e => setForm({ ...form, shortName: e.target.value })}
                                             placeholder="e.g. credila or hdfc-credila"
-                                            className={`w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-indigo-600 text-slate-900 ${editingBank && isFixedBank(editingBank) ? "opacity-60 cursor-not-allowed bg-slate-100" : ""}`}
+                                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-indigo-600 text-slate-900"
                                         />
-                                        {editingBank && isFixedBank(editingBank) && (
-                                            <span className="text-[10px] text-amber-600 font-medium mt-1 block">
-                                                Short code is permanently fixed for core system integration.
-                                            </span>
-                                        )}
                                     </div>
                                     <div className="md:col-span-2">
                                         <label className="text-[10px] font-bold uppercase tracking-widest text-slate-500 block mb-1">

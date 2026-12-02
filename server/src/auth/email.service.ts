@@ -641,15 +641,18 @@ https://www.vidyaloans.in/
                 <table class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="background-color: #ffffff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); overflow: hidden;">
                     
                     <tr>
-                        <td style="background-color: #1e3a8a; padding: 28px 40px; text-align: left;">
-                            <table border="0" cellpadding="0" cellspacing="0">
+                        <td style="background: linear-gradient(135deg, #1e1b4b 0%, #4c1d95 55%, #6605c7 100%); padding: 32px 40px; text-align: left;">
+                            <table border="0" cellpadding="0" cellspacing="0" width="100%">
                                 <tr>
-                                    <td style="vertical-align: middle; padding-right: 14px;">
-                                        <img src="${this.getLogoUrl()}" alt="VidyaLoans Logo" width="46" height="46" style="display: block; border-radius: 8px; background: rgba(255,255,255,0.15); padding: 3px;" />
+                                    <td style="vertical-align: middle; width: 58px;">
+                                        <img src="${this.getLogoUrl()}" alt="VidyaLoans Logo" width="46" height="46" style="display: block; border-radius: 10px; background: rgba(255,255,255,0.14); padding: 4px;" />
                                     </td>
                                     <td style="vertical-align: middle;">
-                                        <h1 style="color: #ffffff; margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.5px;">VidyaLoan</h1>
-                                        <p style="color: #93c5fd; margin: 4px 0 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Education Loan Platform</p>
+                                        <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px;">VidyaLoans</h1>
+                                        <p style="color: #ddd6fe; margin: 4px 0 0 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px;">Student Education Loan Portal</p>
+                                    </td>
+                                    <td align="right" style="vertical-align: middle;">
+                                        <span style="display: inline-block; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25); color: #ffffff; font-size: 11px; font-weight: 700; padding: 5px 12px; border-radius: 999px;">Account Active</span>
                                     </td>
                                 </tr>
                             </table>
@@ -657,16 +660,16 @@ https://www.vidyaloans.in/
                     </tr>
 
                     <tr>
-                        <td style="padding: 40px 40px 30px 40px;">
-                            <h2 style="color: #1f2937; margin: 0 0 16px 0; font-size: 22px; font-weight: 700;">Welcome, ${name}!</h2>
-                            <p style="color: #4b5563; font-size: 16px; line-height: 24px; margin: 0 0 24px 0;">
-                                Your profile is now complete and your VidyaLoan account is fully activated. Let's turn your education dream into a reality with the smartest loan platform in India. Explore customized loan options, upload documents digitally, and seamlessly compare leading bank offers all in one dashboard.
+                        <td style="padding: 36px 40px 28px 40px;">
+                            <h2 style="color: #0f172a; margin: 0 0 12px 0; font-size: 22px; font-weight: 800;">Welcome, ${name}!</h2>
+                            <p style="color: #475569; font-size: 15px; line-height: 24px; margin: 0 0 24px 0;">
+                                Your VidyaLoans student account is now active and verified. You can explore customized education loan options, upload documents securely, and compare offers from 20+ leading banks and NBFCs in one place.
                             </p>
                             
-                            <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 20px;">
+                            <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 12px;">
                                 <tr>
                                     <td align="left">
-                                        <a href="${frontendUrl}/dashboard" target="_blank" style="background-color: #2563eb; color: #ffffff; display: inline-block; padding: 14px 28px; font-size: 16px; font-weight: 600; text-decoration: none; border-radius: 6px; box-shadow: 0 2px 4px rgba(37,99,235,0.2);">Go to My Dashboard →</a>
+                                        <a href="${frontendUrl}/login" target="_blank" style="background: linear-gradient(135deg, #4f46e5 0%, #6605c7 100%); color: #ffffff; display: inline-block; padding: 13px 26px; font-size: 14px; font-weight: 700; text-decoration: none; border-radius: 10px; box-shadow: 0 4px 12px rgba(102,5,199,0.25);">Access Your Student Portal &rarr;</a>
                                     </td>
                                 </tr>
                             </table>

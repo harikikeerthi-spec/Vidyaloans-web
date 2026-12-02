@@ -142,7 +142,9 @@ function StaffInboxContent() {
     const urlCompose = searchParams.get("compose");
 
     // Staff identity & assigned mailbox routing
-    const staffMailbox = (user as any)?.mailboxEmail || (user?.email?.endsWith('@vidyaloans.in') ? user?.email : '') || user?.email || "support@vidyaloans.in";
+    const staffMailbox =
+        (user as any)?.mailboxEmail ||
+        (user?.email?.toLowerCase().endsWith('@vidyaloans.in') ? user?.email : 'support@vidyaloans.in');
     const staffMailboxPrefix = (user as any)?.mailboxPrefix;
     const currentUserEmail = user?.email || "";
 
@@ -462,12 +464,16 @@ function StaffInboxContent() {
                         list = list.filter((f: any) => f.prefix === staffMailboxPrefix || f.isStaff);
                     }
                     setFoldersList(list);
-                    if (list.length > 0) {
-                        const myFolder = list.find((f: any) => f.prefix === staffMailboxPrefix || f.isStaff) || list[0];
+                    if (list.length > 0 && !urlFolder) {
+                        const myFolder = staffMailboxPrefix
+                            ? (list.find((f: any) => f.prefix === staffMailboxPrefix) || list[0])
+                            : isStaffOnly
+                                ? (list.find((f: any) => f.isStaff) || list[0])
+                                : (list.find((f: any) => f.prefix === "support/") || list[0]);
                         if (myFolder) {
                             setSelectedFolder(myFolder.prefix);
                         }
-                    } else if (staffMailboxPrefix) {
+                    } else if (staffMailboxPrefix && !urlFolder) {
                         setSelectedFolder(staffMailboxPrefix);
                     }
                 }
@@ -542,10 +548,16 @@ function StaffInboxContent() {
 
     // Load sent emails from database for current staff mailbox
     const [loadingSent, setLoadingSent] = useState(false);
+    const activeSentMailbox = useMemo(() => {
+        const isAdminRole = user?.role === "admin" || user?.role === "super_admin";
+        if (isAdminRole) return undefined;
+        return staffMailbox;
+    }, [user?.role, staffMailbox]);
+
     const fetchSentEmails = useCallback(async () => {
         try {
             setLoadingSent(true);
-            const res: any = await mailApi.getSentEmails(staffMailbox);
+            const res: any = await mailApi.getSentEmails(activeSentMailbox);
             if (res?.success && Array.isArray(res.data)) {
                 setSentEmails(res.data);
                 try {
@@ -557,7 +569,7 @@ function StaffInboxContent() {
         } finally {
             setLoadingSent(false);
         }
-    }, [staffMailbox]);
+    }, [activeSentMailbox]);
 
     // Load draft emails from database for current staff mailbox
     const [loadingDrafts, setLoadingDrafts] = useState(false);
@@ -1598,7 +1610,7 @@ function StaffInboxContent() {
                 fetchScheduledEmails();
             } else {
                 const sentRecord = {
-                    id: res?.messageId ? `sent_${Date.now()}` : undefined,
+                    id: `sent_${Date.now()}_local`,
                     to: composeData.to,
                     subject: composeData.subject,
                     body: composeData.body,
@@ -2068,6 +2080,9 @@ function StaffInboxContent() {
                                     key={tab.id}
                                     onClick={() => {
                                         setActiveTab(tab.id as any);
+                                        if (tab.id === "sent") fetchSentEmails();
+                                        if (tab.id === "drafts") fetchDraftEmails();
+                                        if (tab.id === "scheduled") fetchScheduledEmails();
                                     }}
                                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
                                         isActive
@@ -2237,7 +2252,7 @@ function StaffInboxContent() {
                             </div>
                         )}
 
-                        {loading ? (
+                        {(activeTab === "sent" ? (loadingSent && sentEmails.length === 0) : loading) ? (
                             <div className="p-8 text-center space-y-3">
                                 <div className="w-7 h-7 border-3 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto" />
                                 <p className="text-xs font-bold text-slate-500">Syncing mailbox messages...</p>
