@@ -269,8 +269,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
             category: "Core Workflow",
             items: [
                 { icon: "dashboard", label: "Overview Dashboard", path: "/bank/dashboard" },
-                { icon: "download", label: "Incoming Queue", path: "/bank/incoming", badge: incomingCount },
-                { icon: "assignment", label: "My Files (Logged)", path: "/bank/applications", badge: loggedCount },
+                { icon: "assignment", label: "My Files ", path: "/bank/applications", badge: incomingCount + loggedCount },
                 { icon: "gavel", label: "Decisions Hub", path: "/bank/decisions" },
                 { icon: "payments", label: "Disbursement Board", path: "/bank/disbursements" },
             ]
@@ -280,7 +279,6 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
             items: [
                 { icon: "forum", label: "Secure Chat Stream", path: "/bank/chat", badge: chatCount },
                 { icon: "confirmation_number", label: "Support Tickets", path: "/bank/support-tickets" },
-                { icon: "assignment_add", label: "Task Matrix", path: "/bank/tasks" },
                 { icon: "calendar_month", label: "Calendar View", path: "/bank/calendar" },
                 { icon: "folder_shared", label: "Document Vault", path: "/bank/documents" },
                 { icon: "receipt_long", label: "Processing Fees", path: "/bank/fees" },

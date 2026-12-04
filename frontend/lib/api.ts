@@ -1107,6 +1107,22 @@ export const referenceApi = {
         }),
     getBankBySlug: (slug: string) =>
         apiFetch(`${API_URL}/reference/banks/slug/${slug}`),
+    getAuditVerdicts: () =>
+        apiFetch(`${API_URL}/reference/audit-verdicts`),
+    createAuditVerdict: (data: { label: string; code?: string; color?: string; sortOrder?: number }) =>
+        apiFetch(`${API_URL}/reference/audit-verdicts`, {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+    updateAuditVerdict: (id: string, data: { label?: string; code?: string; color?: string; sortOrder?: number; isActive?: boolean }) =>
+        apiFetch(`${API_URL}/reference/audit-verdicts/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify(data),
+        }),
+    deleteAuditVerdict: (id: string) =>
+        apiFetch(`${API_URL}/reference/audit-verdicts/${id}`, {
+            method: "DELETE",
+        }),
     getCountries: () =>
         apiFetch(HttpApiPaths.reference.countries()),
     createCountry: (data: any) =>

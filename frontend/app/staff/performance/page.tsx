@@ -22,14 +22,17 @@ export default function PerformanceAnalyticsPage() {
     const [dashboardSummary, setDashboardSummary] = useState<any>(null);
     const [rejectionAnalytics, setRejectionAnalytics] = useState<any[]>([]);
     const [slaTracker, setSlaTracker] = useState<any>(null);
+    const [period, setPeriod] = useState<string>("30");
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
-    const loadPerformanceData = useCallback(async () => {
-        setLoading(true);
+    const loadPerformanceData = useCallback(async (silent = false) => {
+        if (!silent) setLoading(true);
+        else setRefreshing(true);
         try {
             const [summary, rejections, sla]: [any, any, any] = await Promise.all([
                 staffProfileApi.getDashboardSummary().catch(() => null),
-                staffProfileApi.getRejectionAnalytics('30').catch(() => null),
+                staffProfileApi.getRejectionAnalytics(period).catch(() => null),
                 staffProfileApi.getSlaTracker().catch(() => null)
             ]);
 
@@ -54,12 +57,24 @@ export default function PerformanceAnalyticsPage() {
             console.error("Error loading performance analytics data:", err);
         } finally {
             setLoading(false);
+            setRefreshing(false);
         }
-    }, []);
+    }, [period]);
 
     useEffect(() => {
-        loadPerformanceData();
+        loadPerformanceData(false);
+        const interval = setInterval(() => loadPerformanceData(true), 30000);
+        return () => clearInterval(interval);
     }, [loadPerformanceData]);
+
+    const totalApps = dashboardSummary?.counts?.total ?? 0;
+    const convRate = dashboardSummary?.conversionRate ?? 0;
+    const performanceBadge =
+        totalApps === 0
+            ? { label: "NO APPLICATIONS YET", cls: "bg-slate-50 border-slate-200 text-slate-600", icon: "hourglass_empty" }
+            : convRate >= 50
+            ? { label: "HIGH PERFORMER", cls: "bg-emerald-50 border-emerald-200 text-emerald-700", icon: "military_tech" }
+            : { label: "ACTIVE CONTRIBUTOR", cls: "bg-indigo-50 border-indigo-200 text-indigo-700", icon: "trending_up" };
 
     return (
         <div className="space-y-6 max-w-[1400px] mx-auto animate-fade-in pb-12">
@@ -77,10 +92,31 @@ export default function PerformanceAnalyticsPage() {
                         Live monitoring active
                     </p>
                 </div>
-                <span className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700 flex items-center gap-1.5 shadow-sm">
-                    <span className="material-symbols-outlined text-[16px]">military_tech</span>
-                    TOP 5% CONTRIBUTOR
-                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <select
+                        value={period}
+                        onChange={(e) => setPeriod(e.target.value)}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                        <option value="7">Last 7 Days</option>
+                        <option value="30">Last 30 Days</option>
+                        <option value="90">Last 90 Days</option>
+                        <option value="all">All Time</option>
+                    </select>
+                    <button
+                        type="button"
+                        onClick={() => loadPerformanceData(true)}
+                        disabled={refreshing}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
+                    >
+                        <span className={`material-symbols-outlined text-[15px] ${refreshing ? 'animate-spin' : ''}`}>refresh</span>
+                        Refresh
+                    </button>
+                    <span className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 shadow-sm ${performanceBadge.cls}`}>
+                        <span className="material-symbols-outlined text-[16px]">{performanceBadge.icon}</span>
+                        {performanceBadge.label}
+                    </span>
+                </div>
             </div>
 
             {/* Stat cards */}
@@ -140,19 +176,24 @@ export default function PerformanceAnalyticsPage() {
                             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
                                 {slaTracker?.stages?.map((stage: any, index: number) => (
                                     <tr key={index} className="hover:bg-slate-50/50">
-                                        <td className="py-3 font-semibold text-slate-800">{stage.name}</td>
-                                        <td className="py-3 font-mono">{stage.tatDays || stage.duration || 0} Days</td>
+                                        <td className="py-3 font-semibold text-slate-800">
+                                            {stage.name}
+                                            {typeof stage.count === "number" && (
+                                                <span className="ml-2 text-[10px] font-medium text-slate-400">({stage.count})</span>
+                                            )}
+                                        </td>
+                                        <td className="py-3 font-mono">{stage.count === 0 ? "—" : `${stage.tatDays || stage.duration || 0} Days`}</td>
                                         <td className="py-3">
                                             <div className="flex items-center gap-2">
                                                 <div className="w-24 bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                                                    <div className={`h-full rounded-full ${stage.compliance >= 95 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${stage.compliance}%` }} />
+                                                    <div className={`h-full rounded-full ${stage.count === 0 ? 'bg-slate-300' : stage.compliance >= 95 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${stage.compliance}%` }} />
                                                 </div>
-                                                <span className="font-bold">{stage.compliance}%</span>
+                                                <span className="font-bold">{stage.count === 0 ? "—" : `${stage.compliance}%`}</span>
                                             </div>
                                         </td>
                                         <td className="py-3 text-right">
-                                            <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${stage.compliance >= 95 ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-amber-50 text-amber-700 border border-amber-100'}`}>
-                                                {stage.compliance >= 95 ? 'MET' : 'WARNING'}
+                                            <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${stage.count === 0 ? 'bg-slate-100 text-slate-500 border border-slate-200' : stage.compliance >= 95 ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-amber-50 text-amber-700 border border-amber-100'}`}>
+                                                {stage.count === 0 ? 'NO DATA' : stage.compliance >= 95 ? 'MET' : 'WARNING'}
                                             </span>
                                         </td>
                                     </tr>

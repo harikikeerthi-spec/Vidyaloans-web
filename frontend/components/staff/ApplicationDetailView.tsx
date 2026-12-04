@@ -1859,7 +1859,7 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                       </h3>
                       <p className="text-[13px] text-indigo-200/80 mt-0.5 font-medium">
                         {application.targetBank === "ANY BANK" || (application.bank || '').toLowerCase().replace(/\s+/g, '') === 'pendingpartner'
-                          ? "This application targets ANY BANK. Review verified documents and route to priority partner banks simultaneously." 
+                          ? "This application targets ANY BANK. Review verified documents and route to priority partner banks simultaneously."
                           : `All initial documents have been submitted. Review document statuses and route this application to ${application.targetBank || "selected bank"}.`}
                       </p>
                     </div>
@@ -1918,12 +1918,11 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                           >
                             UNIVERSITY OF {(application.universityName || application.college || "TORONTO").toUpperCase()}
                           </p>
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border tracking-widest uppercase shadow-sm ${
-                            status === 'ROUTED_MULTIPARTY'
-                              ? 'bg-purple-50 text-purple-600 border-purple-100/50'
-                              : ['PENDING', 'UNDER REVIEW', 'IN PROGRESS', 'SUBMITTED'].includes(status)
-                                ? 'bg-amber-50 text-amber-600 border-amber-100/50'
-                                : 'bg-emerald-50 text-emerald-600 border-emerald-100/50'
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border tracking-widest uppercase shadow-sm ${status === 'ROUTED_MULTIPARTY'
+                            ? 'bg-purple-50 text-purple-600 border-purple-100/50'
+                            : ['PENDING', 'UNDER REVIEW', 'IN PROGRESS', 'SUBMITTED'].includes(status)
+                              ? 'bg-amber-50 text-amber-600 border-amber-100/50'
+                              : 'bg-emerald-50 text-emerald-600 border-emerald-100/50'
                             }`}>{status}</span>
                           {application.evvOverall !== undefined && application.evvOverall !== null && (
                             <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border tracking-widest uppercase shadow-sm flex items-center gap-1.5 ${application.evvStatus === 'ROUTED_TO_BANK'
@@ -2358,23 +2357,21 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                                 return (
                                   <div
                                     key={item.id || item._id || idx}
-                                    className={`p-5 rounded-2xl border transition-all ${
-                                      isAdmin
-                                        ? 'bg-purple-50/40 border-purple-200/80 shadow-xs hover:border-purple-300'
-                                        : isSystem
-                                          ? 'bg-indigo-50/40 border-indigo-200/80 shadow-xs'
-                                          : 'bg-white border-slate-200/80 shadow-xs hover:border-slate-300'
-                                    }`}
+                                    className={`p-5 rounded-2xl border transition-all ${isAdmin
+                                      ? 'bg-purple-50/40 border-purple-200/80 shadow-xs hover:border-purple-300'
+                                      : isSystem
+                                        ? 'bg-indigo-50/40 border-indigo-200/80 shadow-xs'
+                                        : 'bg-white border-slate-200/80 shadow-xs hover:border-slate-300'
+                                      }`}
                                   >
                                     <div className="flex items-start justify-between gap-3 mb-2.5">
                                       <div className="flex items-center gap-2.5">
-                                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                                          isAdmin
-                                            ? 'bg-purple-600 text-white shadow-xs shadow-purple-600/20'
-                                            : isSystem
-                                              ? 'bg-indigo-600 text-white'
-                                              : 'bg-slate-100 text-slate-700'
-                                        }`}>
+                                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isAdmin
+                                          ? 'bg-purple-600 text-white shadow-xs shadow-purple-600/20'
+                                          : isSystem
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'bg-slate-100 text-slate-700'
+                                          }`}>
                                           <span className="material-symbols-outlined text-[16px]">
                                             {isAdmin ? 'admin_panel_settings' : isSystem ? 'smart_toy' : 'person'}
                                           </span>
@@ -2384,13 +2381,12 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                                             <p className="text-xs font-bold text-slate-900 leading-none">
                                               {item.authorName || item.author || (isAdmin ? 'Administrator' : 'Staff Officer')}
                                             </p>
-                                            <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase tracking-wider ${
-                                              isAdmin
-                                                ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                                                : isSystem
-                                                  ? 'bg-indigo-100 text-indigo-800'
-                                                  : 'bg-slate-100 text-slate-600'
-                                            }`}>
+                                            <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase tracking-wider ${isAdmin
+                                              ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                                              : isSystem
+                                                ? 'bg-indigo-100 text-indigo-800'
+                                                : 'bg-slate-100 text-slate-600'
+                                              }`}>
                                               {isAdmin ? 'ADMIN NOTE' : isSystem ? 'SYSTEM' : 'STAFF NOTE'}
                                             </span>
                                           </div>
@@ -2468,7 +2464,7 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                   {/* Left Column: Gauge & Summary Recommendation */}
                   <div className="bg-white border border-slate-200 p-8 rounded-3xl shadow-sm space-y-6 flex flex-col items-center text-center">
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider self-start">Credit Probability Rating</p>
-                    
+
                     {/* Radial Dial */}
                     <div className="relative w-40 h-40 flex items-center justify-center">
                       <svg className="w-full h-full transform -rotate-90">
@@ -2500,13 +2496,12 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase border ${
-                        aiPrediction.riskLevel === 'LOW'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-                          : aiPrediction.riskLevel === 'MEDIUM'
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase border ${aiPrediction.riskLevel === 'LOW'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                        : aiPrediction.riskLevel === 'MEDIUM'
                           ? 'bg-amber-50 text-amber-700 border-amber-100'
                           : 'bg-rose-50 text-rose-700 border-rose-100'
-                      }`}>
+                        }`}>
                         {aiPrediction.riskLevel || 'UNKNOWN'} RISK
                       </span>
                     </div>
@@ -2517,8 +2512,8 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                         {aiPrediction.predictionScore >= 80
                           ? 'Highly recommended for approval. Credit metrics match standard target criteria.'
                           : aiPrediction.predictionScore >= 60
-                          ? 'Recommended with caution. Co-applicant collateral or higher down-payment might be required.'
-                          : 'Manual underwriting review recommended. Key parameters fall outside safe margins.'}
+                            ? 'Recommended with caution. Co-applicant collateral or higher down-payment might be required.'
+                            : 'Manual underwriting review recommended. Key parameters fall outside safe margins.'}
                       </p>
                     </div>
                   </div>
@@ -2543,13 +2538,12 @@ const ApplicationDetailView: React.FC<ApplicationDetailViewProps> = ({
                                 <p className="text-[10px] text-slate-400 font-medium mt-0.5">{rule.details}</p>
                               </div>
                             </div>
-                            <span className={`font-mono font-bold whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] ${
-                              rule.scoreDelta > 0
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : rule.scoreDelta < 0
+                            <span className={`font-mono font-bold whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] ${rule.scoreDelta > 0
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : rule.scoreDelta < 0
                                 ? 'bg-rose-50 text-rose-700'
                                 : 'bg-slate-50 text-slate-600'
-                            }`}>
+                              }`}>
                               {rule.scoreDelta >= 0 ? `+${rule.scoreDelta}` : rule.scoreDelta} Pts
                             </span>
                           </div>
@@ -3770,7 +3764,7 @@ export const EvvAnalysisTab = ({
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [activeChartTab, setActiveChartTab] = useState<"trend" | "flow" | "channels">("trend");
   const [activeDetailTab, setActiveDetailTab] = useState<"metrics" | "snapshots" | "behaviours" | "validation" | "transactions">("metrics");
-  
+
   // Transaction Filters
   const [txSearch, setTxSearch] = useState("");
   const [txType, setTxType] = useState<"all" | "credit" | "debit">("all");
@@ -3797,7 +3791,7 @@ export const EvvAnalysisTab = ({
             onApplicationUpdated?.();
           }
         }
-      } catch {}
+      } catch { }
     }, 2000);
     return () => clearInterval(interval);
   }, [isPolling, application.id, application._id, onApplicationUpdated]);
@@ -3882,14 +3876,14 @@ export const EvvAnalysisTab = ({
   const evvGrade = application.evvGrade || "";
   const evvDecision = application.evvDecision || "";
   const evvDecisionReason = application.evvDecisionReason || "";
-  
+
   const riskFlags = parseJsonField(application.evvRiskFlags);
   const behaviours = parseJsonField(application.evvBehaviours);
   const dailyBalances = parseJsonField(application.evvDailyBalances);
   const snapshots = parseJsonField(application.evvSnapshots);
   const monthlyMetrics = parseJsonField(application.evvMonthlyMetrics);
   const validation = parseJsonField(application.evvValidation, null);
-  
+
   const rawWeightBreakdown = parseJsonField(application.evvWeightBreakdown);
   const sixComponents = rawWeightBreakdown?.sixComponents || null;
   const weightBreakdown: any[] = Array.isArray(rawWeightBreakdown)
@@ -3906,7 +3900,7 @@ export const EvvAnalysisTab = ({
   const statusBand = sixComponents?.statusBand || (evvScore !== null ? (evvScore >= 80 ? 'Green' : evvScore >= 60 ? 'Amber' : 'Red') : 'Green');
 
   const legacyBreakdown = parseJsonField(application.evvMonthlyBreakdown);
-  
+
   // Format period nicely
   const evvPeriod = application.evvPeriod ? (typeof application.evvPeriod === "string" ? parseJsonField(application.evvPeriod, null) : application.evvPeriod) : null;
 
@@ -4077,17 +4071,17 @@ export const EvvAnalysisTab = ({
 
   // Filtered Transactions List
   const filteredTransactions = rawTransactions.filter(tx => {
-    const matchesSearch = !txSearch || 
-      (tx.narration || "").toLowerCase().includes(txSearch.toLowerCase()) || 
-      (tx.referenceNumber || "").toLowerCase().includes(txSearch.toLowerCase()) || 
+    const matchesSearch = !txSearch ||
+      (tx.narration || "").toLowerCase().includes(txSearch.toLowerCase()) ||
+      (tx.referenceNumber || "").toLowerCase().includes(txSearch.toLowerCase()) ||
       (tx.utr || "").toLowerCase().includes(txSearch.toLowerCase());
-      
-    const matchesType = txType === "all" || 
-      (txType === "credit" && tx.credit > 0) || 
+
+    const matchesType = txType === "all" ||
+      (txType === "credit" && tx.credit > 0) ||
       (txType === "debit" && tx.debit > 0);
-      
-    const matchesChannel = txChannel === "all" || 
-      tx.channel === txChannel || 
+
+    const matchesChannel = txChannel === "all" ||
+      tx.channel === txChannel ||
       (txChannel === "CASH" && (tx.narration || "").toLowerCase().includes("cash"));
 
     return matchesSearch && matchesType && matchesChannel;
@@ -4320,7 +4314,7 @@ export const EvvAnalysisTab = ({
       {/* Analytics, Charts and Indicators section */}
       {evvStatus && evvStatus !== "PROCESSING" && (
         <div className="space-y-8">
-          
+
           {/* Official 6-Component Underwriting Health Breakdown (Screen View) */}
           <div className="bg-white dark:bg-slate-900 rounded-[32px] border border-slate-100 dark:border-slate-800 p-8 shadow-sm no-print space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-5 gap-4">
@@ -4336,11 +4330,10 @@ export const EvvAnalysisTab = ({
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <span className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider border ${
-                  statusBand === 'Green' ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' :
+                <span className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider border ${statusBand === 'Green' ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' :
                   statusBand === 'Amber' ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800' :
-                  'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800'
-                }`}>
+                    'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+                  }`}>
                   Status Band: {statusBand} ({evvScore ?? 80}/100)
                 </span>
               </div>
@@ -4487,7 +4480,7 @@ export const EvvAnalysisTab = ({
               </span>
             </div>
           </div>
-          
+
           {/* Section: Premium Visual Charts tabs */}
           <div className="bg-white dark:bg-slate-900 rounded-[32px] border border-slate-100 dark:border-slate-800 p-8 shadow-sm no-print">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-5 mb-6 gap-4">
@@ -4676,7 +4669,7 @@ export const EvvAnalysisTab = ({
 
           {/* Details tab views */}
           <div className="space-y-6">
-            
+
             {/* VIEW 1: MONTHLY METRICS CARD GRID */}
             {activeDetailTab === "metrics" && (
               <div className="space-y-6">
@@ -4838,7 +4831,7 @@ export const EvvAnalysisTab = ({
                         try {
                           const d = new Date(item.date);
                           if (!isNaN(d.getTime())) dateLabel = formatIntervalDate(d);
-                        } catch {}
+                        } catch { }
                         return (
                           <tr key={idx} className="hover:bg-slate-50/40 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="px-5 py-3 font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">{dateLabel}</td>
@@ -4905,22 +4898,20 @@ export const EvvAnalysisTab = ({
                       behaviours.map((b: any, idx: number) => (
                         <div
                           key={idx}
-                          className={`p-4 rounded-2xl border ${
-                            b.detected
-                              ? "bg-slate-50 dark:bg-slate-900/50 border-slate-100 dark:border-slate-800"
-                              : "opacity-40 border-transparent bg-transparent"
-                          } flex items-start gap-3`}
+                          className={`p-4 rounded-2xl border ${b.detected
+                            ? "bg-slate-50 dark:bg-slate-900/50 border-slate-100 dark:border-slate-800"
+                            : "opacity-40 border-transparent bg-transparent"
+                            } flex items-start gap-3`}
                         >
                           <span
-                            className={`material-symbols-outlined text-[20px] mt-0.5 ${
-                              b.detected
-                                ? (b.severity === "positive"
-                                  ? "text-emerald-500"
-                                  : b.severity === "warning" || b.severity === "critical"
+                            className={`material-symbols-outlined text-[20px] mt-0.5 ${b.detected
+                              ? (b.severity === "positive"
+                                ? "text-emerald-500"
+                                : b.severity === "warning" || b.severity === "critical"
                                   ? "text-rose-500"
                                   : "text-indigo-600 dark:text-indigo-400")
-                                : "text-slate-300"
-                            }`}
+                              : "text-slate-300"
+                              }`}
                           >
                             {b.detected ? "psychology" : "circle"}
                           </span>
@@ -4963,11 +4954,10 @@ export const EvvAnalysisTab = ({
                         return (
                           <div
                             key={idx}
-                            className={`p-4 rounded-2xl border ${
-                              isCritical
-                                ? "bg-rose-50/50 dark:bg-rose-950/10 border-rose-100 dark:border-rose-900/50 text-rose-800 dark:text-rose-400"
-                                : "bg-amber-50/50 dark:bg-amber-950/10 border-amber-100 dark:border-amber-900/50 text-amber-800 dark:text-amber-400"
-                            } flex items-start gap-3`}
+                            className={`p-4 rounded-2xl border ${isCritical
+                              ? "bg-rose-50/50 dark:bg-rose-950/10 border-rose-100 dark:border-rose-900/50 text-rose-800 dark:text-rose-400"
+                              : "bg-amber-50/50 dark:bg-amber-950/10 border-amber-100 dark:border-amber-900/50 text-amber-800 dark:text-amber-400"
+                              } flex items-start gap-3`}
                           >
                             <span className="material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5">
                               warning
@@ -4977,9 +4967,8 @@ export const EvvAnalysisTab = ({
                                 <h5 className="text-[12px] font-black uppercase tracking-wider">
                                   {flag.label}
                                 </h5>
-                                <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase ${
-                                  isCritical ? "bg-rose-100 dark:bg-rose-900/50 text-rose-800" : "bg-amber-100 dark:bg-amber-900/50 text-amber-800"
-                                }`}>
+                                <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase ${isCritical ? "bg-rose-100 dark:bg-rose-900/50 text-rose-800" : "bg-amber-100 dark:bg-amber-900/50 text-amber-800"
+                                  }`}>
                                   {flag.severity}
                                 </span>
                               </div>
@@ -5020,9 +5009,8 @@ export const EvvAnalysisTab = ({
                   {validation && (
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold text-slate-400 uppercase">Verification Score:</span>
-                      <span className={`px-3 py-1 rounded-xl text-[11px] font-black ${
-                        validation.confidenceScore >= 80 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
-                      }`}>
+                      <span className={`px-3 py-1 rounded-xl text-[11px] font-black ${validation.confidenceScore >= 80 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
+                        }`}>
                         {validation.confidenceScore}% Confidence
                       </span>
                     </div>
@@ -5049,9 +5037,8 @@ export const EvvAnalysisTab = ({
                             </p>
                           </div>
                         </div>
-                        <span className={`px-2.5 py-0.5 rounded-lg text-[9px] font-black uppercase ${
-                          check.passed ? "bg-emerald-100 dark:bg-emerald-950/30 text-emerald-800" : "bg-rose-100 dark:bg-rose-950/30 text-rose-800"
-                        }`}>
+                        <span className={`px-2.5 py-0.5 rounded-lg text-[9px] font-black uppercase ${check.passed ? "bg-emerald-100 dark:bg-emerald-950/30 text-emerald-800" : "bg-rose-100 dark:bg-rose-950/30 text-rose-800"
+                          }`}>
                           {check.passed ? "passed" : "warning"}
                         </span>
                       </div>
@@ -5074,7 +5061,7 @@ export const EvvAnalysisTab = ({
                       Extracted Transaction History ({filteredTransactions.length} items)
                     </h4>
                   </div>
-                  
+
                   {/* Filters and Search Bar */}
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-5 relative">
@@ -5179,7 +5166,7 @@ export const EvvAnalysisTab = ({
 
           {/* Printable Underwriting Report Layout (Official VidyaLoans 6-Component EVV Dossier) */}
           <div className="hidden print:block text-slate-900 bg-white p-8 space-y-6 text-xs font-sans leading-normal">
-            
+
             {/* Document Header */}
             <div className="border-b-2 border-slate-900 pb-4 flex justify-between items-start">
               <div>
@@ -5215,11 +5202,10 @@ export const EvvAnalysisTab = ({
                   Assessment Outcome & Status Band
                 </div>
                 <div className="flex items-center gap-3 mt-1">
-                  <span className={`px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider border ${
-                    statusBand === 'Green' ? 'bg-emerald-100 text-emerald-900 border-emerald-400' :
+                  <span className={`px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider border ${statusBand === 'Green' ? 'bg-emerald-100 text-emerald-900 border-emerald-400' :
                     statusBand === 'Amber' ? 'bg-amber-100 text-amber-900 border-amber-400' :
-                    'bg-rose-100 text-rose-900 border-rose-400'
-                  }`}>
+                      'bg-rose-100 text-rose-900 border-rose-400'
+                    }`}>
                     {statusBand.toUpperCase()} BAND
                   </span>
                   <span className="text-xs font-black uppercase tracking-wide text-slate-800">
@@ -5438,7 +5424,7 @@ export const EvvAnalysisTab = ({
                       try {
                         const d = new Date(item.date);
                         if (!isNaN(d.getTime())) dateLabel = formatIntervalDate(d);
-                      } catch {}
+                      } catch { }
                       return (
                         <tr key={idx} className={idx % 2 === 1 ? "bg-slate-50/60" : ""}>
                           <td className="border border-slate-300 px-2 py-1 font-bold">{dateLabel}</td>

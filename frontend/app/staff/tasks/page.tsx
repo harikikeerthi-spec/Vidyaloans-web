@@ -222,16 +222,16 @@ export default function RemindersPage() {
     }, [followUpKey]);
 
     const clearFollowUp = (fu: any) => {
-        if (fu.isStudent) {
-            const staffId = user?.id || user?.email || "default";
-            const studentId = fu.studentId;
+        const staffId = user?.id || user?.email || "default";
+        const studentId = fu.studentId;
+        if (studentId) {
             const key = `follow_ups_${staffId}_${studentId}`;
             const stored = localStorage.getItem(key);
             if (stored) {
                 try {
                     const parsed = JSON.parse(stored) as any[];
                     const updated = parsed.map(f => {
-                        if (f.id === fu.id) {
+                        if ((fu.id && f.id === fu.id) || (fu.appId && f.appId === fu.appId) || (f.date === fu.date && f.time === fu.time)) {
                             return { ...f, status: "completed" };
                         }
                         return f;
@@ -241,14 +241,17 @@ export default function RemindersPage() {
                     console.error("Failed to update student follow-up status:", e);
                 }
             }
-            loadAllReminders();
-        } else {
-            const appId = fu.appId || fu.id;
+        }
+
+        const appId = fu.appId || (!fu.isStudent ? fu.id : undefined);
+        if (appId && followUps[appId]) {
             const updated = { ...followUps };
             delete updated[appId];
             setFollowUps(updated);
             localStorage.setItem(followUpKey, JSON.stringify(updated));
         }
+
+        loadAllReminders();
     };
 
     // Classify follow-ups
@@ -295,7 +298,33 @@ export default function RemindersPage() {
         };
     });
 
-    const allFollowUpEntries = [...appEntries, ...studEntries].sort((a, b) => a.dateObj.getTime() - b.dateObj.getTime());
+    // Deduplicate synced follow-ups (an application follow-up is also synced to student-level localStorage)
+    const mergedEntries: any[] = [...appEntries];
+    studEntries.forEach((stud) => {
+        const matchIdx = mergedEntries.findIndex((app) => {
+            if (app.appId && stud.appId && app.appId === stud.appId) return true;
+            if (
+                app.date === stud.date &&
+                (app.time || "") === (stud.time || "") &&
+                ((app.studentName || "").toLowerCase() === (stud.studentName || "").toLowerCase() ||
+                    (app.appNumber && stud.appNumber && app.appNumber === stud.appNumber))
+            ) {
+                return true;
+            }
+            return false;
+        });
+        if (matchIdx !== -1) {
+            mergedEntries[matchIdx] = {
+                ...mergedEntries[matchIdx],
+                studentId: (mergedEntries[matchIdx] as any).studentId || stud.studentId,
+                notes: mergedEntries[matchIdx].notes || stud.notes,
+            };
+        } else {
+            mergedEntries.push(stud);
+        }
+    });
+
+    const allFollowUpEntries = mergedEntries.sort((a, b) => a.dateObj.getTime() - b.dateObj.getTime());
 
     const filteredFollowUps = allFollowUpEntries.filter(fu => {
         if (filterUpcoming === "today") return fu.isToday;

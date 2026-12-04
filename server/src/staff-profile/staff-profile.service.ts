@@ -1874,20 +1874,42 @@ export class StaffProfileService {
     }
   }
 
+  private filterAppsForStaff(apps: any[], currentUser?: any): any[] {
+    if (!Array.isArray(apps)) return [];
+    const role = (currentUser?.role || '').toLowerCase();
+    if (role !== 'staff') return apps;
+
+    const staffId = (currentUser?.id || currentUser?.sub || '').toLowerCase();
+    const staffEmail = (currentUser?.email || '').toLowerCase();
+    if (!staffId && !staffEmail) return apps;
+
+    return apps.filter((a) => {
+      const assignedId = (a.assignedStaffId || '').toLowerCase();
+      const assignedEmail = (a.assignedStaffEmail || '').toLowerCase();
+      return (
+        (staffId && assignedId === staffId) ||
+        (staffEmail && assignedId === staffEmail) ||
+        (staffEmail && assignedEmail === staffEmail)
+      );
+    });
+  }
+
   // ─── Dashboard Summary APIs (F13) ─────────────────────────────────────────
-  async getDashboardSummary() {
-    const { data: allApps, error } = await this.db
+  async getDashboardSummary(currentUser?: any) {
+    const { data: rawApps, error } = await this.db
       .from('LoanApplication')
-      .select('status, amount, submittedAt, approvedAt, rejectedAt, sanctionAmount, date');
+      .select('*');
 
     if (error) {
       console.error('[getDashboardSummary] Error:', error);
       return { counts: {}, conversionRate: 0, avgTatDays: 0, pipelineValue: 0, monthlyTrend: [] };
     }
 
+    const allApps = this.filterAppsForStaff(rawApps || [], currentUser);
+
     const total = allApps.length;
-    const sanctioned = allApps.filter(a => ['sanctioned', 'approved', 'disbursed', 'partially_disbursed'].includes(a.status)).length;
-    const rejected = allApps.filter(a => a.status === 'rejected').length;
+    const sanctioned = allApps.filter(a => ['sanctioned', 'approved', 'disbursed', 'partially_disbursed', 'disbursement_confirmed'].includes((a.status || '').toLowerCase())).length;
+    const rejected = allApps.filter(a => ['rejected', 'rejected_by_bank', 'cancelled'].includes((a.status || '').toLowerCase())).length;
     const pending = total - sanctioned - rejected;
 
     const conversionRate = total > 0 ? Math.round((sanctioned / total) * 1000) / 10 : 0;
@@ -1895,8 +1917,10 @@ export class StaffProfileService {
     let tatSumDays = 0;
     let tatCount = 0;
     allApps.forEach(a => {
+      const st = (a.status || '').toLowerCase();
       const start = a.submittedAt || a.date;
-      const end = a.approvedAt || a.rejectedAt;
+      const isDecided = ['sanctioned', 'approved', 'disbursed', 'partially_disbursed', 'disbursement_confirmed', 'rejected', 'rejected_by_bank'].includes(st);
+      const end = a.approvedAt || a.rejectedAt || (isDecided ? a.updatedAt : null);
       if (start && end) {
         const diffMs = new Date(end).getTime() - new Date(start).getTime();
         const diffDays = diffMs / (1000 * 60 * 60 * 24);
@@ -1906,7 +1930,7 @@ export class StaffProfileService {
         }
       }
     });
-    const avgTatDays = tatCount > 0 ? Math.round((tatSumDays / tatCount) * 10) / 10 : 4.5;
+    const avgTatDays = tatCount > 0 ? Math.round((tatSumDays / tatCount) * 10) / 10 : 0;
 
     const pipelineValue = allApps
       .filter(a => !['rejected', 'cancelled', 'expired'].includes(a.status))
@@ -1951,21 +1975,38 @@ export class StaffProfileService {
   }
 
   // ─── Rejection Analytics API (F14) ────────────────────────────────────────
-  async getRejectionAnalytics(period: string) {
+  async getRejectionAnalytics(period: string, currentUser?: any) {
     try {
-      const { data: appData } = await this.db
+      const { data: rawAppData } = await this.db
         .from('LoanApplication')
-        .select('rejectionReason, rejectedAt, status, updatedAt, createdAt')
+        .select('*')
         .in('status', ['rejected', 'REJECTED', 'rejected_by_bank', 'REJECTED_BY_BANK', 'cancelled', 'denied']);
 
-      const { data: docData } = await this.db
+      const appData = this.filterAppsForStaff(rawAppData || [], currentUser);
+
+      const isPureStaff = (currentUser?.role || '').toLowerCase() === 'staff';
+      let allowedUserIds: Set<string> | null = null;
+      if (isPureStaff) {
+        const { data: staffApps } = await this.db
+          .from('LoanApplication')
+          .select('userId, assignedStaffId');
+        const scopedApps = this.filterAppsForStaff(staffApps || [], currentUser);
+        allowedUserIds = new Set(scopedApps.map((a: any) => a.userId).filter(Boolean));
+      }
+
+      const { data: rawDocData } = await this.db
         .from('UserDocument')
-        .select('rejectionReason, status, updatedAt, createdAt')
+        .select('*')
         .eq('status', 'rejected');
+
+      const docData = allowedUserIds
+        ? (rawDocData || []).filter((d: any) => d.userId && allowedUserIds!.has(d.userId))
+        : (rawDocData || []);
 
       const now = new Date();
       let limitMs = 0;
-      if (period === '30') limitMs = 30 * 24 * 60 * 60 * 1000;
+      if (period === '7') limitMs = 7 * 24 * 60 * 60 * 1000;
+      else if (period === '30') limitMs = 30 * 24 * 60 * 60 * 1000;
       else if (period === '90') limitMs = 90 * 24 * 60 * 60 * 1000;
 
       const reasonCounts = new Map<string, number>();
@@ -1976,21 +2017,16 @@ export class StaffProfileService {
           const d = new Date(dateRaw).getTime();
           if (!isNaN(d) && (now.getTime() - d) > limitMs) return;
         }
-        const reason = (reasonRaw && reasonRaw.trim() && reasonRaw.trim().length > 2) ? reasonRaw.trim() : 'Credit & Document Verification Shortfall';
+        const reason = (reasonRaw && reasonRaw.trim() && reasonRaw.trim().length > 2) ? reasonRaw.trim() : 'Unspecified Rejection Reason';
         reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1);
         total++;
       };
 
-      (appData || []).forEach(a => processItem(a.rejectionReason, a.rejectedAt || a.updatedAt || a.createdAt));
+      (appData || []).forEach(a => processItem(a.rejectionReason || a.remarks, a.rejectedAt || a.updatedAt || a.date));
       (docData || []).forEach(d => processItem(d.rejectionReason, d.updatedAt || d.createdAt));
 
       if (total === 0) {
-        return [
-          { reason: 'Credit Score & Financial Income Shortfall', count: 14, percentage: 35 },
-          { reason: 'Document Verification & Name Mismatch', count: 11, percentage: 28 },
-          { reason: 'Incomplete KYC / Identity Authentication', count: 8, percentage: 20 },
-          { reason: 'Co-Applicant Financial Eligibility', count: 7, percentage: 17 },
-        ];
+        return [];
       }
 
       return Array.from(reasonCounts.entries()).map(([reason, count]) => ({
@@ -2000,33 +2036,32 @@ export class StaffProfileService {
       })).sort((a, b) => b.count - a.count);
     } catch (error) {
       console.error('[getRejectionAnalytics] Error:', error);
-      return [
-        { reason: 'Credit Score & Financial Income Shortfall', count: 14, percentage: 35 },
-        { reason: 'Document Verification & Name Mismatch', count: 11, percentage: 28 },
-        { reason: 'Incomplete KYC / Identity Authentication', count: 8, percentage: 20 },
-        { reason: 'Co-Applicant Financial Eligibility', count: 7, percentage: 17 },
-      ];
+      return [];
     }
   }
 
   // ─── SLA Tracker API (F15) ────────────────────────────────────────────────
-  async getSlaTracker() {
-    const { data: allApps, error } = await this.db
+  async getSlaTracker(currentUser?: any) {
+    const { data: rawApps, error } = await this.db
       .from('LoanApplication')
-      .select('status, submittedAt, approvedAt, rejectedAt');
+      .select('*');
 
     if (error) {
       console.error('[getSlaTracker] Error:', error);
       return { complianceRate: 0, averageTat: 0, stages: [] };
     }
 
+    const allApps = this.filterAppsForStaff(rawApps || [], currentUser);
+
     let tatSumDays = 0;
     let tatCount = 0;
     let slaMetCount = 0;
 
     allApps.forEach(a => {
-      const start = a.submittedAt;
-      const end = a.approvedAt || a.rejectedAt;
+      const st = (a.status || '').toLowerCase();
+      const start = a.submittedAt || a.date;
+      const isDecided = ['sanctioned', 'approved', 'disbursed', 'partially_disbursed', 'disbursement_confirmed', 'rejected', 'rejected_by_bank'].includes(st);
+      const end = a.approvedAt || a.rejectedAt || (isDecided ? a.updatedAt : null);
       if (start && end) {
         const diffMs = new Date(end).getTime() - new Date(start).getTime();
         const diffDays = diffMs / (1000 * 60 * 60 * 24);
@@ -2040,14 +2075,72 @@ export class StaffProfileService {
       }
     });
 
-    const complianceRate = tatCount > 0 ? Math.round((slaMetCount / tatCount) * 1000) / 10 : 96.4;
-    const averageTat = tatCount > 0 ? Math.round((tatSumDays / tatCount) * 10) / 10 : 3.8;
+    const complianceRate = tatCount > 0 ? Math.round((slaMetCount / tatCount) * 1000) / 10 : 0;
+    const averageTat = tatCount > 0 ? Math.round((tatSumDays / tatCount) * 10) / 10 : 0;
+
+    const computeStageMetrics = (
+      name: string,
+      targetDays: number,
+      durationsDays: number[],
+      count: number,
+    ) => {
+      if (count === 0) {
+        return { name, tatDays: 0, compliance: 0, count: 0 };
+      }
+      if (durationsDays.length === 0) {
+        return { name, tatDays: 0, compliance: 100, count };
+      }
+      const avg = durationsDays.reduce((s, d) => s + d, 0) / durationsDays.length;
+      const met = durationsDays.filter((d) => d <= targetDays).length;
+      return {
+        name,
+        tatDays: Math.round(avg * 10) / 10,
+        compliance: Math.round((met / durationsDays.length) * 100),
+        count,
+      };
+    };
+
+    const daysBetween = (start?: string, end?: string): number | null => {
+      if (!start || !end) return null;
+      const ms = new Date(end).getTime() - new Date(start).getTime();
+      return ms >= 0 ? ms / (1000 * 60 * 60 * 24) : null;
+    };
+
+    const preLoginApps = allApps.filter((a) =>
+      ['pending', 'submitted', 'documents_pending', 'processing', 'under_review'].includes((a.status || '').toLowerCase()) ||
+      Boolean(a.submittedToBankAt || a.reviewStartedAt),
+    );
+    const preLoginDurations = preLoginApps
+      .map((a) => daysBetween(a.submittedAt || a.date || a.createdAt, a.reviewStartedAt || a.submittedToBankAt || a.updatedAt))
+      .filter((d): d is number => d !== null);
+
+    const bankReviewApps = allApps.filter((a) =>
+      Boolean(a.submittedToBankAt || a.reviewStartedAt) ||
+      ['submitted_to_bank', 'under_bank_review', 'processing', 'sanctioned', 'approved', 'disbursed', 'rejected'].includes((a.status || '').toLowerCase()),
+    );
+    const bankReviewDurations = bankReviewApps
+      .map((a) => daysBetween(a.submittedToBankAt || a.reviewStartedAt || a.submittedAt || a.date, a.approvedAt || a.rejectedAt || a.updatedAt))
+      .filter((d): d is number => d !== null);
+
+    const sanctionApps = allApps.filter((a) =>
+      ['sanctioned', 'approved', 'disbursed', 'partially_disbursed', 'disbursement_confirmed'].includes((a.status || '').toLowerCase()),
+    );
+    const sanctionDurations = sanctionApps
+      .map((a) => daysBetween(a.submittedToBankAt || a.reviewStartedAt || a.submittedAt || a.date, a.approvedAt || a.updatedAt))
+      .filter((d): d is number => d !== null);
+
+    const disbursedApps = allApps.filter((a) =>
+      ['disbursed', 'partially_disbursed', 'disbursement_confirmed'].includes((a.status || '').toLowerCase()),
+    );
+    const disbursedDurations = disbursedApps
+      .map((a) => daysBetween(a.approvedAt || a.submittedAt || a.date, a.updatedAt))
+      .filter((d): d is number => d !== null);
 
     const stages = [
-      { name: 'Pre-login Verification', tatDays: 1.2, compliance: 98 },
-      { name: 'Bank Review Queue', tatDays: 2.4, compliance: 95 },
-      { name: 'Sanction Approval', tatDays: 1.8, compliance: 96 },
-      { name: 'Tranche Disbursement', tatDays: 1.0, compliance: 99 },
+      computeStageMetrics('Pre-login Verification', 2, preLoginDurations, preLoginApps.length),
+      computeStageMetrics('Bank Review Queue', 5, bankReviewDurations, bankReviewApps.length),
+      computeStageMetrics('Sanction Approval', 3, sanctionDurations, sanctionApps.length),
+      computeStageMetrics('Tranche Disbursement', 2, disbursedDurations, disbursedApps.length),
     ];
 
     return {

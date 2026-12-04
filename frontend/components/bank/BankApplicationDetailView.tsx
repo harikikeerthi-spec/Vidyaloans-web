@@ -1,11 +1,32 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { format, differenceInDays, parseISO } from "date-fns";
+import { differenceInDays, format, parseISO } from "date-fns";
 import { StatusBadge } from "@/components/bank/SharedUI";
 import Link from "next/link";
 import { getToken } from "@/lib/api";
+import BankDecisionHubPanel from "@/components/bank/BankDecisionHubPanel";
+import {
+    ArrowLeft,
+    Copy,
+    Check,
+    RefreshCw,
+    MessageSquare,
+    Gavel,
+    AlertCircle,
+    FileWarning,
+    Send,
+    Wallet,
+    ZoomIn,
+    ZoomOut,
+    ExternalLink,
+    Download,
+    CheckCircle2,
+    Flag,
+    FolderOpen,
+    FileText,
+    Pin,
+} from "lucide-react";
 
 interface BankApplicationDetailViewProps {
     app: any;
@@ -39,6 +60,10 @@ export default function BankApplicationDetailView({
     const [docFilter, setDocFilter] = useState<"all" | "kyc" | "academic" | "financial">("all");
     const [newRemarkText, setNewRemarkText] = useState("");
     const [submittingRemark, setSubmittingRemark] = useState(false);
+    const [copiedLan, setCopiedLan] = useState(false);
+    const [selectedDocIdx, setSelectedDocIdx] = useState(0);
+    const [docZoom, setDocZoom] = useState(100);
+    const [docAuditStatus, setDocAuditStatus] = useState<Record<string, "verified" | "flagged">>({});
 
     // Sync tab when mode or initialTab changes
     useEffect(() => {
@@ -51,13 +76,85 @@ export default function BankApplicationDetailView({
         }
     }, [mode, initialTab]);
 
+    // Reset selected doc index when filter changes
+    useEffect(() => {
+        setSelectedDocIdx(0);
+        setDocZoom(100);
+    }, [docFilter]);
+
+    // Keyboard-first navigation: 1-6 switches tabs, D opens Credit Decision
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            const tag = target?.tagName?.toLowerCase();
+            if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+                return;
+            }
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+            const reviewOrder: Array<"remarks" | "decisions" | "documents" | "personal" | "academic" | "financial"> = [
+                "remarks",
+                "decisions",
+                "documents",
+                "personal",
+                "academic",
+                "financial",
+            ];
+            const profileOrder: Array<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks"> = [
+                "personal",
+                "academic",
+                "financial",
+                "documents",
+                "decisions",
+                "remarks",
+            ];
+            const order = mode === "review" ? reviewOrder : profileOrder;
+            const num = parseInt(e.key, 10);
+            if (num >= 1 && num <= 6 && order[num - 1]) {
+                setActiveTab(order[num - 1]);
+            } else if ((e.key === "d" || e.key === "D") && mode === "review") {
+                onOpenDecisionModal();
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [mode, onOpenDecisionModal]);
+
     if (loading) {
         return (
-            <div className="min-h-[500px] flex flex-col items-center justify-center gap-4 bg-white rounded-2xl border border-slate-200 p-12">
-                <div className="w-12 h-12 border-3 border-purple-200 border-t-[#6B21A8] rounded-full animate-spin" />
-                <div className="text-center space-y-1">
-                    <p className="text-sm font-bold text-slate-800 uppercase tracking-wider">Loading Student Dossier...</p>
-                    <p className="text-xs text-slate-400">Retrieving full academic, KYC, and financial records.</p>
+            <div className="min-h-screen bg-[#F8F9FC] pb-14 font-sans">
+                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200/80 px-6 py-3 -mx-6 -mt-6 mb-6">
+                    <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="w-16 h-8 rounded-lg bg-slate-200/70 animate-pulse" />
+                            <div className="w-48 h-5 rounded-md bg-slate-200/70 animate-pulse" />
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-28 h-9 rounded-lg bg-slate-200/70 animate-pulse" />
+                            <div className="w-32 h-9 rounded-lg bg-purple-200/70 animate-pulse" />
+                        </div>
+                    </div>
+                </div>
+                <div className="max-w-7xl mx-auto space-y-5">
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-6 space-y-6">
+                        <div className="flex flex-wrap items-center justify-between gap-6 pb-6 border-b border-slate-100">
+                            <div className="flex items-center gap-4">
+                                <div className="w-14 h-14 rounded-xl bg-slate-200/70 animate-pulse" />
+                                <div className="space-y-2">
+                                    <div className="w-48 h-6 rounded bg-slate-200/70 animate-pulse" />
+                                    <div className="w-72 h-4 rounded bg-slate-200/70 animate-pulse" />
+                                </div>
+                            </div>
+                            <div className="w-52 h-20 rounded-xl bg-[#F3F0FF] animate-pulse" />
+                        </div>
+                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                            {Array.from({ length: 6 }).map((_, i) => (
+                                <div key={i} className="h-20 rounded-xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
+                    </div>
+                    <div className="h-12 rounded-xl bg-white border border-slate-200/80 animate-pulse" />
+                    <div className="h-64 rounded-2xl bg-white border border-slate-200/80 animate-pulse" />
                 </div>
             </div>
         );
@@ -159,16 +256,16 @@ export default function BankApplicationDetailView({
     let cibilBadgeClass = "bg-slate-100 text-slate-600 border-slate-200";
     if (cibilNum >= 750) {
         cibilRating = "Prime Score (Excellent)";
-        cibilBadgeClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+        cibilBadgeClass = "bg-[#EEF2FF] text-[#4338CA] border-indigo-200";
     } else if (cibilNum >= 700) {
         cibilRating = "Good (Low Risk)";
-        cibilBadgeClass = "bg-emerald-50 text-emerald-600 border-emerald-200";
+        cibilBadgeClass = "bg-[#EEF2FF] text-[#4F46E5] border-indigo-200";
     } else if (cibilNum >= 650) {
         cibilRating = "Fair (Moderate Risk)";
-        cibilBadgeClass = "bg-amber-50 text-amber-700 border-amber-200";
+        cibilBadgeClass = "bg-amber-50 text-amber-800 border-amber-200";
     } else if (cibilNum > 0) {
         cibilRating = "Needs Review (Subprime)";
-        cibilBadgeClass = "bg-rose-50 text-rose-700 border-rose-200";
+        cibilBadgeClass = "bg-rose-50 text-[#BE123C] border-rose-200";
     }
 
     // Dynamic Entrance & English Scores Extraction
@@ -293,26 +390,32 @@ export default function BankApplicationDetailView({
     const projectedEmi = requestedLoanAmt > 0 ? Math.round(requestedLoanAmt * 0.012) : 0;
 
     let foirText = "FOIR: Nil Existing Obligations";
-    let foirBadgeClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+    let foirShort = "FOIR: Nil Obligations";
+    let foirBadgeClass = "bg-[#EEF2FF] text-[#4338CA] border-indigo-200";
 
     if (monthlyIncomeVal > 0) {
         const totalMonthlyObligation = existingDebtsEmi + (existingDebtsEmi > 0 ? 0 : projectedEmi);
         const foirPercent = Math.min(100, Math.max(0, Math.round((totalMonthlyObligation / monthlyIncomeVal) * 100)));
         if (foirPercent < 35) {
             foirText = `FOIR: ${foirPercent}% (Safe / High Repayment Capacity)`;
-            foirBadgeClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+            foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
+            foirBadgeClass = "bg-[#EEF2FF] text-[#4338CA] border-indigo-200";
         } else if (foirPercent <= 50) {
             foirText = `FOIR: ${foirPercent}% (Optimal Underwriting Limit)`;
-            foirBadgeClass = "bg-blue-50 text-blue-700 border-blue-200";
+            foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
+            foirBadgeClass = "bg-[#F3F0FF] text-[#5B21B6] border-purple-200";
         } else if (foirPercent <= 65) {
             foirText = `FOIR: ${foirPercent}% (Moderate / Conditional)`;
-            foirBadgeClass = "bg-amber-50 text-amber-700 border-amber-200";
+            foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
+            foirBadgeClass = "bg-amber-50 text-[#B45309] border-amber-200";
         } else {
             foirText = `FOIR: ${foirPercent}% (High Debt Burden)`;
-            foirBadgeClass = "bg-rose-50 text-rose-700 border-rose-200";
+            foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
+            foirBadgeClass = "bg-rose-50 text-[#BE123C] border-rose-200";
         }
     } else if (existingDebtsEmi > 0) {
         foirText = "FOIR: Pending Income Verification";
+        foirShort = "Pending Income Verification";
         foirBadgeClass = "bg-slate-50 text-slate-700 border-slate-200";
     }
 
@@ -337,209 +440,374 @@ export default function BankApplicationDetailView({
 
     const studentFullName = `${app.firstName || ""} ${app.lastName || ""}`.trim() || "Student Applicant";
     const initials = `${(app.firstName || "?")[0] || ""}${(app.lastName || "")[0] || ""}`.toUpperCase();
+    const isSecured = Boolean(app.collateralOffered || app.hasCollateral);
+    const securityLabel = isSecured ? (app.collateralType || "Secured") : "Unsecured";
+
+    // Mandatory document buckets for checklist & missing-docs request
+    const mandatoryBuckets = [
+        {
+            id: "kyc",
+            title: "KYC & Identity",
+            desc: "Student Passport, PAN & Aadhaar",
+            matched: uploadedDocs.some((d: any) => {
+                const s = (d.docType || d.category || d.title || d.name || d.fileName || "").toLowerCase();
+                return s.includes("pan") || s.includes("aadhar") || s.includes("aadhaar") || s.includes("passport") || s.includes("id");
+            }),
+        },
+        {
+            id: "admit",
+            title: "University Admit",
+            desc: `${app.universityName || app.university || "University"} Offer Letter`,
+            matched: uploadedDocs.some((d: any) => {
+                const s = (d.docType || d.category || d.title || d.name || d.fileName || "").toLowerCase();
+                return s.includes("offer") || s.includes("admit") || s.includes("admission");
+            }),
+        },
+        {
+            id: "academic",
+            title: "Academic Records",
+            desc: "10th, 12th & UG Marksheets",
+            matched: uploadedDocs.some((d: any) => {
+                const s = (d.docType || d.category || d.title || d.name || d.fileName || "").toLowerCase();
+                return s.includes("degree") || s.includes("marksheet") || s.includes("transcript") || s.includes("score");
+            }),
+        },
+        {
+            id: "financial",
+            title: "Financials / ITR",
+            desc: "Co-Applicant 2-Yr ITR & 6M Bank Stmt",
+            matched: uploadedDocs.some((d: any) => {
+                const s = (d.docType || d.category || d.title || d.name || d.fileName || "").toLowerCase();
+                return s.includes("bank") || s.includes("statement") || s.includes("itr") || s.includes("tax") || s.includes("salary") || s.includes("payslip");
+            }),
+        },
+    ];
+    const completedBucketsCount = mandatoryBuckets.filter((b) => b.matched).length;
+    const missingBucketTitles = mandatoryBuckets.filter((b) => !b.matched).map((b) => b.title);
+    const missingDocsChatHref = `/bank/chat?applicationId=${app.id || app._id}&applicationNumber=${app.applicationNumber || ""}&bank=${encodeURIComponent(app.bank || "")}&message=${encodeURIComponent(
+        `Hi Team, for application ${app.applicationNumber || app.id} (${studentFullName}), please upload the missing mandatory documents: ${missingBucketTitles.join(", ")}.`
+    )}`;
+
+    const handleCopyLan = () => {
+        if (!app.lanNumber || typeof navigator === "undefined") return;
+        navigator.clipboard?.writeText(app.lanNumber);
+        setCopiedLan(true);
+        setTimeout(() => setCopiedLan(false), 1800);
+    };
 
     return (
-        <div className="w-full space-y-6 pb-16 font-sans">
-            {/* Top Control Bar & Breadcrumbs */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3.5 sm:px-5 rounded-2xl border border-slate-200/90 shadow-2xs">
-                <div className="flex items-center gap-3">
-                    <button
-                        type="button"
-                        onClick={onBack}
-                        className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 text-slate-700 font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer active:scale-95"
-                        title="Return to applications table"
-                    >
-                        <span className="material-symbols-outlined text-[17px]">arrow_back</span>
-                        <span>Back</span>
-                    </button>
-                    <div className="h-4 w-[1px] bg-slate-200 hidden sm:block" />
-                    <nav className="text-xs text-slate-500 font-medium flex items-center gap-2 truncate">
-                        <span>Applications</span>
-                        <span>/</span>
-                        <span className="text-slate-900 font-bold truncate max-w-[220px]">
-                            {studentFullName}
-                        </span>
-                        {mode === "review" ? (
-                            <span className="hidden md:inline-block font-mono text-[10px] text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-md border border-purple-200 font-bold uppercase tracking-wider">
-                                Bank Review & Underwriting
-                            </span>
-                        ) : (
-                            <span className="hidden md:inline-block text-[10px] font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 uppercase tracking-wider">
-                                Student Profile
-                            </span>
-                        )}
-                    </nav>
-                </div>
-
-                {/* Header Actions */}
-                <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                        type="button"
-                        onClick={onRefresh}
-                        className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl border border-slate-200 transition-all cursor-pointer shadow-2xs"
-                        title="Refresh dossier data"
-                    >
-                        <span className="material-symbols-outlined text-[18px]">refresh</span>
-                    </button>
-
-                    <Link
-                        href={`/bank/chat?applicationId=${app.id || app._id}&applicationNumber=${app.applicationNumber || ""}&bank=${encodeURIComponent(app.bank || "")}`}
-                        className="px-3.5 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-                    >
-                        <span className="material-symbols-outlined text-[16px]">forum</span>
-                        <span>Chat With Staff</span>
-                    </Link>
-
-                    {/* Only show Underwriting & LAN actions in Review mode */}
-                    {mode === "review" && (
-                        <>
-                            {!app.lanNumber ? (
+        <div className="w-full min-h-screen bg-[#F8F9FC] text-[#0F172A] pb-14 font-sans">
+            {/* 1. COMPACT STICKY ACTION & CONTEXT HEADER */}
+            <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200/80 px-6 py-3 -mx-6 -mt-6 mb-6">
+                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+                    {/* Left: Navigation & Identifiers */}
+                    <div className="flex items-center gap-3 min-w-0">
+                        <button
+                            type="button"
+                            onClick={onBack}
+                            aria-label="Back to applications"
+                            className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-[#5B21B6] transition cursor-pointer shrink-0"
+                            title="Return to applications table"
+                        >
+                            <ArrowLeft className="w-4 h-4" />
+                        </button>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 text-xs text-slate-500">
+                                <span className="hidden sm:inline">Applications</span>
+                                <span className="hidden sm:inline">/</span>
+                                <span className="font-semibold text-slate-800 uppercase truncate max-w-[180px]">
+                                    {studentFullName}
+                                </span>
+                                {mode === "review" ? (
+                                    <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-[#F3F0FF] text-[#5B21B6] font-medium">
+                                        Bank Review &amp; Underwriting
+                                    </span>
+                                ) : (
+                                    <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                                        Student Profile
+                                    </span>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                {app.lanNumber && (
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyLan}
+                                        title="Copy LAN number"
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-mono font-medium tabular-nums transition cursor-pointer"
+                                    >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#6D28D9]" />
+                                        {app.lanNumber}
+                                        {copiedLan ? (
+                                            <Check className="w-3 h-3 text-[#4F46E5]" />
+                                        ) : (
+                                            <Copy className="w-3 h-3 text-slate-400" />
+                                        )}
+                                    </button>
+                                )}
+                                <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#F8F7FF] border border-[#E9E4FF] text-[#5B21B6] text-[11px] font-semibold tabular-nums">
+                                    ₹{(app.amount || 0).toLocaleString("en-IN")} • {securityLabel} • {app.country || "International"}
+                                </span>
                                 <button
                                     type="button"
-                                    onClick={onOpenLanModal}
-                                    className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+                                    onClick={onRefresh}
+                                    title="Sync latest status"
+                                    className="p-1 text-slate-400 hover:text-[#5B21B6] transition cursor-pointer"
                                 >
-                                    <span className="material-symbols-outlined text-[16px]">pin</span>
-                                    <span>Assign LAN</span>
+                                    <RefreshCw className="w-3.5 h-3.5" />
                                 </button>
-                            ) : (
-                                <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                                    LAN: {app.lanNumber}
-                                </span>
-                            )}
+                            </div>
+                        </div>
+                    </div>
 
-                            <button
-                                type="button"
-                                onClick={onOpenDecisionModal}
-                                className="px-4 py-1.5 bg-[#6B21A8] hover:bg-[#581C87] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
-                            >
-                                <span className="material-symbols-outlined text-[16px]">gavel</span>
-                                <span>Credit Decision</span>
-                            </button>
-                        </>
-                    )}
+                    {/* Right: Primary Underwriting Actions */}
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                        <Link
+                            href={`/bank/chat?applicationId=${app.id || app._id}&applicationNumber=${app.applicationNumber || ""}&bank=${encodeURIComponent(app.bank || "")}`}
+                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                        >
+                            <MessageSquare className="w-3.5 h-3.5 text-[#6D28D9]" />
+                            <span>Chat with Staff</span>
+                        </Link>
+
+                        {mode === "review" && (
+                            <>
+                                {!app.lanNumber && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenLanModal}
+                                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                                    >
+                                        <Pin className="w-3.5 h-3.5" />
+                                        <span>Assign LAN</span>
+                                    </button>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={onOpenDecisionModal}
+                                    title="Open Credit Decision (Shortcut: D)"
+                                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                                >
+                                    <Gavel className="w-3.5 h-3.5" />
+                                    <span>Credit Decision</span>
+                                </button>
+                            </>
+                        )}
+                    </div>
                 </div>
-            </div>
+            </header>
 
-            {/* Hero Executive Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-br from-purple-100/30 to-indigo-50/20 rounded-full blur-3xl pointer-events-none" />
-
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-                    <div className="flex items-start gap-4">
-                        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#6B21A8] to-[#4F46E5] text-white font-black text-2xl flex items-center justify-center shadow-md shadow-purple-900/15 shrink-0 border border-white/20">
+            <div className="max-w-7xl mx-auto space-y-5">
+            {/* 2. HERO DOSSIER SUMMARY CARD */}
+            <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
+                    {/* Student Identity */}
+                    <div className="flex items-center gap-4">
+                        <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[#6D28D9] to-[#4C1D95] text-white flex items-center justify-center text-lg font-semibold shadow-xs shrink-0">
                             {initials}
                         </div>
-                        <div className="space-y-1.5">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight uppercase">
+                        <div>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
                                     {studentFullName}
                                 </h1>
                                 <StatusBadge status={app.status} />
-                                <span className="text-[10px] font-extrabold text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-md uppercase tracking-wider border border-purple-100">
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase bg-[#EEF2FF] text-[#4338CA] border border-indigo-200/70">
                                     Verified Dossier
                                 </span>
                             </div>
-                            <div className="flex items-center gap-3 text-xs text-slate-500 font-medium flex-wrap">
-                                <span className="font-mono text-slate-700">
-                                    ID: <strong>{app.applicationNumber || app.id?.slice(0, 14)}</strong>
+
+                            {/* Single-line Clean Metadata */}
+                            <p className="text-xs text-slate-500 mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                <span>
+                                    ID: <strong className="font-mono tabular-nums text-slate-700">{app.applicationNumber || app.id?.slice(0, 14)}</strong>
                                 </span>
                                 <span className="text-slate-300">•</span>
-                                <span>Target: <strong className="text-slate-800">{app.universityName || app.university || "Foreign University"}</strong></span>
+                                <span>
+                                    Target: <strong className="text-slate-800">{app.universityName || app.university || "Foreign University"}</strong> ({app.country || "International"})
+                                </span>
                                 <span className="text-slate-300">•</span>
-                                <span>Country: <strong className="text-slate-800">{app.country || "International"}</strong></span>
-                                <span className="text-slate-300">•</span>
-                                <span>Age: <strong className="text-slate-800">{diffDays} {diffDays === 1 ? "day" : "days"}</strong></span>
-                            </div>
+                                <span>
+                                    TAT: <strong className="tabular-nums text-slate-700">{diffDays} {diffDays === 1 ? "day" : "days"}</strong>
+                                </span>
+                            </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/80 shrink-0">
-                        <div className="w-10 h-10 rounded-xl bg-purple-100/60 text-[#6B21A8] flex items-center justify-center font-bold">
-                            <span className="material-symbols-outlined text-2xl">account_balance_wallet</span>
+                    {/* Requested Loan Callout */}
+                    <div className="flex items-center gap-3.5 bg-[#F8F7FF] border border-[#E9E4FF] rounded-xl px-5 py-3.5 shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-white border border-[#E9E4FF] flex items-center justify-center text-[#6D28D9]">
+                            <Wallet className="w-5 h-5" />
                         </div>
-                        <div>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Requested Amount</span>
-                            <span className="text-2xl font-black text-slate-900 font-mono">
+                        <div className="text-right">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9] block">
+                                Requested Loan Amount
+                            </span>
+                            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
                                 ₹{(app.amount || 0).toLocaleString("en-IN")}
+                            </div>
+                            <span className="text-[11px] text-slate-500">
+                                {securityLabel} • {app.loanType || "Education Loan"}
                             </span>
                         </div>
                     </div>
                 </div>
 
-                {/* Quick KPI Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-6 pt-6 border-t border-slate-100 text-xs">
-                    <div className="bg-[#F8FAFC] p-3 rounded-xl border border-slate-100">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Loan Type</span>
-                        <span className="font-bold text-slate-800 truncate block">{app.loanType || app.fieldOfStudy || "Education Loan"}</span>
-                    </div>
-                    <div className="bg-[#F8FAFC] p-3 rounded-xl border border-slate-100">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">CIBIL Score</span>
-                        <span className={`font-mono font-bold text-xs inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${cibilBadgeClass}`}>
-                            {cibilNum > 0 ? `${cibilNum} (${cibilRating})` : "Pending"}
+                {/* 6-COLUMN PRIORITY UNDERWRITING STRIP */}
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 pt-5">
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Loan Program
+                        </span>
+                        <div className="mt-1.5 text-sm font-bold text-slate-900 leading-snug">
+                            {app.loanType || app.fieldOfStudy || "Education Loan"}
+                        </div>
+                        <span className="text-[11px] text-slate-500 mt-1 truncate">
+                            {app.course || app.country || "Abroad Study"}
                         </span>
                     </div>
-                    <div className="bg-[#F8FAFC] p-3 rounded-xl border border-slate-100">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Co-Applicant</span>
-                        <span className="font-bold text-slate-800 truncate block">{app.coApplicantName || app.coApplicant || "None"}</span>
-                    </div>
-                    <div className="bg-[#F8FAFC] p-3 rounded-xl border border-slate-100">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Co-App Income</span>
-                        <span className="font-mono font-bold text-emerald-700 truncate block">
-                            {app.coApplicantIncome ? `₹${Number(app.coApplicantIncome).toLocaleString("en-IN")}` : "N/A"}
+
+                    <div
+                        className={`p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between border-l-4 ${
+                            cibilNum >= 700
+                                ? "border-l-[#4F46E5]"
+                                : cibilNum > 0 && cibilNum < 650
+                                ? "border-l-rose-500"
+                                : "border-l-amber-500"
+                        }`}
+                    >
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            CIBIL Score
+                        </span>
+                        <div className="mt-1.5">
+                            {cibilNum > 0 ? (
+                                <div className="text-sm font-bold text-slate-900 tabular-nums">
+                                    {cibilNum} <span className="text-xs font-medium text-slate-500">/ 900</span>
+                                </div>
+                            ) : (
+                                <span className="inline-block px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100/80 text-[#B45309]">
+                                    Awaiting Pull
+                                </span>
+                            )}
+                        </div>
+                        <span className="text-[11px] text-slate-500 mt-1">
+                            {cibilNum > 0 ? cibilRating : "Pending Bureau"}
                         </span>
                     </div>
-                    <div className="bg-[#F8FAFC] p-3 rounded-xl border border-slate-100">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Collateral</span>
-                        <span className="font-bold text-slate-800 truncate block">
-                            {app.collateralOffered || app.hasCollateral ? (app.collateralType || "Secured") : "Unsecured"}
+
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Co-Applicant
+                        </span>
+                        <div className="mt-1.5 text-sm font-bold text-slate-900 leading-snug truncate">
+                            {app.coApplicantName || app.coApplicant || "None"}
+                        </div>
+                        <span className="text-[11px] text-slate-500 mt-1">
+                            {app.coApplicantRelation || "Primary Financial Sponsor"}
                         </span>
                     </div>
-                    <div className="bg-[#F8FAFC] p-3 rounded-xl border border-slate-100">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Files Attached</span>
-                        <span className="font-mono font-bold text-purple-700 truncate block">
-                            {uploadedDocs.length} Verified Files
+
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between border-l-4 border-l-[#6D28D9]">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Co-App Annual Income
+                        </span>
+                        <div className="mt-1.5 text-sm font-bold text-slate-900 tabular-nums">
+                            {annualIncomeVal > 0 ? `₹${annualIncomeVal.toLocaleString("en-IN")} / yr` : "N/A"}
+                        </div>
+                        <span className="text-[11px] text-slate-500 mt-1 tabular-nums truncate" title={foirText}>
+                            {foirShort}
+                        </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Collateral Security
+                        </span>
+                        <div className="mt-1.5 text-sm font-bold text-slate-900">
+                            {securityLabel}
+                        </div>
+                        <span className="text-[11px] text-slate-500 mt-1">
+                            {isSecured
+                                ? collateralVal > 0
+                                    ? `Val: ₹${collateralVal.toLocaleString("en-IN")}`
+                                    : "Tangible Asset Pledged"
+                                : "No tangible asset"}
+                        </span>
+                    </div>
+
+                    <div
+                        className={`p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between border-l-4 ${
+                            completedBucketsCount === 4
+                                ? "border-l-[#4F46E5]"
+                                : completedBucketsCount === 0
+                                ? "border-l-rose-500"
+                                : "border-l-amber-500"
+                        }`}
+                    >
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Dossier Completeness
+                        </span>
+                        <div className="mt-1.5 text-sm font-bold text-slate-900 tabular-nums">
+                            {completedBucketsCount} / 4 Mandatory
+                        </div>
+                        <span className={`text-[11px] mt-1 font-medium ${completedBucketsCount === 4 ? "text-[#4338CA]" : "text-[#BE123C]"}`}>
+                            {completedBucketsCount === 4 ? `${uploadedDocs.length} Verified Files` : "Action required"}
                         </span>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            {/* Navigation Tabs Bar */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-1.5 flex items-center gap-1.5 overflow-x-auto custom-scrollbar">
-                {(mode === "review"
-                    ? [
-                        { id: "remarks", label: `Audit Log & Notes (${remarks.length})`, icon: "chat" },
-                        { id: "decisions", label: "Underwriting & LAN", icon: "gavel" },
-                        { id: "documents", label: `Uploaded Documents (${uploadedDocs.length})`, icon: "folder_open" },
-                        { id: "personal", label: "Applicant Snapshot", icon: "person" },
-                        { id: "academic", label: "Academic Details", icon: "school" },
-                        { id: "financial", label: "Financials & Co-App", icon: "payments" },
-                    ]
-                    : [
-                        { id: "personal", label: "Personal Profile", icon: "person" },
-                        { id: "academic", label: "Academic & Scores", icon: "school" },
-                        { id: "financial", label: "Financials & Co-App", icon: "payments" },
-                        { id: "documents", label: `Documents (${uploadedDocs.length})`, icon: "folder_open" },
-                    ]
-                ).map((tab) => {
-                    const isActive = activeTab === tab.id;
-                    return (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setActiveTab(tab.id as any)}
-                            className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shrink-0 ${
-                                isActive
-                                    ? "bg-[#6B21A8] text-white shadow-md shadow-purple-900/15"
-                                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                            }`}
-                        >
-                            <span className="material-symbols-outlined text-[18px]">{tab.icon}</span>
-                            <span>{tab.label}</span>
-                        </button>
-                    );
-                })}
+            {/* 3. CLEAN UNDERLINE NAVIGATION TABS (Zero Horizontal Scrollbar) */}
+            <div className="bg-white rounded-xl border border-slate-200/90 px-4">
+                <nav className="flex items-center gap-6 overflow-x-auto no-scrollbar">
+                    {(mode === "review"
+                        ? [
+                            { id: "remarks", label: "Audit & Notes", count: remarks.length, icon: "chat" },
+                            { id: "decisions", label: "Decision Hub", icon: "gavel" },
+                            { id: "documents", label: "Documents", count: uploadedDocs.length, icon: "folder_open" },
+                            { id: "personal", label: "Applicant", icon: "person" },
+                            { id: "academic", label: "Academics", icon: "school" },
+                            { id: "financial", label: "Financials", icon: "payments" },
+                        ]
+                        : [
+                            { id: "personal", label: "Personal Profile", icon: "person" },
+                            { id: "academic", label: "Academics", icon: "school" },
+                            { id: "financial", label: "Financials", icon: "payments" },
+                            { id: "documents", label: "Documents", count: uploadedDocs.length, icon: "folder_open" },
+                            { id: "decisions", label: "Decision Hub", icon: "gavel" },
+                            { id: "remarks", label: "Audit & Notes", count: remarks.length, icon: "chat" },
+                        ]
+                    ).map((tab: any) => {
+                        const isActive = activeTab === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setActiveTab(tab.id as any)}
+                                className={`flex items-center gap-2 py-3.5 text-xs font-semibold border-b-2 whitespace-nowrap transition cursor-pointer shrink-0 ${
+                                    isActive
+                                        ? "border-[#5B21B6] text-[#5B21B6]"
+                                        : "border-transparent text-slate-500 hover:text-slate-800"
+                                }`}
+                            >
+                                <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                                <span>{tab.label}</span>
+                                {typeof tab.count === "number" && (
+                                    <span
+                                        className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                                            isActive
+                                                ? "bg-purple-100 text-[#5B21B6]"
+                                                : "bg-slate-100 text-slate-600"
+                                        }`}
+                                    >
+                                        {tab.count}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </nav>
             </div>
 
             {/* Tab Contents Container */}
@@ -601,7 +869,7 @@ export default function BankApplicationDetailView({
                                             {panVal}
                                         </span>
                                     </div>
-                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 uppercase">
+                                    <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2.5 py-1 rounded-md border border-indigo-200 uppercase">
                                         ✓ Verified
                                     </span>
                                 </div>
@@ -613,7 +881,7 @@ export default function BankApplicationDetailView({
                                             {aadhaarVal}
                                         </span>
                                     </div>
-                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 uppercase">
+                                    <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2.5 py-1 rounded-md border border-indigo-200 uppercase">
                                         ✓ UIDAI Verified
                                     </span>
                                 </div>
@@ -690,7 +958,7 @@ export default function BankApplicationDetailView({
                                     </div>
                                     <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
                                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Offer Letter Status</span>
-                                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 inline-block">
+                                        <span className="text-xs font-bold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-indigo-200 inline-block">
                                             ✓ Unconditional Offer Issued
                                         </span>
                                     </div>
@@ -717,7 +985,7 @@ export default function BankApplicationDetailView({
                                                 {entranceScoreVal}{" "}
                                                 {entranceMax && <span className="text-xs font-medium text-slate-500">/ {entranceMax}</span>}
                                             </span>
-                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 mt-1 inline-block">
+                                            <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-indigo-200 mt-1 inline-block">
                                                 Verified Score
                                             </span>
                                         </>
@@ -742,7 +1010,7 @@ export default function BankApplicationDetailView({
                                                 {englishScoreVal}{" "}
                                                 {englishUnit && <span className="text-xs font-medium text-slate-500">{englishUnit}</span>}
                                             </span>
-                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 mt-1 inline-block">
+                                            <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-indigo-200 mt-1 inline-block">
                                                 Verified Proficiency
                                             </span>
                                         </>
@@ -781,10 +1049,10 @@ export default function BankApplicationDetailView({
                                         </>
                                     ) : (
                                         <>
-                                            <span className="text-xl font-black text-emerald-700 font-mono block">
+                                            <span className="text-xl font-black text-[#4338CA] font-mono block">
                                                 0 Backlogs
                                             </span>
-                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 mt-1 inline-block">
+                                            <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-indigo-200 mt-1 inline-block">
                                                 Clean Academic Record
                                             </span>
                                         </>
@@ -821,7 +1089,7 @@ export default function BankApplicationDetailView({
                                 </div>
                                 <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
                                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Annual Gross Income</span>
-                                    <span className="text-base font-black text-emerald-700 font-mono">
+                                    <span className="text-base font-black text-slate-900 font-mono">
                                         {app.coApplicantIncome ? `₹${Number(app.coApplicantIncome).toLocaleString("en-IN")} / yr` : annualIncomeVal > 0 ? `₹${annualIncomeVal.toLocaleString("en-IN")} / yr` : "Not Disclosed"}
                                     </span>
                                 </div>
@@ -839,7 +1107,7 @@ export default function BankApplicationDetailView({
                         {/* Credit Assessment & Risk Scoring */}
                         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
                             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100">
+                                <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center border border-indigo-100">
                                     <span className="material-symbols-outlined text-base">credit_score</span>
                                 </span>
                                 Credit Score & Risk Assessment
@@ -882,7 +1150,7 @@ export default function BankApplicationDetailView({
                                         {existingDebtsEmi > 0 ? (
                                             <>₹{existingDebtsEmi.toLocaleString("en-IN")} <span className="text-xs font-medium text-slate-500">/ mo</span></>
                                         ) : (
-                                            <span className="text-lg font-bold text-emerald-700 font-mono">₹0 <span className="text-xs font-medium text-emerald-600">(Nil Debts)</span></span>
+                                            <span className="text-lg font-bold text-slate-800 font-mono">₹0 <span className="text-xs font-medium text-slate-400">(Nil Debts)</span></span>
                                         )}
                                     </span>
                                     <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border mt-1 inline-block ${foirBadgeClass}`}>
@@ -915,237 +1183,323 @@ export default function BankApplicationDetailView({
                     </div>
                 )}
 
-                {/* ─── TAB 4: UPLOADED DOCUMENTS ─── */}
+                {/* ─── TAB 4: UPLOADED DOCUMENTS (CHECKLIST EMPTY STATE + 65/35 SPLIT WORKSPACE) ─── */}
                 {activeTab === "documents" && (
-                    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                             <div>
-                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                                    <span className="w-7 h-7 rounded-lg bg-purple-50 text-[#6B21A8] flex items-center justify-center border border-purple-100">
-                                        <span className="material-symbols-outlined text-base">folder_open</span>
+                                <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                    <span className="w-7 h-7 rounded-lg bg-[#F3F0FF] text-[#5B21B6] flex items-center justify-center border border-[#E9E4FF]">
+                                        <FolderOpen className="w-4 h-4" />
                                     </span>
                                     Student Application Files ({uploadedDocs.length})
                                 </h3>
-                                <p className="text-xs text-slate-400 mt-0.5">All files are scanned and verified by the VidyaLoans verification desk.</p>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Mandatory underwriting checklist &amp; split-pane document verification workspace.
+                                </p>
                             </div>
 
-                            {/* Category Filter Chips */}
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                                {[
-                                    { id: "all", label: "All Files" },
-                                    { id: "kyc", label: "KYC & Identity" },
-                                    { id: "academic", label: "Academic" },
-                                    { id: "financial", label: "Financial / ITR" },
-                                ].map((flt) => (
-                                    <button
-                                        key={flt.id}
-                                        type="button"
-                                        onClick={() => setDocFilter(flt.id as any)}
-                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                                            docFilter === flt.id
-                                                ? "bg-purple-100 text-purple-800 border border-purple-200"
-                                                : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
-                                        }`}
+                            <div className="flex items-center gap-2 flex-wrap">
+                                {missingBucketTitles.length > 0 && (
+                                    <Link
+                                        href={missingDocsChatHref}
+                                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#F3F0FF] hover:bg-[#E9E4FF] text-[#5B21B6] text-xs font-semibold transition"
                                     >
-                                        {flt.label}
-                                    </button>
-                                ))}
+                                        <Send className="w-3.5 h-3.5" />
+                                        Request Missing Docs from Staff
+                                    </Link>
+                                )}
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {[
+                                        { id: "all", label: "All Files" },
+                                        { id: "kyc", label: "KYC & Identity" },
+                                        { id: "academic", label: "Academic" },
+                                        { id: "financial", label: "Financial / ITR" },
+                                    ].map((flt) => (
+                                        <button
+                                            key={flt.id}
+                                            type="button"
+                                            onClick={() => setDocFilter(flt.id as any)}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                                docFilter === flt.id
+                                                    ? "bg-[#F3F0FF] text-[#5B21B6] border border-[#E9E4FF]"
+                                                    : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
+                                            }`}
+                                        >
+                                            {flt.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         </div>
 
                         {filteredDocs.length === 0 ? (
-                            <div className="p-12 text-center space-y-2 bg-[#F8FAFC] rounded-xl border border-slate-200">
-                                <span className="material-symbols-outlined text-slate-300 text-4xl">folder_off</span>
-                                <p className="text-sm font-bold text-slate-800">No Documents Found</p>
-                                <p className="text-xs text-slate-500">There are no uploaded documents matching the selected category filter.</p>
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {filteredDocs.map((doc: any, idx: number) => {
-                                    const docTitle = doc.docName || doc.title || doc.fileName || doc.name || doc.docType || `Document ${idx + 1}`;
-                                    const docFileName = doc.fileName || doc.filePath?.split("/").pop() || `${doc.docType || "Document"}.pdf`;
-                                    const docTypeLabel = doc.docType || doc.category || "Uploaded File";
-                                    
-                                    const token = typeof window !== "undefined"
-                                        ? (getToken() || "")
-                                        : "";
-                                    const docIdentifier = doc.id || doc.docType;
-                                    const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
-                                    const backendViewUrl = `/api/applications/admin/${app.id || app._id}/documents/${encodeURIComponent(docIdentifier)}/view${tokenParam}`;
-                                    const backendDownloadUrl = `/api/applications/admin/${app.id || app._id}/documents/${encodeURIComponent(docIdentifier)}/view?download=true${token ? `&token=${encodeURIComponent(token)}` : ""}`;
-                                    
-                                    const viewUrl = doc.url && String(doc.url).startsWith("http") ? doc.url : backendViewUrl;
-                                    const downloadUrl = doc.url && String(doc.url).startsWith("http") ? doc.url : backendDownloadUrl;
-
-                                    const handleOpenDoc = (e: React.MouseEvent, targetDoc: any, isDownload = false) => {
-                                        e.preventDefault();
-                                        const freshToken = typeof window !== "undefined"
-                                            ? (getToken() || "")
-                                            : "";
-                                        const docIdentifier = targetDoc.id || targetDoc.docType;
-                                        let finalUrl = targetDoc.url && String(targetDoc.url).startsWith("http")
-                                            ? targetDoc.url
-                                            : `/api/applications/admin/${app.id || app._id}/documents/${encodeURIComponent(docIdentifier)}/view`;
-                                        
-                                        if (!String(finalUrl).startsWith("http")) {
-                                            const params = new URLSearchParams();
-                                            if (isDownload) params.set("download", "true");
-                                            if (freshToken) params.set("token", freshToken);
-                                            const qs = params.toString();
-                                            finalUrl = qs ? `${finalUrl}?${qs}` : finalUrl;
-                                        }
-                                        window.open(finalUrl, "_blank", "noopener,noreferrer");
-                                    };
-
-                                    return (
+                            <div className="space-y-4">
+                                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                                    {mandatoryBuckets.map((item) => (
                                         <div
-                                            key={doc.id || idx}
-                                            className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200 hover:border-slate-300 shadow-2xs flex items-center justify-between gap-3 transition-all"
+                                            key={item.id}
+                                            className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                                                item.matched
+                                                    ? "border-indigo-200 bg-[#EEF2FF]/40"
+                                                    : "border-dashed border-slate-300 bg-slate-50/60"
+                                            }`}
                                         >
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-10 h-10 rounded-xl bg-purple-50 text-[#6B21A8] flex items-center justify-center border border-purple-100 shrink-0">
-                                                    <span className="material-symbols-outlined text-xl">
-                                                        {docTypeLabel.toLowerCase().includes("passport") || docTypeLabel.toLowerCase().includes("id")
-                                                            ? "badge"
-                                                            : docTypeLabel.toLowerCase().includes("academic") || docTypeLabel.toLowerCase().includes("transcript") || docTypeLabel.toLowerCase().includes("degree")
-                                                            ? "school"
-                                                            : docTypeLabel.toLowerCase().includes("bank") || docTypeLabel.toLowerCase().includes("itr") || docTypeLabel.toLowerCase().includes("salary")
-                                                            ? "payments"
-                                                            : "description"}
-                                                    </span>
-                                                </div>
+                                            <div className="flex items-start justify-between gap-2">
+                                                <span className="text-sm font-semibold text-slate-800">{item.title}</span>
+                                                {item.matched ? (
+                                                    <CheckCircle2 className="w-4 h-4 text-[#4F46E5] shrink-0" />
+                                                ) : (
+                                                    <FileWarning className="w-4 h-4 text-rose-500 shrink-0" />
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-slate-500">{item.desc}</p>
+                                            {item.matched ? (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded w-fit">
+                                                    <CheckCircle2 className="w-3 h-3" /> Uploaded
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#BE123C] bg-rose-50 px-2 py-0.5 rounded w-fit">
+                                                    <AlertCircle className="w-3 h-3" /> Awaiting Upload
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                                {uploadedDocs.length > 0 && (
+                                    <p className="text-xs text-slate-500 text-center pt-1">
+                                        No documents match the selected <strong className="text-slate-700">{docFilter}</strong> filter. Switch to{" "}
+                                        <button
+                                            type="button"
+                                            onClick={() => setDocFilter("all")}
+                                            className="text-[#5B21B6] font-semibold underline cursor-pointer"
+                                        >
+                                            All Files
+                                        </button>{" "}
+                                        to inspect uploaded documents.
+                                    </p>
+                                )}
+                            </div>
+                        ) : (() => {
+                            const safeIdx = Math.min(selectedDocIdx, filteredDocs.length - 1);
+                            const activeDoc = filteredDocs[safeIdx];
+                            const activeDocKey = String(activeDoc.id || activeDoc.docType || safeIdx);
+                            const activeDocTitle = activeDoc.docName || activeDoc.title || activeDoc.fileName || activeDoc.name || activeDoc.docType || `Document ${safeIdx + 1}`;
+                            const activeDocFileName = activeDoc.fileName || activeDoc.filePath?.split("/").pop() || `${activeDoc.docType || "Document"}.pdf`;
+                            const token = typeof window !== "undefined" ? (getToken() || "") : "";
+                            const docIdentifier = activeDoc.id || activeDoc.docType;
+                            const viewUrl = activeDoc.url && String(activeDoc.url).startsWith("http")
+                                ? activeDoc.url
+                                : `/api/applications/admin/${app.id || app._id}/documents/${encodeURIComponent(docIdentifier)}/view${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+                            const downloadUrl = activeDoc.url && String(activeDoc.url).startsWith("http")
+                                ? activeDoc.url
+                                : `/api/applications/admin/${app.id || app._id}/documents/${encodeURIComponent(docIdentifier)}/view?download=true${token ? `&token=${encodeURIComponent(token)}` : ""}`;
+                            const isImage = /\.(png|jpe?g|webp|gif)$/i.test(activeDocFileName) || String(activeDoc.mimeType || "").startsWith("image/");
+                            const auditState = docAuditStatus[activeDocKey] || (activeDoc.status === "verified" ? "verified" : undefined);
+
+                            return (
+                                <div className="space-y-4">
+                                    {/* Document selector pills */}
+                                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                                        {filteredDocs.map((doc: any, idx: number) => {
+                                            const dTitle = doc.docName || doc.title || doc.fileName || doc.name || doc.docType || `Document ${idx + 1}`;
+                                            const dKey = String(doc.id || doc.docType || idx);
+                                            const dAudit = docAuditStatus[dKey];
+                                            const isSelected = idx === safeIdx;
+                                            return (
+                                                <button
+                                                    key={dKey}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedDocIdx(idx);
+                                                        setDocZoom(100);
+                                                    }}
+                                                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border whitespace-nowrap transition cursor-pointer shrink-0 ${
+                                                        isSelected
+                                                            ? "bg-[#5B21B6] text-white border-[#5B21B6] shadow-xs"
+                                                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                                                    }`}
+                                                >
+                                                    <FileText className="w-3.5 h-3.5" />
+                                                    <span className="max-w-[180px] truncate">{dTitle}</span>
+                                                    {dAudit === "verified" && (
+                                                        <CheckCircle2 className={`w-3.5 h-3.5 ${isSelected ? "text-indigo-200" : "text-[#4F46E5]"}`} />
+                                                    )}
+                                                    {dAudit === "flagged" && (
+                                                        <Flag className={`w-3.5 h-3.5 ${isSelected ? "text-rose-200" : "text-[#BE123C]"}`} />
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* 65% / 35% Split-Pane Document & Audit Workspace */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                                        {/* Left 65% (7 cols on 12-col grid ~ 60-65%, use lg:col-span-8 for 66.7%) */}
+                                        <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden flex flex-col">
+                                            <div className="px-4 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                                                 <div className="min-w-0">
-                                                    <h4 className="font-bold text-slate-900 truncate text-xs" title={docTitle}>
-                                                        {docTitle}
-                                                    </h4>
-                                                    <p className="text-[11px] text-slate-400 font-mono truncate" title={docFileName}>
-                                                        {docFileName}
-                                                    </p>
-                                                    <span className="text-[10px] font-bold text-emerald-700 uppercase">
-                                                        ✓ Verified
+                                                    <p className="text-xs font-bold text-slate-900 truncate">{activeDocTitle}</p>
+                                                    <p className="text-[11px] font-mono text-slate-400 truncate">{activeDocFileName}</p>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDocZoom((z) => Math.max(60, z - 20))}
+                                                        title="Zoom out"
+                                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                                    >
+                                                        <ZoomOut className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <span className="text-[11px] font-mono tabular-nums text-slate-600 px-1.5">
+                                                        {docZoom}%
                                                     </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDocZoom((z) => Math.min(180, z + 20))}
+                                                        title="Zoom in"
+                                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                                    >
+                                                        <ZoomIn className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <a
+                                                        href={viewUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                                                    >
+                                                        <ExternalLink className="w-3.5 h-3.5" />
+                                                        Open
+                                                    </a>
+                                                    <a
+                                                        href={downloadUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600"
+                                                        title="Download"
+                                                    >
+                                                        <Download className="w-3.5 h-3.5" />
+                                                    </a>
                                                 </div>
                                             </div>
-
-                                            <div className="flex items-center gap-1.5 shrink-0">
-                                                <a
-                                                    href={viewUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    onClick={(e) => handleOpenDoc(e, doc, false)}
-                                                    className="px-3 py-1.5 bg-white hover:bg-slate-900 text-slate-700 hover:text-white rounded-lg font-bold text-xs transition-all flex items-center gap-1 border border-slate-200 cursor-pointer shadow-2xs"
-                                                    title="View document from AWS S3"
-                                                >
-                                                    <span className="material-symbols-outlined text-xs">visibility</span>
-                                                    <span>View</span>
-                                                </a>
-                                                <a
-                                                    href={downloadUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    onClick={(e) => handleOpenDoc(e, doc, true)}
-                                                    className="p-1.5 bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 rounded-lg text-xs transition-all border border-slate-200 cursor-pointer shadow-2xs"
-                                                    title="Download document from AWS S3"
-                                                >
-                                                    <span className="material-symbols-outlined text-sm">download</span>
-                                                </a>
+                                            <div className="h-[460px] overflow-auto bg-slate-100/80 flex items-center justify-center p-3">
+                                                {isImage ? (
+                                                    <img
+                                                        src={viewUrl}
+                                                        alt={activeDocTitle}
+                                                        style={{ width: `${docZoom}%`, maxWidth: "none" }}
+                                                        className="rounded-lg shadow-xs object-contain transition-all"
+                                                    />
+                                                ) : (
+                                                    <iframe
+                                                        src={viewUrl}
+                                                        title={activeDocTitle}
+                                                        style={{ transform: `scale(${docZoom / 100})`, transformOrigin: "top center" }}
+                                                        className="w-full h-full rounded-lg bg-white border border-slate-200"
+                                                    />
+                                                )}
                                             </div>
                                         </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+
+                                        {/* Right 35% (4 cols): Live Cross-Check & Verify/Flag Controls */}
+                                        <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-5">
+                                            <div className="space-y-4">
+                                                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                                                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                                                        Dossier Cross-Check
+                                                    </h4>
+                                                    {auditState === "verified" ? (
+                                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-[#EEF2FF] text-[#4338CA] border border-indigo-200">
+                                                            Verified
+                                                        </span>
+                                                    ) : auditState === "flagged" ? (
+                                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-rose-50 text-[#BE123C] border border-rose-200">
+                                                            Discrepancy Flagged
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-50 text-[#B45309] border border-amber-200">
+                                                            Pending Audit
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <div className="space-y-2.5 text-xs">
+                                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                                                            PAN Number
+                                                        </span>
+                                                        <span className="font-mono tabular-nums font-bold text-slate-900 mt-0.5 block">
+                                                            {panVal}
+                                                        </span>
+                                                    </div>
+                                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                                                            Aadhaar / Passport
+                                                        </span>
+                                                        <span className="font-mono tabular-nums font-bold text-slate-900 mt-0.5 block">
+                                                            {aadhaarVal} • {passportVal}
+                                                        </span>
+                                                    </div>
+                                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                                                            Declared Annual Income
+                                                        </span>
+                                                        <span className="font-mono tabular-nums font-bold text-slate-900 mt-0.5 block">
+                                                            {annualIncomeVal > 0 ? `₹${annualIncomeVal.toLocaleString("en-IN")} / yr` : "Not Disclosed"}
+                                                        </span>
+                                                    </div>
+                                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                                                            University Name
+                                                        </span>
+                                                        <span className="font-semibold text-slate-900 mt-0.5 block">
+                                                            {app.universityName || app.university || "Foreign University"}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDocAuditStatus((prev) => ({ ...prev, [activeDocKey]: "verified" }))}
+                                                    className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                                        auditState === "verified"
+                                                            ? "bg-[#4F46E5] text-white border-[#4F46E5]"
+                                                            : "bg-[#EEF2FF] text-[#4338CA] border-indigo-200 hover:bg-indigo-100"
+                                                    }`}
+                                                >
+                                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                                    Verify
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDocAuditStatus((prev) => ({ ...prev, [activeDocKey]: "flagged" }))}
+                                                    className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                                        auditState === "flagged"
+                                                            ? "bg-[#BE123C] text-white border-[#BE123C]"
+                                                            : "bg-rose-50 text-[#BE123C] border-rose-200 hover:bg-rose-100"
+                                                    }`}
+                                                >
+                                                    <Flag className="w-3.5 h-3.5" />
+                                                    Flag Issue
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
                 )}
 
-                {/* ─── TAB 5: CREDIT UNDERWRITING & LAN ─── */}
+                {/* ─── TAB 5: DECISION HUB & UNDERWRITING ─── */}
                 {activeTab === "decisions" && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        {/* LAN Assignment Card */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-purple-50 text-[#6B21A8] flex items-center justify-center border border-purple-100">
-                                    <span className="material-symbols-outlined text-base">pin</span>
-                                </span>
-                                Loan Account Number (LAN) Management
-                            </h3>
-                            <div className="space-y-3.5 text-xs">
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Current Assigned LAN</span>
-                                    <div className="flex items-center justify-between gap-3 mt-1">
-                                        <span className="font-mono text-base font-extrabold text-purple-700 bg-purple-50 px-3 py-1 rounded-lg border border-purple-100">
-                                            {app.lanNumber || "Pending Assignment"}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={onOpenLanModal}
-                                            className="px-3.5 py-1.5 bg-[#6B21A8] hover:bg-[#581C87] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shadow-xs"
-                                        >
-                                            <span className="material-symbols-outlined text-sm">edit</span>
-                                            {app.lanNumber ? "Change LAN" : "Assign LAN"}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200 space-y-2 text-slate-600">
-                                    <p className="font-medium">
-                                        Assigning a unique LAN confirms that this student file is registered in your core banking system.
-                                    </p>
-                                    <p className="text-[11px] text-slate-400">
-                                        Format: 15–20 alphanumeric characters, matching your institutional loan system.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Underwriting Verdict & Action Card */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center border border-indigo-100">
-                                    <span className="material-symbols-outlined text-base">gavel</span>
-                                </span>
-                                Underwriting Status & Sanction Actions
-                            </h3>
-                            <div className="space-y-4 text-xs">
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200 flex items-center justify-between">
-                                    <div>
-                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">Current Verdict</span>
-                                        <StatusBadge status={app.status} />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={onOpenDecisionModal}
-                                        className="px-4 py-2 bg-[#6B21A8] hover:bg-[#581C87] text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                        <span className="material-symbols-outlined text-sm">edit_note</span>
-                                        Record Decision
-                                    </button>
-                                </div>
-
-                                {app.sanctionAmount && (
-                                    <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200 space-y-1">
-                                        <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-widest block">Approved Sanction Details</span>
-                                        <div className="flex items-center justify-between text-xs pt-1">
-                                            <span className="font-bold text-slate-800">Sanction Amount:</span>
-                                            <span className="font-mono font-black text-emerald-800 text-sm">₹{Number(app.sanctionAmount).toLocaleString("en-IN")}</span>
-                                        </div>
-                                        {app.interestRate && (
-                                            <div className="flex items-center justify-between text-xs">
-                                                <span className="font-bold text-slate-800">Interest Rate:</span>
-                                                <span className="font-mono font-bold text-slate-800">{app.interestRate}% p.a.</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-
-                                {app.rejectionReason && (
-                                    <div className="bg-rose-50/70 p-4 rounded-xl border border-rose-200 space-y-1 text-xs">
-                                        <span className="text-[10px] font-bold text-rose-800 uppercase tracking-widest block">Rejection Reason</span>
-                                        <p className="text-rose-900 font-medium">{app.rejectionReason}</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+                    <BankDecisionHubPanel
+                        app={app}
+                        onRefresh={onRefresh}
+                        onOpenLanModal={onOpenLanModal}
+                    />
                 )}
 
                 {/* ─── TAB 6: AUDIT LOG & REMARKS ─── */}
@@ -1236,6 +1590,7 @@ export default function BankApplicationDetailView({
                         </div>
                     </div>
                 )}
+            </div>
             </div>
         </div>
     );

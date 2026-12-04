@@ -837,7 +837,8 @@ export class ApplicationController {
         const isStaffOrSupport = userRole === 'staff' || userRole === 'support';
 
         if (isBank) {
-            let sessionBank = user?.bankName || user?.bank || user?.bankId;
+            let sessionBank = user?.bankName || user?.bank || user?.bankId || req.headers?.['x-selected-bank'];
+            if (Array.isArray(sessionBank)) sessionBank = sessionBank[0];
             if (!sessionBank && user?.email) {
                 const lowerEmail = user.email.toLowerCase().trim();
                 if (lowerEmail.includes("auxilo.com")) sessionBank = 'Auxilo';

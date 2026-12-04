@@ -265,17 +265,21 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                     setTasksCount(0);
                 }
 
-                // Count follow-up reminders for this staff member
+                // Count follow-up reminders for this staff member (deduplicated across app + student keys)
                 try {
                     const staffId = user?.id || user?.email || 'default';
-                    let count = 0;
+                    const seenKeys = new Set<string>();
+                    const seenAppIds = new Set<string>();
 
                     const followUpKey = `staff_follow_up_dates_${staffId}`;
                     const savedFollowUps = localStorage.getItem(followUpKey);
                     if (savedFollowUps) {
                         try {
                             const followUps = JSON.parse(savedFollowUps);
-                            count += Object.keys(followUps).length;
+                            Object.entries(followUps).forEach(([appId, fu]: [string, any]) => {
+                                seenAppIds.add(appId);
+                                seenKeys.add(`${fu?.date || ''}|${fu?.time || ''}|${(fu?.studentName || '').toLowerCase()}`);
+                            });
                         } catch (e) {
                             console.error(e);
                         }
@@ -290,7 +294,13 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                                     try {
                                         const parsed = JSON.parse(stored);
                                         if (Array.isArray(parsed)) {
-                                            count += parsed.filter((fu: any) => fu.status === "pending").length;
+                                            parsed.forEach((fu: any) => {
+                                                if (fu.status !== "pending") return;
+                                                if (fu.appId && seenAppIds.has(fu.appId)) return;
+                                                const sig = `${fu?.date || ''}|${fu?.time || ''}|${(fu?.studentName || '').toLowerCase()}`;
+                                                if (seenKeys.has(sig)) return;
+                                                seenKeys.add(sig);
+                                            });
                                         }
                                     } catch (e) {
                                         console.error(e);
@@ -300,7 +310,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                         }
                     }
 
-                    setRemindersCount(count);
+                    setRemindersCount(seenKeys.size);
                 } catch {
                     setRemindersCount(0);
                 }
@@ -396,7 +406,6 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { section: "inbox", path: "/staff/inbox", icon: "all_inbox", label: "Email Inbox", badge: 0 },
         { section: "communications", path: "/staff/communications", icon: "mail", label: "Outreach Center", badge: 0 },
         { section: "chat_customer", path: "/staff/chat-customer", icon: "support_agent", label: "Support Chat", badge: unreadChatCount },
-        { section: "support_tickets", path: "/staff/support-tickets", icon: "confirmation_number", label: "Support Tickets", badge: 0 },
         { section: "my_profile", path: "/staff/my-profile", icon: "badge", label: "My Profile", badge: 0 },
     ];
 

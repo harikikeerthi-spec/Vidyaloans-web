@@ -2,14 +2,19 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { adminApi, staffProfileApi } from "@/lib/api";
+import { adminApi, staffProfileApi, apiFetch } from "@/lib/api";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useActivityLog } from "@/hooks/useActivityLog";
 
 export default function MyProfilePage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, refreshUser } = useAuth();
+    const [isEditingName, setIsEditingName] = useState(false);
+    const [editFirstName, setEditFirstName] = useState("");
+    const [editLastName, setEditLastName] = useState("");
+    const [savingName, setSavingName] = useState(false);
+    const [nameError, setNameError] = useState<string | null>(null);
     const [applications, setApplications] = useState<any[]>([]);
     const [tasks, setTasks] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -69,12 +74,50 @@ export default function MyProfilePage() {
     const filteredActivities = useMemo(() => {
         return activities.filter(act => {
             const matchesType = activeCategory === "all" || act.type === activeCategory;
-            const matchesQuery = !searchQuery.trim() || 
+            const matchesQuery = !searchQuery.trim() ||
                 (act.msg || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (act.actorName || "").toLowerCase().includes(searchQuery.toLowerCase());
             return matchesType && matchesQuery;
         });
     }, [activities, activeCategory, searchQuery]);
+
+    const handleStartEditName = () => {
+        setEditFirstName(user?.firstName || "");
+        setEditLastName(user?.lastName || "");
+        setNameError(null);
+        setIsEditingName(true);
+    };
+
+    const handleSaveName = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const trimmedFirst = editFirstName.trim();
+        const trimmedLast = editLastName.trim();
+        if (!trimmedFirst) {
+            setNameError("First name is required.");
+            return;
+        }
+        setSavingName(true);
+        setNameError(null);
+        try {
+            const res: any = await apiFetch("/api/auth/update-details", {
+                method: "POST",
+                body: JSON.stringify({
+                    firstName: trimmedFirst,
+                    lastName: trimmedLast,
+                }),
+            });
+            if (res && res.success === false) {
+                setNameError(res.message || "Failed to update name.");
+                return;
+            }
+            await refreshUser({ firstName: trimmedFirst, lastName: trimmedLast });
+            setIsEditingName(false);
+        } catch (err: any) {
+            setNameError(err?.message || "Failed to update name.");
+        } finally {
+            setSavingName(false);
+        }
+    };
 
     return (
         <div className="space-y-8 max-w-[1400px] mx-auto animate-fade-in pb-12 font-sans">
@@ -86,17 +129,7 @@ export default function MyProfilePage() {
                     <p className="text-slate-500 text-[13px] mt-1 font-medium">Staff account, credentials & support tickets</p>
                 </div>
                 <div className="flex items-center gap-2.5">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            const slug = user?.email ? user.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_-]/g, '') : '';
-                            router.push(slug ? `/staff/inbox?folder=staff/${slug}/` : '/staff/inbox');
-                        }}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0A2540] hover:bg-[#1E293B] text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
-                    >
-                        <span className="material-symbols-outlined text-[18px]">all_inbox</span>
-                        Mail Inbox
-                    </button>
+
                     <button
                         type="button"
                         onClick={() => router.push('/staff/support-tickets')}
@@ -114,7 +147,65 @@ export default function MyProfilePage() {
                     <div className="w-24 h-24 rounded-2xl bg-slate-100 border-2 border-slate-200 overflow-hidden mb-5 shadow-lg">
                         <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.email}`} alt="Avatar" className="w-full h-full object-cover" />
                     </div>
-                    <h3 className="text-[20px] font-black text-slate-900 tracking-tight">{user?.firstName || '—'} {user?.lastName || ''}</h3>
+                    {isEditingName ? (
+                        <form onSubmit={handleSaveName} className="w-full space-y-2.5 mb-2">
+                            <div className="grid grid-cols-2 gap-2">
+                                <input
+                                    type="text"
+                                    value={editFirstName}
+                                    onChange={(e) => setEditFirstName(e.target.value)}
+                                    placeholder="First name"
+                                    maxLength={50}
+                                    required
+                                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                />
+                                <input
+                                    type="text"
+                                    value={editLastName}
+                                    onChange={(e) => setEditLastName(e.target.value)}
+                                    placeholder="Last name"
+                                    maxLength={50}
+                                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                />
+                            </div>
+                            {nameError && (
+                                <p className="text-[11px] font-semibold text-rose-600">{nameError}</p>
+                            )}
+                            <div className="flex items-center justify-center gap-2">
+                                <button
+                                    type="submit"
+                                    disabled={savingName}
+                                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                                >
+                                    {savingName ? "Saving..." : "Save"}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={savingName}
+                                    onClick={() => {
+                                        setIsEditingName(false);
+                                        setNameError(null);
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </form>
+                    ) : (
+                        <div className="flex items-center justify-center gap-1.5">
+                            <h3 className="text-[20px] font-black text-slate-900 tracking-tight">{user?.firstName || '—'} {user?.lastName || ''}</h3>
+                            <button
+                                type="button"
+                                onClick={handleStartEditName}
+                                title="Edit Name"
+                                aria-label="Edit Name"
+                                className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                            >
+                                <span className="material-symbols-outlined text-[16px]">edit</span>
+                            </button>
+                        </div>
+                    )}
                     <p className="text-[11px] font-black uppercase tracking-widest text-indigo-600 mt-1">{user?.role?.replace('_', ' ') || 'Staff'}</p>
                     <p className="text-[13px] text-slate-500 mt-2 font-semibold font-mono">{user?.email}</p>
 
@@ -218,11 +309,10 @@ export default function MyProfilePage() {
                             <button
                                 key={tab.id}
                                 onClick={() => setActiveCategory(tab.id)}
-                                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all whitespace-nowrap ${
-                                    activeCategory === tab.id
+                                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all whitespace-nowrap ${activeCategory === tab.id
                                         ? "bg-white text-indigo-700 shadow-sm border border-slate-200/60"
                                         : "text-slate-500 hover:text-slate-800"
-                                }`}
+                                    }`}
                             >
                                 <span className="material-symbols-outlined text-[14px]">{tab.icon}</span>
                                 {tab.label}

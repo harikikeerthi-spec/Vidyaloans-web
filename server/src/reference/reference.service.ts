@@ -1064,4 +1064,154 @@ export class ReferenceService {
 
     return { success: true, data };
   }
+
+  // ==================== AUDIT VERDICT OPTIONS ====================
+
+  private static readonly DEFAULT_AUDIT_VERDICTS = [
+    { id: 'verdict-submitted-to-bank', code: 'submitted_to_bank', label: 'Submitted to Bank', color: 'indigo', sortOrder: 1 },
+    { id: 'verdict-file-logged', code: 'file_logged', label: 'File Logged', color: 'amber', sortOrder: 2 },
+    { id: 'verdict-in-review', code: 'in_review', label: 'In Review', color: 'indigo', sortOrder: 3 },
+    { id: 'verdict-pending-docs', code: 'pending_docs', label: 'Pending Docs', color: 'amber', sortOrder: 4 },
+    { id: 'verdict-ineligible', code: 'ineligible', label: 'Ineligible', color: 'rose', sortOrder: 5 },
+    { id: 'verdict-sanctioned', code: 'sanctioned', label: 'Sanctioned', color: 'emerald', sortOrder: 6 },
+    { id: 'verdict-disbursed', code: 'disbursed', label: 'Disbursed', color: 'violet', sortOrder: 7 },
+    { id: 'verdict-rejected', code: 'rejected', label: 'Rejected', color: 'rose', sortOrder: 8 },
+  ];
+
+  private auditVerdictTableReady = false;
+
+  private async ensureAuditVerdictsTable() {
+    if (this.auditVerdictTableReady) return;
+    await (this.prisma as any).$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "AuditVerdictOption" (
+        "id" TEXT PRIMARY KEY,
+        "code" TEXT UNIQUE NOT NULL,
+        "label" TEXT NOT NULL,
+        "color" TEXT NOT NULL DEFAULT 'indigo',
+        "sortOrder" INTEGER NOT NULL DEFAULT 0,
+        "isActive" BOOLEAN NOT NULL DEFAULT true,
+        "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    const countRows: any[] = await (this.prisma as any).$queryRawUnsafe(
+      `SELECT COUNT(*)::int AS cnt FROM "AuditVerdictOption"`,
+    );
+    const count = Number(countRows?.[0]?.cnt || 0);
+    if (count === 0) {
+      for (const item of ReferenceService.DEFAULT_AUDIT_VERDICTS) {
+        await (this.prisma as any).$executeRawUnsafe(
+          `INSERT INTO "AuditVerdictOption" ("id", "code", "label", "color", "sortOrder", "isActive")
+           VALUES ($1, $2, $3, $4, $5, true)
+           ON CONFLICT ("code") DO NOTHING`,
+          item.id,
+          item.code,
+          item.label,
+          item.color,
+          item.sortOrder,
+        );
+      }
+    }
+    this.auditVerdictTableReady = true;
+  }
+
+  async getAuditVerdicts() {
+    try {
+      await this.ensureAuditVerdictsTable();
+      const rows: any[] = await (this.prisma as any).$queryRawUnsafe(
+        `SELECT "id", "code", "label", "color", "sortOrder", "isActive", "createdAt", "updatedAt"
+         FROM "AuditVerdictOption"
+         WHERE "isActive" = true
+         ORDER BY "sortOrder" ASC, "createdAt" ASC`,
+      );
+      return { success: true, data: rows };
+    } catch (err: any) {
+      console.warn('[ReferenceService.getAuditVerdicts] Falling back to defaults:', err?.message || err);
+      return { success: true, data: ReferenceService.DEFAULT_AUDIT_VERDICTS };
+    }
+  }
+
+  async createAuditVerdict(body: { label: string; code?: string; color?: string; sortOrder?: number }) {
+    await this.ensureAuditVerdictsTable();
+    const label = (body.label || '').trim();
+    if (!label) throw new Error('Verdict label is required');
+
+    const code = (body.code || label)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (!code) throw new Error('Valid verdict code is required');
+
+    const id = `verdict-${randomUUID()}`;
+    const color = (body.color || 'indigo').trim().toLowerCase();
+    const sortOrder = Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 50;
+
+    await (this.prisma as any).$executeRawUnsafe(
+      `INSERT INTO "AuditVerdictOption" ("id", "code", "label", "color", "sortOrder", "isActive")
+       VALUES ($1, $2, $3, $4, $5, true)
+       ON CONFLICT ("code") DO UPDATE SET
+         "label" = EXCLUDED."label",
+         "color" = EXCLUDED."color",
+         "sortOrder" = EXCLUDED."sortOrder",
+         "isActive" = true,
+         "updatedAt" = NOW()`,
+      id,
+      code,
+      label,
+      color,
+      sortOrder,
+    );
+
+    const rows: any[] = await (this.prisma as any).$queryRawUnsafe(
+      `SELECT * FROM "AuditVerdictOption" WHERE "code" = $1 LIMIT 1`,
+      code,
+    );
+    return { success: true, data: rows?.[0] || { id, code, label, color, sortOrder, isActive: true } };
+  }
+
+  async updateAuditVerdict(
+    id: string,
+    body: { label?: string; code?: string; color?: string; sortOrder?: number; isActive?: boolean },
+  ) {
+    await this.ensureAuditVerdictsTable();
+    const existingRows: any[] = await (this.prisma as any).$queryRawUnsafe(
+      `SELECT * FROM "AuditVerdictOption" WHERE "id" = $1 LIMIT 1`,
+      id,
+    );
+    const existing = existingRows?.[0];
+    if (!existing) throw new Error('Audit verdict option not found');
+
+    const label = body.label !== undefined ? body.label.trim() : existing.label;
+    const code = body.code !== undefined
+      ? body.code.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+      : existing.code;
+    const color = body.color !== undefined ? body.color.trim().toLowerCase() : existing.color;
+    const sortOrder = body.sortOrder !== undefined ? Number(body.sortOrder) : existing.sortOrder;
+    const isActive = body.isActive !== undefined ? Boolean(body.isActive) : existing.isActive;
+
+    await (this.prisma as any).$executeRawUnsafe(
+      `UPDATE "AuditVerdictOption"
+       SET "label" = $1, "code" = $2, "color" = $3, "sortOrder" = $4, "isActive" = $5, "updatedAt" = NOW()
+       WHERE "id" = $6`,
+      label,
+      code,
+      color,
+      sortOrder,
+      isActive,
+      id,
+    );
+
+    return { success: true, data: { id, code, label, color, sortOrder, isActive } };
+  }
+
+  async deleteAuditVerdict(id: string) {
+    await this.ensureAuditVerdictsTable();
+    await (this.prisma as any).$executeRawUnsafe(
+      `DELETE FROM "AuditVerdictOption" WHERE "id" = $1`,
+      id,
+    );
+    return { success: true, message: 'Audit verdict removed' };
+  }
 }

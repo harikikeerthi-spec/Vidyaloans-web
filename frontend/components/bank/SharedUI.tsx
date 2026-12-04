@@ -6,37 +6,40 @@ import { motion } from "framer-motion";
 // ─── STATUS BADGE ──────────────────────────────────────────────────────
 interface StatusBadgeProps {
     status: "pending" | "processing" | "under_review" | "approved" | "rejected" | "disbursed" | string;
+    label?: string;
+    color?: string;
 }
 
-export function StatusBadge({ status }: StatusBadgeProps) {
+export function StatusBadge({ status, label, color }: StatusBadgeProps) {
     const normStatus = (status || "").toLowerCase().replace(/_/g, " ");
-    
+    const displayLabel = label || normStatus || "pending";
+
     let dotColor = "bg-gray-400";
     let styleObj: React.CSSProperties = {
         fontFamily: '"Plus Jakarta Sans", sans-serif',
         borderRadius: "9999px"
     };
 
-    if (normStatus === "pending" || normStatus === "submitted" || normStatus === "submitted to bank") {
-        styleObj.backgroundColor = "#FEF3C7";
-        styleObj.color = "#B45309";
-        dotColor = "bg-[#B45309]";
-    } else if (normStatus === "under bank review" || normStatus === "under_bank_review" || normStatus === "file logged" || normStatus === "file_logged" || normStatus === "under review" || normStatus === "processing" || normStatus === "query raised" || normStatus === "query_raised") {
-        styleObj.backgroundColor = "#FEF3C7";
-        styleObj.color = "#B45309";
-        dotColor = "bg-[#B45309] animate-pulse";
-    } else if (normStatus === "approved" || normStatus === "sanctioned" || normStatus === "verified") {
+    if (color === "emerald" || (!color && (normStatus === "approved" || normStatus === "sanctioned" || normStatus === "verified"))) {
         styleObj.backgroundColor = "#DCFCE7";
         styleObj.color = "#15803D";
         dotColor = "bg-[#15803D]";
-    } else if (normStatus === "rejected" || normStatus === "cancelled") {
+    } else if (color === "rose" || (!color && (normStatus === "rejected" || normStatus === "cancelled" || normStatus === "ineligible"))) {
         styleObj.backgroundColor = "#FEE2E2";
         styleObj.color = "#991B1B";
         dotColor = "bg-[#991B1B]";
-    } else if (normStatus === "disbursed" || normStatus === "paid out" || normStatus === "disbursement confirmed" || normStatus === "disbursement_confirmed") {
+    } else if (color === "violet" || (!color && (normStatus === "disbursed" || normStatus === "paid out" || normStatus === "disbursement confirmed"))) {
         styleObj.backgroundColor = "#F3E8FF";
         styleObj.color = "#6B21A8";
         dotColor = "bg-[#6B21A8]";
+    } else if (color === "indigo" || (!color && (normStatus === "in review" || normStatus === "submitted to bank" || normStatus === "under bank review" || normStatus === "under review"))) {
+        styleObj.backgroundColor = "#EEF2FF";
+        styleObj.color = "#4338CA";
+        dotColor = "bg-[#4338CA]";
+    } else if (color === "amber" || (!color && (normStatus === "pending" || normStatus === "pending docs" || normStatus === "submitted" || normStatus === "file logged" || normStatus === "processing" || normStatus === "query raised"))) {
+        styleObj.backgroundColor = "#FEF3C7";
+        styleObj.color = "#B45309";
+        dotColor = "bg-[#B45309]";
     } else {
         styleObj.backgroundColor = "#F3F4F6";
         styleObj.color = "#4B5563";
@@ -49,7 +52,7 @@ export function StatusBadge({ status }: StatusBadgeProps) {
             style={styleObj}
         >
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
-            {normStatus}
+            {displayLabel}
         </span>
     );
 }

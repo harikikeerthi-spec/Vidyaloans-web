@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ReferenceService } from './reference.service';
 import { AdminGuard } from '../auth/admin.guard';
 
@@ -465,5 +465,35 @@ export class ReferenceController {
         },
     ) {
         return this.referenceService.createBankRuleVersion(id, body);
+    }
+
+    // ==================== AUDIT VERDICT OPTIONS ====================
+
+    @Get('audit-verdicts')
+    async getAuditVerdicts() {
+        return this.referenceService.getAuditVerdicts();
+    }
+
+    @UseGuards(AdminGuard)
+    @Post('audit-verdicts')
+    async createAuditVerdict(
+        @Body() body: { label: string; code?: string; color?: string; sortOrder?: number },
+    ) {
+        return this.referenceService.createAuditVerdict(body);
+    }
+
+    @UseGuards(AdminGuard)
+    @Patch('audit-verdicts/:id')
+    async updateAuditVerdict(
+        @Param('id') id: string,
+        @Body() body: { label?: string; code?: string; color?: string; sortOrder?: number; isActive?: boolean },
+    ) {
+        return this.referenceService.updateAuditVerdict(id, body);
+    }
+
+    @UseGuards(AdminGuard)
+    @Delete('audit-verdicts/:id')
+    async deleteAuditVerdict(@Param('id') id: string) {
+        return this.referenceService.deleteAuditVerdict(id);
     }
 }

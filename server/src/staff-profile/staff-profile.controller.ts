@@ -242,22 +242,22 @@ export class StaffProfileController {
 
   // ─── Dashboard Summary APIs (F13) ─────────────────────────────────────────
   @Get('dashboard/summary')
-  async getDashboardSummary() {
-    const data = await this.svc.getDashboardSummary();
+  async getDashboardSummary(@Req() req: any) {
+    const data = await this.svc.getDashboardSummary(req?.user);
     return { success: true, data };
   }
 
   // ─── Rejection Analytics API (F14) ────────────────────────────────────────
   @Get('dashboard/rejections')
-  async getRejectionAnalytics(@Query('period') period?: string) {
-    const data = await this.svc.getRejectionAnalytics(period || 'all');
+  async getRejectionAnalytics(@Query('period') period?: string, @Req() req?: any) {
+    const data = await this.svc.getRejectionAnalytics(period || 'all', req?.user);
     return { success: true, data };
   }
 
   // ─── SLA Tracker API (F15) ────────────────────────────────────────────────
   @Get('dashboard/sla')
-  async getSlaTracker() {
-    const data = await this.svc.getSlaTracker();
+  async getSlaTracker(@Req() req: any) {
+    const data = await this.svc.getSlaTracker(req?.user);
     return { success: true, data };
   }
 
