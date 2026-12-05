@@ -2373,4 +2373,76 @@ export class BankService {
       return { success: true, data };
     }
   }
+
+  private async resolveCanonicalApplicationId(idOrAppNumber: string): Promise<string> {
+    if (!idOrAppNumber) return idOrAppNumber;
+    const { data: byId } = await this.db
+      .from('LoanApplication')
+      .select('id')
+      .eq('id', idOrAppNumber)
+      .maybeSingle();
+    if (byId?.id) return byId.id;
+
+    const { data: byNum } = await this.db
+      .from('LoanApplication')
+      .select('id')
+      .eq('applicationNumber', idOrAppNumber)
+      .maybeSingle();
+    return byNum?.id || idOrAppNumber;
+  }
+
+  async getApplicationNotes(applicationId: string) {
+    const targetId = await this.resolveCanonicalApplicationId(applicationId);
+    const { data, error } = await this.db
+      .from('ApplicationNote')
+      .select('*')
+      .eq('applicationId', targetId)
+      .order('createdAt', { ascending: false });
+
+    if (error) {
+      // Gracefully return empty list if schema cache/table isn't ready rather than 400-failing the dossier load
+      console.warn('[BankService.getApplicationNotes] Falling back to empty notes:', error.message);
+      return { success: true, data: [] };
+    }
+    return { success: true, data: data || [] };
+  }
+
+  async addApplicationNote(
+    applicationId: string,
+    body: { content: string; type?: string },
+    user?: any,
+    bankName?: string
+  ) {
+    const content = (body?.content || '').trim();
+    if (!content) {
+      throw new BadRequestException('Note content is required');
+    }
+    const targetId = await this.resolveCanonicalApplicationId(applicationId);
+    const authorName =
+      [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
+      user?.name ||
+      (bankName ? `${bankName} Officer` : null) ||
+      user?.email ||
+      'Bank Officer';
+
+    const { data, error } = await this.db
+      .from('ApplicationNote')
+      .insert({
+        id: randomUUID(),
+        applicationId: targetId,
+        type: body?.type || 'underwriting_note',
+        content,
+        authorId: user?.id || user?.uid || 'bank-officer',
+        authorName,
+        isInternal: true,
+        createdAt: new Date().toISOString(),
+      })
+      .select()
+      .single();
+
+    if (error) {
+      throw new BadRequestException(`Failed to save application note: ${error.message}`);
+    }
+    return { success: true, data };
+  }
 }

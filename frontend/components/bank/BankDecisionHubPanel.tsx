@@ -24,22 +24,32 @@ export default function BankDecisionHubPanel({
 }: BankDecisionHubPanelProps) {
     const appId = app?.id || app?._id;
     const [hubTab, setHubTab] = useState<
-        "sanction" | "conditional" | "counter_offer" | "reject" | "queries" | "quality_hold"
+        "sanction" | "conditional" | "counter_offer" | "reject" | "queries" | "quality_hold" | "letter"
     >("sanction");
+
+    const normalizedStatus = String(app?.status || "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+    const isSanctionedState = ["sanctioned", "approved", "disbursed", "disbursement_confirmed"].includes(normalizedStatus);
+    const effectiveSanctionedAmount = Number(
+        app?.sanctionAmount || app?.sanctionedAmount || app?.approvedAmount || (isSanctionedState ? app?.amount : 0) || 0
+    );
+    const effectiveInterestRate = Number(
+        app?.sanctionedInterestRate || app?.roiEffective || app?.interestRate || 9.55
+    );
+    const effectiveProcessingFee = Number(app?.processingFee ?? 15000);
 
     // Sanction & ROI
     const [sanctionAmount, setSanctionAmount] = useState<string>(
-        String(app?.sanctionAmount || app?.amount || "")
+        String(effectiveSanctionedAmount || app?.amount || "")
     );
     const [roiType, setRoiType] = useState<"floating" | "fixed">(
         app?.roiType === "fixed" ? "fixed" : "floating"
     );
     const [interestRate, setInterestRate] = useState<string>(
-        String(app?.sanctionedInterestRate || app?.interestRate || "9.55")
+        String(effectiveInterestRate)
     );
     const [hasSubsidy, setHasSubsidy] = useState<boolean>(false);
     const [subsidyPercentage, setSubsidyPercentage] = useState<string>("1.50");
-    const [feeAmount, setFeeAmount] = useState<string>(String(app?.processingFee || "15000"));
+    const [feeAmount, setFeeAmount] = useState<string>(String(effectiveProcessingFee));
     const [feeMode, setFeeMode] = useState<"deducted" | "upfront" | "waived">("deducted");
 
     // Conditional Sanction
@@ -94,10 +104,12 @@ export default function BankDecisionHubPanel({
     );
 
     useEffect(() => {
-        setSanctionAmount(String(app?.sanctionAmount || app?.amount || ""));
-        setInterestRate(String(app?.sanctionedInterestRate || app?.interestRate || "9.55"));
+        setSanctionAmount(String(effectiveSanctionedAmount || app?.amount || ""));
+        setInterestRate(String(effectiveInterestRate));
+        setFeeAmount(String(effectiveProcessingFee));
+        setRoiType(app?.roiType === "fixed" ? "fixed" : "floating");
         setQueries(Array.isArray(app?.queries) ? app.queries : []);
-    }, [app?.id, app?.sanctionAmount, app?.amount, app?.sanctionedInterestRate, app?.queries]);
+    }, [app?.id, app?.status, app?.sanctionAmount, app?.sanctionedAmount, app?.approvedAmount, app?.amount, app?.sanctionedInterestRate, app?.roiEffective, app?.interestRate, app?.processingFee, app?.roiType, app?.queries]);
 
     const showMsg = (type: "success" | "error", text: string) => {
         setFeedback({ type, text });
@@ -386,8 +398,8 @@ export default function BankDecisionHubPanel({
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                             Sanctioned Amount
                         </p>
-                        <p className="mt-1 text-sm font-bold text-slate-900 font-mono">
-                            {app?.sanctionAmount ? `₹${Number(app.sanctionAmount).toLocaleString("en-IN")}` : "Not Sanctioned"}
+                        <p className={`mt-1 text-sm font-bold font-mono tabular-nums ${isSanctionedState ? "text-[#4338CA]" : "text-slate-900"}`}>
+                            {effectiveSanctionedAmount > 0 ? `₹${effectiveSanctionedAmount.toLocaleString("en-IN")}` : "Not Sanctioned"}
                         </p>
                     </div>
                 </div>
@@ -403,6 +415,7 @@ export default function BankDecisionHubPanel({
                         { id: "reject", label: "Reject" },
                         { id: "queries", label: `Queries (${queries.length})` },
                         { id: "quality_hold", label: "Quality & Hold" },
+                        { id: "letter", label: "Sanction Letter" },
                     ].map((t) => (
                         <button
                             key={t.id}
@@ -423,6 +436,37 @@ export default function BankDecisionHubPanel({
                     {/* 1. SANCTION & ROI */}
                     {hubTab === "sanction" && (
                         <form onSubmit={handleSubmitSanction} className="space-y-5">
+                            {isSanctionedState && (
+                                <div className="rounded-xl border border-indigo-200 bg-[#EEF2FF]/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full bg-[#4F46E5]" />
+                                            <span className="text-xs font-bold uppercase tracking-wider text-[#4338CA]">
+                                                {normalizedStatus === "disbursed" || normalizedStatus === "disbursement_confirmed"
+                                                    ? "Loan Disbursed"
+                                                    : "Loan Sanctioned"}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-slate-600">
+                                            Approved for{" "}
+                                            <strong className="font-mono tabular-nums text-slate-900">
+                                                ₹{effectiveSanctionedAmount.toLocaleString("en-IN")}
+                                            </strong>{" "}
+                                            at{" "}
+                                            <strong className="font-mono tabular-nums text-slate-900">
+                                                {effectiveInterestRate}% p.a.
+                                            </strong>{" "}
+                                            ({roiType === "fixed" ? "Fixed" : "Floating"}) • Processing Fee:{" "}
+                                            <strong className="font-mono tabular-nums text-slate-900">
+                                                ₹{effectiveProcessingFee.toLocaleString("en-IN")}
+                                            </strong>
+                                        </p>
+                                    </div>
+                                    <span className="px-3 py-1 rounded-full text-[11px] font-bold uppercase bg-white text-[#4338CA] border border-indigo-200 shrink-0">
+                                        Terms Active
+                                    </span>
+                                </div>
+                            )}
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
                                 <div>
                                     <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
@@ -517,7 +561,7 @@ export default function BankDecisionHubPanel({
                                     disabled={submitting}
                                     className="px-5 py-2.5 rounded-lg bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold shadow-sm disabled:opacity-60 transition cursor-pointer"
                                 >
-                                    {submitting ? "Saving..." : "Approve & Sanction Loan"}
+                                    {submitting ? "Saving..." : isSanctionedState ? "Update Sanction Terms" : "Approve & Sanction Loan"}
                                 </button>
                             </div>
                         </form>
@@ -824,6 +868,89 @@ export default function BankDecisionHubPanel({
                                         {consentAccepted ? "Verified" : "Verify Consent"}
                                     </button>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+                    {/* 7. SANCTION LETTER PREVIEW */}
+                    {hubTab === "letter" && (
+                        <div className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                                <div>
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                                        Digital Sanction Memorandum
+                                    </h4>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        Preview of the sanction terms issued for {app?.firstName} {app?.lastName}.
+                                    </p>
+                                </div>
+                                <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase border ${
+                                    isSanctionedState
+                                        ? "bg-[#EEF2FF] text-[#4338CA] border-indigo-200"
+                                        : "bg-amber-50 text-[#B45309] border-amber-200"
+                                }`}>
+                                    {isSanctionedState ? "Active Sanction" : "Draft Preview"}
+                                </span>
+                            </div>
+
+                            <div className="border border-slate-200 rounded-2xl p-6 bg-slate-50/50 space-y-4 text-xs leading-relaxed text-slate-700">
+                                <div className="text-center border-b border-slate-200 pb-3">
+                                    <h5 className="font-bold text-sm text-[#5B21B6] uppercase tracking-wider">
+                                        {(app?.bank || "VidyaLoans Partner Bank").toUpperCase()} — SANCTION MEMORANDUM
+                                    </h5>
+                                    <p className="text-[11px] font-mono text-slate-400 mt-1">
+                                        Reference: VL-SAN-{app?.applicationNumber || appId?.slice(0, 8)} {app?.lanNumber ? `• ${app.lanNumber}` : ""}
+                                    </p>
+                                </div>
+
+                                <div className="space-y-2.5">
+                                    <p>
+                                        <strong>To,</strong><br />
+                                        {app?.firstName || ""} {app?.lastName || ""}<br />
+                                        <span className="text-slate-500">Subject: Sanction of Education Loan Facility</span>
+                                    </p>
+                                    <p>
+                                        We are pleased to inform you that the education loan facility has been evaluated under the following terms:
+                                    </p>
+                                    <div className="p-4 bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-mono text-xs">
+                                        <div>
+                                            <span className="text-slate-400 text-[10px] uppercase block">Approved Principal</span>
+                                            <strong className="text-slate-900 tabular-nums">
+                                                ₹{(Number(sanctionAmount) || effectiveSanctionedAmount || Number(app?.amount) || 0).toLocaleString("en-IN")}
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span className="text-slate-400 text-[10px] uppercase block">Benchmark ROI</span>
+                                            <strong className="text-slate-900 tabular-nums">
+                                                {interestRate}% p.a. ({roiType === "fixed" ? "Fixed" : "Floating"})
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span className="text-slate-400 text-[10px] uppercase block">Processing Fee</span>
+                                            <strong className="text-slate-900 tabular-nums">
+                                                ₹{(feeMode === "waived" ? 0 : Number(feeAmount) || 0).toLocaleString("en-IN")} ({feeMode})
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span className="text-slate-400 text-[10px] uppercase block">Target Institution</span>
+                                            <strong className="text-slate-900 font-sans">
+                                                {app?.universityName || app?.university || "International University"}
+                                            </strong>
+                                        </div>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500">
+                                        This sanction is subject to compliance verification, execution of loan covenants, and disbursement conditions.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => typeof window !== "undefined" && window.print()}
+                                    className="px-4 py-2 rounded-lg border border-purple-200 bg-[#F3F0FF] hover:bg-[#E9E4FF] text-[#5B21B6] text-xs font-semibold transition cursor-pointer"
+                                >
+                                    Print / Save PDF
+                                </button>
                             </div>
                         </div>
                     )}

@@ -456,4 +456,19 @@ export class BankController {
   async getConsent(@Param('applicationId') applicationId: string) {
     return this.bankService.getConsentStatus(applicationId);
   }
+
+  @Get('applications/:id/notes')
+  async getApplicationNotes(@Param('id') id: string) {
+    return this.bankService.getApplicationNotes(id);
+  }
+
+  @Post('applications/:id/notes')
+  async addApplicationNote(
+    @Request() req,
+    @Param('id') id: string,
+    @Body() body: { content: string; type?: string }
+  ) {
+    const bankName = this.resolveBankName(req);
+    return this.bankService.addApplicationNote(id, body, req.user, bankName);
+  }
 }

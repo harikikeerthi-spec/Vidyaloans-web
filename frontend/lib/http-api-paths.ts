@@ -261,6 +261,7 @@ export const HttpApiPaths = {
         exportCsv: () => `${HTTP_API_PREFIX}/bank/export/csv`,
         exportMis: () => `${HTTP_API_PREFIX}/bank/export/mis`,
         consent: (applicationId: string) => `${HTTP_API_PREFIX}/bank/applications/${enc(applicationId)}/consent`,
+        notes: (id: string) => `${HTTP_API_PREFIX}/bank/applications/${enc(id)}/notes`,
     },
 
     support: {

@@ -270,7 +270,6 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
             items: [
                 { icon: "dashboard", label: "Overview Dashboard", path: "/bank/dashboard" },
                 { icon: "assignment", label: "My Files ", path: "/bank/applications", badge: incomingCount + loggedCount },
-                { icon: "gavel", label: "Decisions Hub", path: "/bank/decisions" },
                 { icon: "payments", label: "Disbursement Board", path: "/bank/disbursements" },
             ]
         },

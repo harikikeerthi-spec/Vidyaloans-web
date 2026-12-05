@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from '@/contexts/AuthContext';
+import { getToken } from '@/lib/api';
 import { HttpApiPaths } from '@/lib/http-api-paths';
 
 /** Maps the sessionStorage bank key to the full bank name stored in conversation metadata */
@@ -1038,10 +1039,11 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
             console.warn("Agents are not allowed to chat with banks directly.");
             return;
         }
+        const activeToken = token || getToken() || '';
         const doFetch = async (retried = false): Promise<any> => {
             const headers: Record<string, string> = {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`
+                ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
             };
             // Try to include CSRF token if available
             try {
@@ -1059,7 +1061,8 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                 console.warn("bank-start got 403, retrying with fresh CSRF token...");
                 return doFetch(true);
             }
-            return res.json();
+            const json = await res.json().catch(() => ({}));
+            return { ok: res.ok, status: res.status, ...json };
         };
         try {
             const data = await doFetch();
@@ -1078,10 +1081,10 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                 setActiveConversation(data.conversation.id);
                 fetchConversations();
             } else {
-                console.error("startBankChat response not successful:", data);
+                console.warn("startBankChat response not successful:", data?.status, data?.error || data?.message || data);
             }
         } catch (e) {
-            console.error("Failed to start bank chat", e);
+            console.warn("Failed to start bank chat", e);
         }
     }
 

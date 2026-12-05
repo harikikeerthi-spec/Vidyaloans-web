@@ -17,9 +17,12 @@ async function handleProxy(
 ) {
   const { path } = await params;
   const authHeader = request.headers.get('Authorization') || '';
-  const cookieToken = request.cookies.get('staffAccessToken')?.value 
-    || request.cookies.get('adminAccessToken')?.value 
-    || request.cookies.get('token')?.value 
+  const cookieToken = request.cookies.get('bankAccessToken')?.value
+    || request.cookies.get('staffAccessToken')?.value
+    || request.cookies.get('adminAccessToken')?.value
+    || request.cookies.get('superAdminAccessToken')?.value
+    || request.cookies.get('accessToken')?.value
+    || request.cookies.get('token')?.value
     || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader : (cookieToken ? `Bearer ${cookieToken}` : '');
 
@@ -62,8 +65,11 @@ async function handleProxy(
     });
 
     if (!response.ok) {
+      const errBody = await response.json().catch(() => null);
       return NextResponse.json(
-        { error: `Backend returned error ${response.status}` },
+        errBody && Object.keys(errBody).length > 0
+          ? errBody
+          : { error: `Backend returned error ${response.status}` },
         { status: response.status }
       );
     }

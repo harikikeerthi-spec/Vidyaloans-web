@@ -77,7 +77,6 @@ export default function ApplicationManagement() {
         { id: "verdict-disbursed", code: "disbursed", label: "Disbursed", color: "violet" },
         { id: "verdict-rejected", code: "rejected", label: "Rejected", color: "rose" },
     ]);
-    const [updatingVerdictId, setUpdatingVerdictId] = useState<string | null>(null);
 
     // Advanced Log File Modal states (Task 9)
     const [assignedOfficer, setAssignedOfficer] = useState("Sarah Jenkins (Senior Underwriter)");
@@ -126,22 +125,38 @@ export default function ApplicationManagement() {
         }
     }, [currentBankId, mounted]);
 
-    const handleAuditVerdictChange = async (appId: string, newStatus: string) => {
-        setUpdatingVerdictId(appId);
-        try {
-            const res: any = await bankApi.updateApplication(appId, { status: newStatus });
-            if (res && res.success !== false) {
-                setApplications((prev) =>
-                    prev.map((a) => ((a.id || a._id) === appId ? { ...a, status: newStatus } : a))
-                );
-            } else {
-                alert(res?.message || "Failed to update Audit Verdict.");
-            }
-        } catch (err: any) {
-            alert(err?.message || "Failed to update Audit Verdict.");
-        } finally {
-            setUpdatingVerdictId(null);
+    // Resolve the dynamic Audit Verdict option automatically from application status & LAN state
+    const resolveAuditVerdict = (row: any) => {
+        const raw = String(row?.status || "submitted_to_bank").toLowerCase().trim().replace(/[\s-]+/g, "_");
+        const hasLan = Boolean(row?.lanNumber);
+
+        let targetCode = raw;
+        if (raw === "submitted" || raw === "submitted_to_bank" || raw === "forwarded_to_bank") {
+            targetCode = hasLan ? "file_logged" : "submitted_to_bank";
+        } else if (raw === "logged" || raw === "file_logged") {
+            targetCode = "file_logged";
+        } else if (raw === "under_review" || raw === "review" || raw === "bank_review" || raw === "in_review") {
+            targetCode = "in_review";
+        } else if (raw === "pending_documents" || raw === "documents_pending" || raw === "query_raised" || raw === "pending_docs") {
+            targetCode = "pending_docs";
+        } else if (raw === "not_eligible" || raw === "ineligible") {
+            targetCode = "ineligible";
+        } else if (raw === "approved" || raw === "sanctioned" || raw === "conditional" || raw === "counter") {
+            targetCode = "sanctioned";
+        } else if (raw === "disbursement_confirmed" || raw === "disbursed") {
+            targetCode = "disbursed";
+        } else if (raw === "declined" || raw === "rejected") {
+            targetCode = "rejected";
         }
+
+        const matched =
+            auditVerdicts.find((v) => v.code.toLowerCase() === targetCode) ||
+            auditVerdicts.find((v) => v.code.toLowerCase() === raw);
+
+        return {
+            code: matched ? matched.code : targetCode,
+            matched,
+        };
     };
 
     // Load full-page application dossier
@@ -158,7 +173,7 @@ export default function ApplicationManagement() {
             const [detailRes, docsRes, remarksRes]: [any, any, any] = await Promise.all([
                 bankApi.getFileDetail(appId).catch(() => null),
                 bankApi.getDocuments(appId).catch(() => []),
-                adminApi.getRemarks(appId).catch(() => ({ data: [] })),
+                bankApi.getNotes(appId).catch(() => ({ data: [] })),
             ]);
 
             const docsList = Array.isArray(docsRes) ? docsRes : (docsRes?.data || docsRes?.documents || []);
@@ -272,20 +287,25 @@ export default function ApplicationManagement() {
         const appId = fullPageAppId || fullPageApp?.id || fullPageApp?._id;
         if (!appId) return;
         try {
-            await adminApi.addRemark(appId, {
+            const res: any = await bankApi.addNote(appId, {
                 content,
                 type: "underwriting_note",
             });
-            loadFullPageDossier(appId, fullPageApp);
-        } catch (err) {
-            console.error("Failed to add remark:", err);
+            if (res?.data) {
+                setRemarksList((prev) => [res.data, ...prev]);
+            } else {
+                loadFullPageDossier(appId, fullPageApp);
+            }
+        } catch (err: any) {
+            console.error("Failed to add note:", err);
+            alert(err?.message || "Failed to save application note.");
         }
     };
 
     // Load AI Review Note
     useEffect(() => {
         if (selectedApp) {
-            adminApi.getRemarks(selectedApp.id).then((res: any) => {
+            bankApi.getNotes(selectedApp.id).then((res: any) => {
                 if (res && res.success && Array.isArray(res.data)) {
                     const aiNote = res.data.find((n: any) => n.type === "ai_review");
                     if (aiNote) {
@@ -421,22 +441,25 @@ export default function ApplicationManagement() {
             }
 
             const hasLan = !!app.lanNumber;
-            const status = app.status;
+            const status = String(app.status || "").toLowerCase().trim().replace(/[\s-]+/g, "_");
             const isPreForwarded = status === "draft";
 
             if (isPreForwarded) return false;
 
+            const isRejectedGroup = status === "rejected" || status === "ineligible" || status === "declined";
+            const isSanctionedGroup = status === "approved" || status === "sanctioned" || status === "disbursed" || status === "disbursement_confirmed";
+
             if (activeTab === "incoming") {
-                return !hasLan && status !== "rejected" && status !== "ineligible" && status !== "approved" && status !== "sanctioned" && status !== "disbursed" && status !== "disbursement_confirmed";
+                return !hasLan && !isRejectedGroup && !isSanctionedGroup;
             }
             if (activeTab === "active") {
-                return hasLan && status !== "rejected" && status !== "ineligible" && status !== "approved" && status !== "sanctioned" && status !== "disbursed" && status !== "disbursement_confirmed";
+                return hasLan && !isRejectedGroup && !isSanctionedGroup;
             }
             if (activeTab === "sanctioned") {
-                return status === "approved" || status === "sanctioned" || status === "disbursed" || status === "disbursement_confirmed";
+                return isSanctionedGroup;
             }
             if (activeTab === "rejected") {
-                return status === "rejected" || status === "ineligible";
+                return isRejectedGroup;
             }
             return true;
         });
@@ -447,18 +470,21 @@ export default function ApplicationManagement() {
         const counts = { incoming: 0, active: 0, sanctioned: 0, rejected: 0 };
         applications.forEach(app => {
             const hasLan = !!app.lanNumber;
-            const status = app.status;
+            const status = String(app.status || "").toLowerCase().trim().replace(/[\s-]+/g, "_");
             const isPreForwarded = status === "draft";
 
             if (isPreForwarded) return;
 
-            if (!hasLan && status !== "rejected" && status !== "ineligible" && status !== "approved" && status !== "sanctioned" && status !== "disbursed" && status !== "disbursement_confirmed") {
+            const isRejectedGroup = status === "rejected" || status === "ineligible" || status === "declined";
+            const isSanctionedGroup = status === "approved" || status === "sanctioned" || status === "disbursed" || status === "disbursement_confirmed";
+
+            if (!hasLan && !isRejectedGroup && !isSanctionedGroup) {
                 counts.incoming++;
-            } else if (hasLan && status !== "rejected" && status !== "ineligible" && status !== "approved" && status !== "sanctioned" && status !== "disbursed" && status !== "disbursement_confirmed") {
+            } else if (hasLan && !isRejectedGroup && !isSanctionedGroup) {
                 counts.active++;
-            } else if (status === "approved" || status === "sanctioned" || status === "disbursed" || status === "disbursement_confirmed") {
+            } else if (isSanctionedGroup) {
                 counts.sanctioned++;
-            } else if (status === "rejected" || status === "ineligible") {
+            } else if (isRejectedGroup) {
                 counts.rejected++;
             }
         });
@@ -1052,7 +1078,7 @@ export default function ApplicationManagement() {
                     app={fullPageApp}
                     loading={fullPageLoading}
                     mode={fullPageMode}
-                    initialTab={fullPageMode === "review" ? "remarks" : "personal"}
+                    initialTab="personal"
                     onBack={handleBackToTable}
                     onRefresh={() => loadFullPageDossier(fullPageAppId || fullPageApp?.id, fullPageApp)}
                     onOpenLanModal={() => {
@@ -1204,56 +1230,37 @@ export default function ApplicationManagement() {
                                                     {diffDays} {diffDays === 1 ? "day" : "days"}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
+                                            <td className="px-6 py-4">
                                                 {(() => {
-                                                    const currentCode = (row.status || "submitted_to_bank").toLowerCase();
-                                                    const matched = auditVerdicts.find((v) => v.code.toLowerCase() === currentCode);
-                                                    const colorKey = matched?.color || (currentCode === "sanctioned" || currentCode === "approved" ? "emerald" : currentCode === "rejected" || currentCode === "ineligible" ? "rose" : currentCode === "disbursed" ? "violet" : currentCode === "in_review" ? "indigo" : "amber");
+                                                    const { code: resolvedCode, matched } = resolveAuditVerdict(row);
+                                                    const label = matched?.label || String(row.status || resolvedCode || "Submitted to Bank").replace(/_/g, " ");
+                                                    const colorKey = matched?.color || (resolvedCode === "sanctioned" ? "indigo" : resolvedCode === "rejected" || resolvedCode === "ineligible" ? "rose" : resolvedCode === "disbursed" ? "violet" : resolvedCode === "in_review" ? "indigo" : "amber");
                                                     const badgeCls =
-                                                        colorKey === "emerald"
-                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        colorKey === "emerald" || colorKey === "indigo"
+                                                            ? "bg-[#EEF2FF] text-[#4338CA] border-indigo-200"
                                                             : colorKey === "rose"
-                                                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                            ? "bg-rose-50 text-[#BE123C] border-rose-200"
                                                             : colorKey === "violet"
-                                                            ? "bg-purple-50 text-[#5B21B6] border-purple-200"
-                                                            : colorKey === "indigo"
-                                                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                                            : "bg-amber-50 text-amber-800 border-amber-200";
+                                                            ? "bg-[#F3F0FF] text-[#5B21B6] border-purple-200"
+                                                            : "bg-amber-50 text-[#B45309] border-amber-200";
+                                                    const dotCls =
+                                                        colorKey === "emerald" || colorKey === "indigo"
+                                                            ? "bg-[#4F46E5]"
+                                                            : colorKey === "rose"
+                                                            ? "bg-[#BE123C]"
+                                                            : colorKey === "violet"
+                                                            ? "bg-[#6D28D9]"
+                                                            : "bg-[#D97706]";
                                                     return (
-                                                        <select
-                                                            value={row.status || "submitted_to_bank"}
-                                                            disabled={updatingVerdictId === rowId}
-                                                            onChange={(e) => handleAuditVerdictChange(rowId, e.target.value)}
-                                                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5B21B6]/20 ${badgeCls}`}
-                                                        >
-                                                            {!matched && row.status && (
-                                                                <option value={row.status}>
-                                                                    {String(row.status).replace(/_/g, " ")}
-                                                                </option>
-                                                            )}
-                                                            {auditVerdicts.map((v) => (
-                                                                <option key={v.id || v.code} value={v.code}>
-                                                                    {v.label}
-                                                                </option>
-                                                            ))}
-                                                        </select>
+                                                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border capitalize whitespace-nowrap ${badgeCls}`}>
+                                                            <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
+                                                            {label}
+                                                        </span>
                                                     );
                                                 })()}
                                             </td>
                                             <td className="px-6 py-4 text-center">
                                                 <div className="flex items-center justify-center gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleOpenStudentProfile(row);
-                                                        }}
-                                                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-purple-100 hover:text-purple-700 text-slate-700 text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1 cursor-pointer"
-                                                        title="Click to view student profile"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[14px]">visibility</span>
-                                                        Profile
-                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={(e) => {
@@ -1274,7 +1281,7 @@ export default function ApplicationManagement() {
                                                                 handleReviewClick(row);
                                                             }}
                                                             className="px-3.5 py-1.5 bg-[#0F172A] hover:bg-[#6B21A8] text-white text-xs font-bold rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer uppercase tracking-wider flex items-center gap-1"
-                                                            title="View application & proceed with underwriting, decisions, and audit log"
+                                                            title="View full application profile, documents, decisions, and audit notes"
                                                         >
                                                             <span className="material-symbols-outlined text-[14px]">visibility</span>
                                                             View

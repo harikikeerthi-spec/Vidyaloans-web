@@ -3,8 +3,8 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
+import { bankApi } from "@/lib/api";
 import { PageHeader } from "@/components/bank/SharedUI";
-import UserSupportTicketsView from "@/components/UserSupportTicketsView";
 import Link from "next/link";
 
 export default function BankSettings() {
@@ -60,18 +60,137 @@ export default function BankSettings() {
     const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
     const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
-    // F25: SLA Ticket Wizard States
+    // F25: FAQ Search State
     const [faqSearch, setFaqSearch] = useState("");
-    const [ticketSubject, setTicketSubject] = useState("");
-    const [ticketPriority, setTicketPriority] = useState("Medium");
-    const [ticketDescription, setTicketDescription] = useState("");
-    const [ticketSubmitting, setTicketSubmitting] = useState(false);
-    const [ticketSubmitted, setTicketSubmitted] = useState(false);
-    const [ticketId, setTicketId] = useState("");
+
+    // Dynamic Live Stats & Partnership Data
+    const [auditorStats, setAuditorStats] = useState<{
+        filesAudited: number | null;
+        slaMet: string;
+        avgTurnaround: string;
+        sanctionedCount: number;
+        pendingCount: number;
+        officersCount: number;
+        primaryOfficer: { name?: string; email?: string; phone?: string; role?: string } | null;
+    }>({
+        filesAudited: null,
+        slaMet: "—",
+        avgTurnaround: "—",
+        sanctionedCount: 0,
+        pendingCount: 0,
+        officersCount: 0,
+        primaryOfficer: null,
+    });
+    const [loadingDynamic, setLoadingDynamic] = useState(true);
+
+    const activeBankName =
+        (user as any)?.bankName ||
+        (user as any)?.bank ||
+        (typeof window !== "undefined" ? sessionStorage.getItem("selectedBankName") : null) ||
+        "Partner Institution";
 
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    // Load persisted bank settings from localStorage and live metrics from backend
+    useEffect(() => {
+        if (!mounted || !user) return;
+        const storageKey = `bank_settings_${activeBankName.toLowerCase().replace(/\s+/g, "_")}`;
+        try {
+            const saved = localStorage.getItem(storageKey);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (typeof parsed.emailAlerts === "boolean") setEmailAlerts(parsed.emailAlerts);
+                if (typeof parsed.smsAlerts === "boolean") setSmsAlerts(parsed.smsAlerts);
+                if (typeof parsed.autoAssign === "boolean") setAutoAssign(parsed.autoAssign);
+                if (parsed.slaThreshold) setSlaThreshold(String(parsed.slaThreshold));
+                if (Array.isArray(parsed.assignmentRules)) setAssignmentRules(parsed.assignmentRules);
+                if (parsed.reportFrequency) setReportFrequency(parsed.reportFrequency);
+                if (parsed.reportDispatchHour) setReportDispatchHour(parsed.reportDispatchHour);
+                if (parsed.reportRecipients !== undefined) setReportRecipients(parsed.reportRecipients);
+                if (parsed.reportFormat) setReportFormat(parsed.reportFormat);
+            }
+        } catch {}
+
+        setLoadingDynamic(true);
+        Promise.allSettled([
+            bankApi.getAnalyticsMetrics(),
+            bankApi.getSlaTracker(),
+            bankApi.getMyFiles(),
+            bankApi.getOfficers(),
+        ])
+            .then(([analyticsRes, slaRes, filesRes, officersRes]) => {
+                const analytics: any = analyticsRes.status === "fulfilled" ? analyticsRes.value : {};
+                const sla: any = slaRes.status === "fulfilled" ? slaRes.value : {};
+                const filesRaw: any = filesRes.status === "fulfilled" ? filesRes.value : {};
+                const officersRaw: any = officersRes.status === "fulfilled" ? officersRes.value : {};
+
+                const filesList: any[] = Array.isArray(filesRaw)
+                    ? filesRaw
+                    : Array.isArray(filesRaw?.data)
+                    ? filesRaw.data
+                    : Array.isArray(filesRaw?.files)
+                    ? filesRaw.files
+                    : [];
+
+                const officersList: any[] = Array.isArray(officersRaw)
+                    ? officersRaw
+                    : Array.isArray(officersRaw?.data)
+                    ? officersRaw.data
+                    : Array.isArray(officersRaw?.officers)
+                    ? officersRaw.officers
+                    : [];
+
+                const totalFiles =
+                    analytics?.totalFiles ??
+                    analytics?.totalApplications ??
+                    analytics?.data?.totalApplications ??
+                    filesList.length;
+
+                const sanctionedCount =
+                    analytics?.sanctionedCount ??
+                    analytics?.data?.sanctioned ??
+                    filesList.filter((f: any) =>
+                        ["sanctioned", "approved", "disbursed", "disbursement_confirmed"].includes(
+                            String(f.status || "").toLowerCase()
+                        )
+                    ).length;
+
+                const pendingCount =
+                    analytics?.pendingCount ??
+                    filesList.filter((f: any) =>
+                        !["sanctioned", "approved", "disbursed", "disbursement_confirmed", "rejected", "ineligible"].includes(
+                            String(f.status || "").toLowerCase()
+                        )
+                    ).length;
+
+                const slaPct =
+                    sla?.slaComplianceRate ??
+                    sla?.complianceRate ??
+                    analytics?.slaComplianceRate ??
+                    (sla?.totalCount > 0 && typeof sla?.breachedCount === "number"
+                        ? Math.round(((sla.totalCount - sla.breachedCount) / sla.totalCount) * 100)
+                        : null);
+
+                const avgTat =
+                    analytics?.avgTurnaroundDays ??
+                    analytics?.avgProcessingDays ??
+                    sla?.avgTurnaroundHours ??
+                    null;
+
+                setAuditorStats({
+                    filesAudited: Number(totalFiles) || 0,
+                    slaMet: slaPct !== null && slaPct !== undefined ? `${slaPct}%` : totalFiles > 0 ? "100%" : "—",
+                    avgTurnaround: avgTat !== null && avgTat !== undefined ? String(avgTat) : "—",
+                    sanctionedCount: Number(sanctionedCount) || 0,
+                    pendingCount: Number(pendingCount) || 0,
+                    officersCount: officersList.length,
+                    primaryOfficer: officersList[0] || null,
+                });
+            })
+            .finally(() => setLoadingDynamic(false));
+    }, [mounted, user, activeBankName]);
 
     // Change operator list when condition type changes
     useEffect(() => {
@@ -83,16 +202,36 @@ export default function BankSettings() {
         setNewRuleValue("");
     }, [newRuleCondition]);
 
+    const persistBankSettings = (overrides: Record<string, any> = {}) => {
+        try {
+            const storageKey = `bank_settings_${activeBankName.toLowerCase().replace(/\s+/g, "_")}`;
+            const payload = {
+                emailAlerts,
+                smsAlerts,
+                autoAssign,
+                slaThreshold,
+                assignmentRules,
+                reportFrequency,
+                reportDispatchHour,
+                reportRecipients,
+                reportFormat,
+                ...overrides,
+            };
+            localStorage.setItem(storageKey, JSON.stringify(payload));
+        } catch {}
+    };
+
     const handleSave = (e: React.FormEvent) => {
         e.preventDefault();
         setSaving(true);
         setSaveStatus("idle");
+        persistBankSettings();
 
         setTimeout(() => {
             setSaving(false);
             setSaveStatus("success");
             setTimeout(() => setSaveStatus("idle"), 3000);
-        }, 1200);
+        }, 400);
     };
 
     // Helper label mapping
@@ -181,10 +320,11 @@ export default function BankSettings() {
         e.preventDefault();
         setSavingReports(true);
         setReportSaveStatus(false);
+        persistBankSettings();
         setTimeout(() => {
             setSavingReports(false);
             setReportSaveStatus(true);
-        }, 1000);
+        }, 400);
     };
 
     // Integration Feedback Submit
@@ -192,26 +332,24 @@ export default function BankSettings() {
         e.preventDefault();
         setFeedbackSubmitting(true);
         setFeedbackSubmitted(false);
+        try {
+            const fbKey = `bank_feedback_${activeBankName.toLowerCase().replace(/\s+/g, "_")}`;
+            const existing = JSON.parse(localStorage.getItem(fbKey) || "[]");
+            existing.unshift({
+                id: `FDB-${Date.now().toString().slice(-4)}`,
+                rating: feedbackRating,
+                service: feedbackService,
+                text: feedbackText,
+                recommend: feedbackRecommend,
+                createdAt: new Date().toISOString(),
+            });
+            localStorage.setItem(fbKey, JSON.stringify(existing));
+        } catch {}
         setTimeout(() => {
             setFeedbackSubmitting(false);
             setFeedbackSubmitted(true);
             setFeedbackText("");
-        }, 1200);
-    };
-
-    // Support Ticket Submit
-    const handleTicketSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        setTicketSubmitting(true);
-        setTicketSubmitted(false);
-        setTimeout(() => {
-            const generatedId = "#VL-TKT-" + Math.floor(10000 + Math.random() * 90000);
-            setTicketSubmitting(false);
-            setTicketSubmitted(true);
-            setTicketId(generatedId);
-            setTicketSubject("");
-            setTicketDescription("");
-        }, 1200);
+        }, 400);
     };
 
     const allFAQs = [
@@ -225,11 +363,11 @@ export default function BankSettings() {
         },
         {
             question: "How do we reverse processing fee waivers?",
-            answer: "If a waiver is configured in the Underwriting Decisions screen, checking the waiver select dropdown triggers recalculation. Support tickets can manually trigger ledger adjustments."
+            answer: "If a waiver is configured in the Underwriting Decisions screen, checking the waiver select dropdown triggers recalculation. Contact your VidyaLoans RM via Direct Chat for manual ledger adjustments."
         },
         {
             question: "Can tags be filtered globally across folders?",
-            answer: "Yes, once custom metadata tags are configured, you can type or select them inside the Global Search popover in the top header layout."
+            answer: "Yes, you can filter applications directly inside the Application Management queue using search, status tabs, or tags."
         }
     ];
 
@@ -436,7 +574,7 @@ export default function BankSettings() {
             <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
                 <div className="border-b border-purple-50/50 pb-4">
                     <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                        <span className="material-symbols-outlined text-purple-600">split_decision</span>
+                        <span className="material-symbols-outlined text-purple-600">alt_route</span>
                         Auto-Assignment Routing Rules
                     </h3>
                     <p className="text-[9px] text-gray-400 mt-0.5">Route applications dynamically based on loan amount, course, or collateral criteria.</p>
@@ -685,56 +823,60 @@ export default function BankSettings() {
         </div>
     );
 
-    const renderSupportTab = () => (
+    const renderSupportTab = () => {
+        const rmName = auditorStats.primaryOfficer?.name || "VidyaLoans Partner Desk";
+        const rmInitials = rmName
+            .split(" ")
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((p) => p[0]?.toUpperCase() || "")
+            .join("") || "VP";
+        const rmEmail = auditorStats.primaryOfficer?.email || "partners@vidyaloans.com";
+        const rmPhone = auditorStats.primaryOfficer?.phone || "+91 80 4568 1200";
+        const rmRole = auditorStats.primaryOfficer?.role || `${activeBankName} • Support Channel`;
+        const totalEvaluated = auditorStats.filesAudited ?? 0;
+        const sanctionRate = totalEvaluated > 0 ? Math.round((auditorStats.sanctionedCount / totalEvaluated) * 100) : 0;
+
+        return (
         <div className="space-y-6">
-            <div className="glass-card bg-white/90 border border-purple-50 p-6 rounded-3xl shadow-sm">
-                <UserSupportTicketsView
-                    userRole="bank"
-                    userInfo={{
-                        id: user?.id,
-                        name: `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.email,
-                        email: user?.email,
-                    }}
-                />
-            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* F45: Relationship Manager Contact Card */}
+                {/* F45: Dynamic Relationship Manager / Partner Desk Card */}
                 <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01] flex flex-col justify-between">
                     <div>
                         <div className="border-b border-purple-50/50 pb-4">
                             <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
                                 <span className="material-symbols-outlined text-purple-600">contact_mail</span>
-                                Dedicated Support RM
+                                Dedicated Partnership Desk
                             </h3>
-                            <p className="text-[9px] text-gray-400 mt-0.5">Direct contact card for your designated VidyaLoans manager.</p>
+                            <p className="text-[9px] text-gray-400 mt-0.5">Direct coordination channel for {activeBankName}.</p>
                         </div>
 
                         <div className="flex items-center gap-4 mt-6">
                             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center text-xl font-black shadow-md shadow-purple-500/25 shrink-0">
-                                SK
+                                {rmInitials}
                             </div>
                             <div>
-                                <h4 className="text-xs font-black text-gray-900 uppercase tracking-wide">Sneha Kapoor</h4>
-                                <p className="text-[9px] text-[#6605c7] font-black uppercase tracking-widest mt-0.5">VidyaLoans Relationship Manager</p>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg text-[8px] font-black uppercase tracking-widest mt-1">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                    Online & Available
+                                <h4 className="text-xs font-black text-gray-900 uppercase tracking-wide">{rmName}</h4>
+                                <p className="text-[9px] text-[#6605c7] font-black uppercase tracking-widest mt-0.5">{rmRole}</p>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-[#4338CA] border border-indigo-200 rounded-lg text-[8px] font-black uppercase tracking-widest mt-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-pulse" />
+                                    Live Channel Active
                                 </span>
                             </div>
                         </div>
 
                         <div className="border-t border-purple-50/50 mt-6 pt-6 space-y-2 text-xs">
                             <div className="flex items-center justify-between text-gray-600">
-                                <span className="font-bold">Direct Email:</span>
-                                <span className="text-[#6605c7] font-black">sneha.k@vidyaloans.com</span>
+                                <span className="font-bold">Support Email:</span>
+                                <span className="text-[#6605c7] font-black">{rmEmail}</span>
                             </div>
                             <div className="flex items-center justify-between text-gray-600">
                                 <span className="font-bold">Direct Phone:</span>
-                                <span className="font-bold text-gray-800">+91 99882 23344</span>
+                                <span className="font-bold text-gray-800">{rmPhone}</span>
                             </div>
                             <div className="flex items-center justify-between text-gray-600">
-                                <span className="font-bold">Avg. Query SLA:</span>
-                                <span className="font-bold text-emerald-600">12.5 Minutes</span>
+                                <span className="font-bold">SLA Compliance:</span>
+                                <span className="font-bold text-[#4338CA]">{auditorStats.slaMet}</span>
                             </div>
                         </div>
                     </div>
@@ -750,52 +892,50 @@ export default function BankSettings() {
                     </div>
                 </div>
 
-                {/* F46: Student NPS Ratings */}
+                {/* F46: Dynamic Partner Portfolio & SLA Snapshot */}
                 <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
                     <div>
                         <div className="border-b border-purple-50/50 pb-4">
                             <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
                                 <span className="material-symbols-outlined text-purple-600">analytics</span>
-                                Student NPS Rating
+                                Live Partnership Snapshot
                             </h3>
-                            <p className="text-[9px] text-gray-400 mt-0.5">Satisfaction score metrics representing student onboarding feedback.</p>
+                            <p className="text-[9px] text-gray-400 mt-0.5">Real-time operational metrics synced for {activeBankName}.</p>
                         </div>
 
-                        {/* NPS Circle Score & Stars */}
-                        <div className="flex justify-between items-center mt-6">
+                        <div className="flex justify-between items-center mt-6 gap-4">
                             <div className="text-center bg-[#6605c7]/[0.03] border border-purple-100/40 p-4 rounded-2xl w-1/2">
-                                <span className="text-3xl font-black text-[#6605c7] tracking-tighter">+74</span>
-                                <span className="text-[9px] font-black text-purple-700 block uppercase tracking-wider mt-1">Excellent NPS</span>
+                                <span className="text-3xl font-black text-[#6605c7] tracking-tighter tabular-nums">
+                                    {loadingDynamic ? "—" : totalEvaluated}
+                                </span>
+                                <span className="text-[9px] font-black text-purple-700 block uppercase tracking-wider mt-1">
+                                    Total Files Synced
+                                </span>
                             </div>
-                            <div className="w-1/2 pl-6 space-y-1">
-                                <div className="flex items-center gap-1 text-amber-500">
-                                    {[1, 2, 3, 4, 5].map((s) => (
-                                        <span key={s} className="material-symbols-outlined text-sm">star</span>
-                                    ))}
+                            <div className="w-1/2 space-y-2 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-gray-500 font-bold">Sanctioned</span>
+                                    <span className="font-black text-[#4338CA] tabular-nums">{auditorStats.sanctionedCount}</span>
                                 </div>
-                                <span className="text-xs font-black text-gray-800 block">4.7 / 5.0 Rating</span>
-                                <span className="text-[9px] text-gray-400 font-bold block uppercase tracking-wider">Based on 1,280 reviews</span>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-gray-500 font-bold">In Review</span>
+                                    <span className="font-black text-[#B45309] tabular-nums">{auditorStats.pendingCount}</span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-gray-500 font-bold">Active Officers</span>
+                                    <span className="font-black text-gray-800 tabular-nums">{auditorStats.officersCount}</span>
+                                </div>
                             </div>
                         </div>
 
-                        {/* Bar Distribution */}
-                        <div className="space-y-1.5 mt-6 border-t border-purple-50/50 pt-4">
-                            <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-2">Score Distribution</span>
-                            {[
-                                { stars: 5, pct: 76, color: "bg-[#6605c7]" },
-                                { stars: 4, pct: 15, color: "bg-purple-400" },
-                                { stars: 3, pct: 6, color: "bg-amber-400" },
-                                { stars: 2, pct: 2, color: "bg-orange-400" },
-                                { stars: 1, pct: 1, color: "bg-rose-400" },
-                            ].map((bar) => (
-                                <div key={bar.stars} className="flex items-center gap-2 text-[10px]">
-                                    <span className="w-8 font-black text-gray-500">{bar.stars} Star</span>
-                                    <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                                        <div className={`h-full ${bar.color}`} style={{ width: `${bar.pct}%` }} />
-                                    </div>
-                                    <span className="w-6 font-bold text-gray-700 text-right">{bar.pct}%</span>
-                                </div>
-                            ))}
+                        <div className="space-y-2 mt-6 border-t border-purple-50/50 pt-4">
+                            <div className="flex items-center justify-between text-[10px]">
+                                <span className="font-black text-gray-400 uppercase tracking-widest">Sanction Conversion</span>
+                                <span className="font-black text-[#6605c7] tabular-nums">{sanctionRate}%</span>
+                            </div>
+                            <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                                <div className="h-full bg-[#6605c7] transition-all duration-500" style={{ width: `${sanctionRate}%` }} />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -894,14 +1034,14 @@ export default function BankSettings() {
                 </div>
             </form>
 
-            {/* F25: Support Help Center ticket wizard */}
+            {/* F25: Help Center & Integration FAQs */}
             <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
                 <div className="border-b border-purple-50/50 pb-4">
                     <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
                         <span className="material-symbols-outlined text-purple-600">help_center</span>
-                        Help Center & SLA Ticket Wizard
+                        Help Center &amp; Integration FAQs
                     </h3>
-                    <p className="text-[9px] text-gray-400 mt-0.5">Search integration FAQs or raise technical escalation tickets to VidyaLoans engineering support.</p>
+                    <p className="text-[9px] text-gray-400 mt-0.5">Search integration FAQs or reach out directly via the partnership chat channel.</p>
                 </div>
 
                 {/* FAQ Search Accordion */}
@@ -924,76 +1064,14 @@ export default function BankSettings() {
                             <FAQItem key={idx} question={faq.question} answer={faq.answer} />
                         ))}
                         {filteredFAQs.length === 0 && (
-                            <p className="text-xs text-gray-400 text-center py-4">No matching FAQ found. Use the ticket wizard below to contact us.</p>
+                            <p className="text-xs text-gray-400 text-center py-4">No matching FAQ found. Use Direct Chat above to contact our team.</p>
                         )}
                     </div>
                 </div>
-
-                {/* Raise Ticket Form */}
-                <form onSubmit={handleTicketSubmit} className="border-t border-purple-50/50 pt-6 space-y-4">
-                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">File SLA Escalation Ticket</span>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Subject</label>
-                            <input 
-                                type="text"
-                                value={ticketSubject}
-                                onChange={(e) => setTicketSubject(e.target.value)}
-                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:border-[#6605c7] text-gray-700"
-                                placeholder="Brief summary of the issue..."
-                                required
-                            />
-                        </div>
-
-                        <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Severity Category</label>
-                            <select 
-                                value={ticketPriority}
-                                onChange={(e) => setTicketPriority(e.target.value)}
-                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                            >
-                                <option value="Low">Low - System Question</option>
-                                <option value="Medium">Medium - Optimization request</option>
-                                <option value="High">High - Application delay SLA</option>
-                                <option value="Urgent">Urgent - Integration breakdown</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Issue Description</label>
-                        <textarea 
-                            value={ticketDescription}
-                            onChange={(e) => setTicketDescription(e.target.value)}
-                            className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:border-[#6605c7] text-gray-700 h-20"
-                            placeholder="Detail the technical issue or SLA mismatch..."
-                            required
-                        />
-                    </div>
-
-                    <div className="flex justify-between items-center border-t border-purple-50/50 pt-6">
-                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
-                            {ticketSubmitted && (
-                                <span className="text-emerald-600 flex items-center gap-1 font-black">
-                                    <span className="material-symbols-outlined text-sm">support_agent</span>
-                                    Ticket created: {ticketId} (Pending RM Review)
-                                </span>
-                            )}
-                        </span>
-                        <button
-                            type="submit"
-                            disabled={ticketSubmitting}
-                            className="px-5 py-2.5 bg-[#6605c7] hover:bg-[#8b24e5] text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-purple-500/20 transition-all flex items-center justify-center gap-2"
-                        >
-                            <span className="material-symbols-outlined text-sm font-black">support</span>
-                            {ticketSubmitting ? "Generating..." : "Generate Support Ticket"}
-                        </button>
-                    </div>
-                </form>
             </div>
         </div>
-    );
+        );
+    };
 
     return (
         <div className="w-full space-y-8 relative z-10">
@@ -1031,14 +1109,7 @@ export default function BankSettings() {
                             <div>
                                 <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block">Linked Institution</span>
                                 <span className="text-xs font-bold text-gray-700 block">
-                                    {(user as any)?.bankName || (user as any)?.bank || (typeof window !== "undefined" ? sessionStorage.getItem("selectedBankName") : null) || "Unassigned"}
-                                </span>
-                            </div>
-                            <div>
-                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block">Security Protocol</span>
-                                <span className="text-xs font-black text-emerald-600 flex items-center gap-1 mt-0.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                    Active 2FA OTP
+                                    {activeBankName}
                                 </span>
                             </div>
                         </div>
@@ -1051,19 +1122,19 @@ export default function BankSettings() {
                         </h4>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <span className="text-xs font-black text-[#6605c7] block">—</span>
+                                <span className="text-xs font-black text-[#6605c7] block tabular-nums">{loadingDynamic ? "—" : auditorStats.slaMet}</span>
                                 <span className="text-[9px] text-gray-400 font-bold block uppercase tracking-wide">SLA Met</span>
                             </div>
                             <div>
-                                <span className="text-xs font-black text-[#6605c7] block">—</span>
+                                <span className="text-xs font-black text-[#6605c7] block tabular-nums">{loadingDynamic || auditorStats.filesAudited === null ? "—" : auditorStats.filesAudited}</span>
                                 <span className="text-[9px] text-gray-400 font-bold block uppercase tracking-wide">Files Audited</span>
                             </div>
                             <div>
-                                <span className="text-xs font-black text-[#6605c7] block">—</span>
+                                <span className="text-xs font-black text-[#6605c7] block tabular-nums">{loadingDynamic ? "—" : auditorStats.avgTurnaround}</span>
                                 <span className="text-[9px] text-gray-400 font-bold block uppercase tracking-wide">Avg Turnaround</span>
                             </div>
                             <div>
-                                <span className="text-xs font-black text-emerald-600 block">Active</span>
+                                <span className="text-xs font-black text-[#4338CA] block">Active</span>
                                 <span className="text-[9px] text-gray-400 font-bold block uppercase tracking-wide">Status</span>
                             </div>
                         </div>

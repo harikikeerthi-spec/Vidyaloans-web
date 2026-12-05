@@ -81,10 +81,76 @@ export function trackUserLogout() {
 }
 
 /**
+ * Checks whether the visitor has granted analytical or marketing cookie consent.
+ */
+function hasUserDataConsent(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = localStorage.getItem("cookie-preferences");
+    if (!raw) return false;
+    const prefs = JSON.parse(raw);
+    return Boolean(prefs?.marketing || prefs?.analytical);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Normalizes a phone number into E.164 format (defaults to +91 for 10-digit Indian numbers).
+ */
+function normalizePhoneE164(rawPhone?: string | null): string | undefined {
+  if (!rawPhone) return undefined;
+  const trimmed = String(rawPhone).trim();
+  if (!trimmed) return undefined;
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return undefined;
+  if (trimmed.startsWith("+")) return `+${digits}`;
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length >= 11 && digits.length <= 15) return `+${digits}`;
+  return undefined;
+}
+
+/**
+ * Builds a GA4 / GTM-compatible User-Provided Data (UPD) object from lead/form fields.
+ */
+export function buildUserProvidedData(details?: Record<string, any>): Record<string, any> | undefined {
+  if (!details) return undefined;
+  const emailRaw = details.email || details.userEmail;
+  const email = typeof emailRaw === "string" && emailRaw.includes("@") ? emailRaw.trim().toLowerCase() : undefined;
+  const phone_number = normalizePhoneE164(details.phone_number || details.phone || details.mobile || details.phoneNumber);
+
+  const fullName = typeof details.name === "string" ? details.name.trim() : "";
+  const firstName = (details.firstName || details.first_name || (fullName ? fullName.split(/\s+/)[0] : ""))?.trim();
+  const lastName = (details.lastName || details.last_name || (fullName && fullName.includes(" ") ? fullName.split(/\s+/).slice(1).join(" ") : ""))?.trim();
+  const address: Record<string, string> = {};
+  if (firstName) address.first_name = firstName;
+  if (lastName) address.last_name = lastName;
+  if (details.city) address.city = String(details.city).trim();
+  if (details.country) address.country = String(details.country).trim();
+  if (details.pincode || details.postalCode) address.postal_code = String(details.pincode || details.postalCode).trim();
+
+  if (!email && !phone_number) return undefined;
+
+  return {
+    ...(email ? { email } : {}),
+    ...(phone_number ? { phone_number } : {}),
+    ...(Object.keys(address).length > 0 ? { address } : {}),
+  };
+}
+
+/**
  * Fires Google Ads conversion and GA4 lead event ONLY after verified successful 2xx API response.
+ * Attaches GA4 User-Provided Data (UPD) when the user has granted consent.
  */
 export function trackLeadConversion(formName: string, details?: Record<string, any>) {
   if (typeof window === "undefined") return;
+
+  const consented = hasUserDataConsent();
+  const userData = consented ? buildUserProvidedData(details) : undefined;
+
+  if (consented && userData && typeof window.gtag === "function") {
+    window.gtag("set", "user_data", userData);
+  }
 
   // Fire via dataLayer for GTM (avoids duplicate generate_lead hits from both dataLayer + gtag)
   window.dataLayer = window.dataLayer || [];
@@ -94,6 +160,7 @@ export function trackLeadConversion(formName: string, details?: Record<string, a
     event_label: formName,
     form_name: formName,
     conversion_type: "lead_submission",
+    ...(userData ? { user_data: userData } : {}),
     ...details,
   });
 

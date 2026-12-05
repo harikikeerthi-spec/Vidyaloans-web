@@ -92,15 +92,7 @@ export default function BankApplicationDetailView({
             }
             if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-            const reviewOrder: Array<"remarks" | "decisions" | "documents" | "personal" | "academic" | "financial"> = [
-                "remarks",
-                "decisions",
-                "documents",
-                "personal",
-                "academic",
-                "financial",
-            ];
-            const profileOrder: Array<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks"> = [
+            const order: Array<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks"> = [
                 "personal",
                 "academic",
                 "financial",
@@ -108,11 +100,10 @@ export default function BankApplicationDetailView({
                 "decisions",
                 "remarks",
             ];
-            const order = mode === "review" ? reviewOrder : profileOrder;
             const num = parseInt(e.key, 10);
             if (num >= 1 && num <= 6 && order[num - 1]) {
                 setActiveTab(order[num - 1]);
-            } else if ((e.key === "d" || e.key === "D") && mode === "review") {
+            } else if (e.key === "d" || e.key === "D") {
                 onOpenDecisionModal();
             }
         };
@@ -518,15 +509,9 @@ export default function BankApplicationDetailView({
                                 <span className="font-semibold text-slate-800 uppercase truncate max-w-[180px]">
                                     {studentFullName}
                                 </span>
-                                {mode === "review" ? (
-                                    <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-[#F3F0FF] text-[#5B21B6] font-medium">
-                                        Bank Review &amp; Underwriting
-                                    </span>
-                                ) : (
-                                    <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
-                                        Student Profile
-                                    </span>
-                                )}
+                                <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-[#F3F0FF] text-[#5B21B6] font-medium">
+                                    Application Review &amp; Profile
+                                </span>
                             </div>
                             <div className="flex items-center gap-2 mt-1 flex-wrap">
                                 {app.lanNumber && (
@@ -570,30 +555,26 @@ export default function BankApplicationDetailView({
                             <span>Chat with Staff</span>
                         </Link>
 
-                        {mode === "review" && (
-                            <>
-                                {!app.lanNumber && (
-                                    <button
-                                        type="button"
-                                        onClick={onOpenLanModal}
-                                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-                                    >
-                                        <Pin className="w-3.5 h-3.5" />
-                                        <span>Assign LAN</span>
-                                    </button>
-                                )}
-
-                                <button
-                                    type="button"
-                                    onClick={onOpenDecisionModal}
-                                    title="Open Credit Decision (Shortcut: D)"
-                                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-                                >
-                                    <Gavel className="w-3.5 h-3.5" />
-                                    <span>Credit Decision</span>
-                                </button>
-                            </>
+                        {!app.lanNumber && (
+                            <button
+                                type="button"
+                                onClick={onOpenLanModal}
+                                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                            >
+                                <Pin className="w-3.5 h-3.5" />
+                                <span>Assign LAN</span>
+                            </button>
                         )}
+
+                        <button
+                            type="button"
+                            onClick={onOpenDecisionModal}
+                            title="Open Credit Decision (Shortcut: D)"
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                        >
+                            <Gavel className="w-3.5 h-3.5" />
+                            <span>Credit Decision</span>
+                        </button>
                     </div>
                 </div>
             </header>
@@ -614,7 +595,7 @@ export default function BankApplicationDetailView({
                                 </h1>
                                 <StatusBadge status={app.status} />
                                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase bg-[#EEF2FF] text-[#4338CA] border border-indigo-200/70">
-                                    Verified Dossier
+                                    Verified Application
                                 </span>
                             </div>
 
@@ -746,7 +727,7 @@ export default function BankApplicationDetailView({
                         }`}
                     >
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Dossier Completeness
+                            Document Readiness
                         </span>
                         <div className="mt-1.5 text-sm font-bold text-slate-900 tabular-nums">
                             {completedBucketsCount} / 4 Mandatory
@@ -761,24 +742,14 @@ export default function BankApplicationDetailView({
             {/* 3. CLEAN UNDERLINE NAVIGATION TABS (Zero Horizontal Scrollbar) */}
             <div className="bg-white rounded-xl border border-slate-200/90 px-4">
                 <nav className="flex items-center gap-6 overflow-x-auto no-scrollbar">
-                    {(mode === "review"
-                        ? [
-                            { id: "remarks", label: "Audit & Notes", count: remarks.length, icon: "chat" },
-                            { id: "decisions", label: "Decision Hub", icon: "gavel" },
-                            { id: "documents", label: "Documents", count: uploadedDocs.length, icon: "folder_open" },
-                            { id: "personal", label: "Applicant", icon: "person" },
-                            { id: "academic", label: "Academics", icon: "school" },
-                            { id: "financial", label: "Financials", icon: "payments" },
-                        ]
-                        : [
-                            { id: "personal", label: "Personal Profile", icon: "person" },
-                            { id: "academic", label: "Academics", icon: "school" },
-                            { id: "financial", label: "Financials", icon: "payments" },
-                            { id: "documents", label: "Documents", count: uploadedDocs.length, icon: "folder_open" },
-                            { id: "decisions", label: "Decision Hub", icon: "gavel" },
-                            { id: "remarks", label: "Audit & Notes", count: remarks.length, icon: "chat" },
-                        ]
-                    ).map((tab: any) => {
+                    {[
+                        { id: "personal", label: "Personal Profile", icon: "person" },
+                        { id: "academic", label: "Academics", icon: "school" },
+                        { id: "financial", label: "Financials", icon: "payments" },
+                        { id: "documents", label: "Documents", count: uploadedDocs.length, icon: "folder_open" },
+                        { id: "decisions", label: "Decision Hub", icon: "gavel" },
+                        { id: "remarks", label: "Audit & Notes", count: remarks.length, icon: "chat" },
+                    ].map((tab: any) => {
                         const isActive = activeTab === tab.id;
                         return (
                             <button
@@ -1406,7 +1377,7 @@ export default function BankApplicationDetailView({
                                             <div className="space-y-4">
                                                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                                                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                                                        Dossier Cross-Check
+                                                        Application Cross-Check
                                                     </h4>
                                                     {auditState === "verified" ? (
                                                         <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-[#EEF2FF] text-[#4338CA] border border-indigo-200">
@@ -1552,7 +1523,7 @@ export default function BankApplicationDetailView({
                                         {remarks.map((r: any, idx: number) => (
                                             <div key={r.id || idx} className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 space-y-1 text-xs">
                                                 <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                                                    <span className="font-bold text-slate-700">{r.author || r.userName || "Bank Officer"}</span>
+                                                    <span className="font-bold text-slate-700">{r.authorName || r.author || r.userName || "Bank Officer"}</span>
                                                     <span>{r.createdAt ? format(new Date(r.createdAt), "dd MMM yyyy, hh:mm a") : "Recently"}</span>
                                                 </div>
                                                 <p className="text-slate-800 font-medium whitespace-pre-wrap">{r.content || r.text || r.remark}</p>
@@ -1591,6 +1562,66 @@ export default function BankApplicationDetailView({
                     </div>
                 )}
             </div>
+
+            {/* Persistent Application Notes Card (always accessible on any tab in Profile or Review view) */}
+            {activeTab !== "remarks" && onAddRemark && (
+                <section className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                        <div className="flex items-center gap-2.5">
+                            <span className="w-7 h-7 rounded-lg bg-[#F3F0FF] text-[#5B21B6] flex items-center justify-center border border-[#E9E4FF]">
+                                <MessageSquare className="w-4 h-4" />
+                            </span>
+                            <div>
+                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                                    Bank Application Notes ({remarks.length})
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                    Record internal points, observations, or follow-up items for this application.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                        <div className="lg:col-span-2 space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                            {remarks.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-slate-400 bg-slate-50/70 rounded-xl border border-dashed border-slate-200">
+                                    No notes recorded for this application yet. Add your first note on the right.
+                                </div>
+                            ) : (
+                                remarks.map((r: any, idx: number) => (
+                                    <div key={r.id || idx} className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 space-y-1 text-xs">
+                                        <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium">
+                                            <span className="font-bold text-slate-700">
+                                                {r.authorName || r.author || r.userName || "Bank Officer"}
+                                            </span>
+                                            <span>{r.createdAt ? format(new Date(r.createdAt), "dd MMM yyyy, hh:mm a") : "Recently"}</span>
+                                        </div>
+                                        <p className="text-slate-800 font-medium whitespace-pre-wrap">{r.content || r.text || r.remark}</p>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        <form onSubmit={handleRemarkSubmit} className="space-y-2.5">
+                            <textarea
+                                value={newRemarkText}
+                                onChange={(e) => setNewRemarkText(e.target.value)}
+                                placeholder="Write points to note about this application..."
+                                rows={3}
+                                className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#5B21B6] focus:border-transparent resize-none bg-[#F8FAFC]"
+                            />
+                            <button
+                                type="submit"
+                                disabled={submittingRemark || !newRemarkText.trim()}
+                                className="w-full py-2 bg-[#5B21B6] hover:bg-[#4C1D95] disabled:opacity-50 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-xs"
+                            >
+                                {submittingRemark ? "Saving Note..." : "Add Note"}
+                            </button>
+                        </form>
+                    </div>
+                </section>
+            )}
             </div>
         </div>
     );

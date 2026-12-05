@@ -178,8 +178,11 @@ function RegistrationContent() {
       setStep(6);
       trackLeadConversion("registration_lead", {
         country: formData.country,
+        city: formData.location,
         amount: formData.amount,
         email: formData.email,
+        phone: formData.phone,
+        name: formData.name,
       });
     } catch (err: any) {
       console.error("Registration error:", err);

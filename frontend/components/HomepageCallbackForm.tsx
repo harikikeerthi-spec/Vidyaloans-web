@@ -83,7 +83,11 @@ export default function HomepageCallbackForm() {
         type: "callback",
       });
       setSubmitted(true);
-      trackLeadConversion("homepage_callback", { intake: formData.intake });
+      trackLeadConversion("homepage_callback", {
+        intake: formData.intake,
+        phone: cleanPhone,
+        name: cleanName,
+      });
     } catch (err: any) {
       console.error("Failed to submit callback enquiry:", err);
       // Fallback direct POST to API
