@@ -569,7 +569,7 @@ export default function BankDashboard() {
 
                 <div className="flex flex-wrap gap-4 items-center relative">
 
-                    <motion.button
+                    {/* <motion.button
                         whileHover={{ y: -2 }}
                         onClick={() => {
                             const content = document.querySelector('.admin-table')?.parentElement?.innerText || 'Dashboard Data';
@@ -585,7 +585,7 @@ export default function BankDashboard() {
                     >
                         <span className="material-symbols-outlined text-xl group-hover:scale-125 transition-transform">database</span>
                         Extract Matrix
-                    </motion.button>
+                    </motion.button> */}
                     <motion.button
                         whileHover={{ y: -2, scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}
