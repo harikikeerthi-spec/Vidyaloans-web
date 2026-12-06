@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { adminApi } from "@/lib/api";
-import { format, differenceInDays, parseISO } from "date-fns";
+import { format, differenceInDays, subMonths } from "date-fns";
 import { useRouter } from "next/navigation";
 import {
     Chart as ChartJS,
@@ -43,9 +43,15 @@ export default function AnalyticsReports() {
     const [subTab, setSubTab] = useState<"channel" | "rejection" | "sla">("channel");
 
     // Bank detection helpers
-    const currentBankId = typeof window !== "undefined" ? sessionStorage.getItem("selectedBank") : null;
+    const currentBankId =
+        (typeof window !== "undefined"
+            ? sessionStorage.getItem("selectedBank") || localStorage.getItem("selectedBank")
+            : null) ||
+        (user as any)?.bank ||
+        (user as any)?.bankName ||
+        "";
     const currentBankName = useMemo(() => {
-        if (!currentBankId) return user?.firstName || "Avanse";
+        if (!currentBankId) return user?.firstName || "Partner Bank";
         const map: Record<string, string> = {
             auxilo: "Auxilo Finserve",
             avanse: "Avanse Financial",
@@ -53,7 +59,7 @@ export default function AnalyticsReports() {
             idfc: "IDFC FIRST Bank",
             poonawalla: "Poonawalla Fincorp",
         };
-        return map[currentBankId] || currentBankId.toUpperCase();
+        return map[currentBankId.toLowerCase()] || currentBankId;
     }, [currentBankId, user]);
 
     useEffect(() => {
@@ -61,7 +67,7 @@ export default function AnalyticsReports() {
         const fetchStats = async () => {
             setLoading(true);
             try {
-                const res: any = await adminApi.getApplications({ bank: currentBankId || "idfc" });
+                const res: any = await adminApi.getApplications(currentBankId ? { bank: currentBankId } : {});
                 if (res && res.success) {
                     setApplications(res.data || []);
                 }
@@ -74,75 +80,103 @@ export default function AnalyticsReports() {
         fetchStats();
     }, [currentBankId, user]);
 
+    const normStatus = (s: any) => String(s || "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+    const isSanctionedOrDisbursed = (s: any) => ["approved", "sanctioned", "disbursed", "disbursement_confirmed"].includes(normStatus(s));
+    const isRejectedStatus = (s: any) => ["rejected", "ineligible", "declined"].includes(normStatus(s));
+
+    // Rolling last 6 months keys & labels
+    const rollingMonths = useMemo(() => {
+        const now = new Date();
+        return Array.from({ length: 6 }, (_, i) => {
+            const d = subMonths(now, 5 - i);
+            return {
+                key: format(d, "yyyy-MM"),
+                label: format(d, "MMM yyyy"),
+                shortLabel: format(d, "MMM"),
+            };
+        });
+    }, []);
+
     // Channel Analytics Calculations
     const channelStats = useMemo(() => {
         const total = applications.length;
-        const sanctioned = applications.filter(a => a.status === "approved" || a.status === "disbursed").length;
-        const rate = total > 0 ? Math.round((sanctioned / total) * 100) : 74;
+        const sanctionedApps = applications.filter(a => isSanctionedOrDisbursed(a.status));
+        const rate = total > 0 ? Math.round((sanctionedApps.length / total) * 100) : 0;
 
-        // Group by month
-        const monthlyVolumes: Record<string, number> = { Jan: 0, Feb: 0, Mar: 0, Apr: 0, May: 0, Jun: 0 };
+        const monthlyAmounts: Record<string, number> = {};
+        const monthlyCounts: Record<string, number> = {};
+        rollingMonths.forEach(m => {
+            monthlyAmounts[m.key] = 0;
+            monthlyCounts[m.key] = 0;
+        });
+
         applications.forEach(a => {
-            const dateStr = a.submittedAt || a.createdAt;
-            if (dateStr) {
-                const m = format(new Date(dateStr), "MMM");
-                if (m in monthlyVolumes) {
-                    monthlyVolumes[m] += a.amount || 0;
-                }
+            const dateStr = a.lanEnteredAt || a.submittedAt || a.createdAt;
+            if (!dateStr) return;
+            const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return;
+            const k = format(d, "yyyy-MM");
+            if (k in monthlyAmounts) {
+                monthlyAmounts[k] += Number(a.sanctionAmount || a.amount || 0);
+                monthlyCounts[k] += 1;
             }
         });
 
-        // If all 0, fill with mock data for aesthetic preview
-        const vals = Object.values(monthlyVolumes);
-        const hasData = vals.some(v => v > 0);
-        const monthlyValArray = hasData 
-            ? vals.map(v => parseFloat((v / 10000000).toFixed(2))) 
-            : [0.45, 0.52, 0.60, 0.48, 0.75, 0.90];
-
         return {
             conversionRate: rate,
-            monthlyValues: monthlyValArray,
-            monthlyLabels: Object.keys(monthlyVolumes)
+            sanctionedCount: sanctionedApps.length,
+            totalSanctionCr: (sanctionedApps.reduce((acc, c) => acc + Number(c.sanctionAmount || c.amount || 0), 0) / 10000000).toFixed(2),
+            monthlyValues: rollingMonths.map(m => parseFloat((monthlyAmounts[m.key] / 10000000).toFixed(2))),
+            monthlyCounts: rollingMonths.map(m => monthlyCounts[m.key]),
+            monthlyLabels: rollingMonths.map(m => m.shortLabel),
+            rangeText: `${rollingMonths[0]?.shortLabel} to ${rollingMonths[rollingMonths.length - 1]?.shortLabel}`,
         };
-    }, [applications]);
+    }, [applications, rollingMonths]);
 
     // Rejection Analytics Calculations
     const rejectionStats = useMemo(() => {
-        const rejectedFiles = applications.filter(a => a.status === "rejected");
-        
+        const rejectedFiles = applications.filter(a => isRejectedStatus(a.status));
+
         const reasons: Record<string, number> = {
             "CIBIL score shortfall": 0,
             "Inadequate collateral": 0,
             "Program ineligible": 0,
             "High DTI Ratio": 0,
-            "Co-applicant profile": 0
+            "Co-applicant profile": 0,
+            "Other Policy Reasons": 0,
         };
 
-        rejectedFiles.forEach(a => {
-            const cause = a.rejectionReason || "CIBIL score shortfall";
-            // Map common keywords
-            let matched = "CIBIL score shortfall";
-            if (cause.toLowerCase().includes("collateral")) matched = "Inadequate collateral";
-            else if (cause.toLowerCase().includes("elig") || cause.toLowerCase().includes("program")) matched = "Program ineligible";
-            else if (cause.toLowerCase().includes("dti") || cause.toLowerCase().includes("income") || cause.toLowerCase().includes("debt")) matched = "High DTI Ratio";
-            else if (cause.toLowerCase().includes("co-applicant") || cause.toLowerCase().includes("coapplicant")) matched = "Co-applicant profile";
-            
-            reasons[matched] = (reasons[matched] || 0) + 1;
-        });
+        const monthlyRejections: Record<string, number> = {};
+        rollingMonths.forEach(m => { monthlyRejections[m.key] = 0; });
 
-        // Aesthetic backup if no rejections
-        const reasonsCount = Object.values(reasons).reduce((acc, c) => acc + c, 0);
-        if (reasonsCount === 0) {
-            reasons["CIBIL score shortfall"] = 4;
-            reasons["Inadequate collateral"] = 2;
-            reasons["Program ineligible"] = 1;
-        }
+        rejectedFiles.forEach(a => {
+            const cause = String(a.rejectionReason || "").toLowerCase();
+            let matched = "Other Policy Reasons";
+            if (cause.includes("cibil") || cause.includes("credit")) matched = "CIBIL score shortfall";
+            else if (cause.includes("collateral")) matched = "Inadequate collateral";
+            else if (cause.includes("elig") || cause.includes("program") || cause.includes("ineligible")) matched = "Program ineligible";
+            else if (cause.includes("dti") || cause.includes("foir") || cause.includes("income") || cause.includes("debt")) matched = "High DTI Ratio";
+            else if (cause.includes("co-applicant") || cause.includes("coapplicant")) matched = "Co-applicant profile";
+            else if (normStatus(a.status) === "ineligible") matched = "Program ineligible";
+
+            reasons[matched] = (reasons[matched] || 0) + 1;
+
+            const dStr = a.rejectedAt || a.updatedAt || a.createdAt;
+            if (dStr) {
+                const d = new Date(dStr);
+                if (!isNaN(d.getTime())) {
+                    const k = format(d, "yyyy-MM");
+                    if (k in monthlyRejections) monthlyRejections[k] += 1;
+                }
+            }
+        });
 
         return {
             rejectedFiles,
-            reasons
+            reasons,
+            monthlyCounts: rollingMonths.map(m => monthlyRejections[m.key]),
         };
-    }, [applications]);
+    }, [applications, rollingMonths]);
 
     // SLA Tracker Calculations
     const slaStats = useMemo(() => {
@@ -151,16 +185,16 @@ export default function AnalyticsReports() {
         let metCount = 0;
 
         const breachList = applications.filter(app => {
-            const isDecided = app.status === "approved" || app.status === "disbursed" || app.status === "rejected";
-            const startDate = app.submittedAt || app.createdAt;
+            const isDecided = isSanctionedOrDisbursed(app.status) || isRejectedStatus(app.status);
+            const startDate = app.lanEnteredAt || app.submittedAt || app.createdAt;
             if (!startDate) return false;
-            
-            const endDate = isDecided 
-                ? (app.approvedAt || app.rejectedAt || app.disbursedAt || new Date().toISOString())
+
+            const endDate = isDecided
+                ? (app.approvedAt || app.sanctionDate || app.decisionDate || app.rejectedAt || app.disbursedAt || app.updatedAt || new Date().toISOString())
                 : new Date().toISOString();
 
-            const diff = differenceInDays(new Date(endDate), new Date(startDate));
-            
+            const diff = Math.max(0, differenceInDays(new Date(endDate), new Date(startDate)));
+
             const breached = diff > targetSLA;
             if (breached) {
                 breachesCount++;
@@ -168,10 +202,10 @@ export default function AnalyticsReports() {
                 metCount++;
             }
 
-            return breached && !isDecided; // Only show currently active breaches
+            return breached && !isDecided;
         }).map(app => {
-            const startDate = app.submittedAt || app.createdAt;
-            const diff = differenceInDays(new Date(), new Date(startDate));
+            const startDate = app.lanEnteredAt || app.submittedAt || app.createdAt;
+            const diff = Math.max(0, differenceInDays(new Date(), new Date(startDate)));
             return {
                 ...app,
                 overdueDays: diff - targetSLA,
@@ -182,10 +216,13 @@ export default function AnalyticsReports() {
         const totalCases = metCount + breachesCount;
         const complianceRate = totalCases > 0 ? Math.round((metCount / totalCases) * 100) : null;
 
-        const decided = applications.filter(app => (app.status === "approved" || app.status === "disbursed" || app.status === "rejected") && (app.approvedAt || app.rejectedAt || app.disbursedAt));
+        const decided = applications.filter(app =>
+            (isSanctionedOrDisbursed(app.status) || isRejectedStatus(app.status)) &&
+            (app.approvedAt || app.sanctionDate || app.decisionDate || app.rejectedAt || app.disbursedAt || app.updatedAt)
+        );
         const totalDays = decided.reduce((acc, app) => {
-            const start = new Date(app.submittedAt || app.createdAt);
-            const end = new Date(app.approvedAt || app.rejectedAt || app.disbursedAt);
+            const start = new Date(app.lanEnteredAt || app.submittedAt || app.createdAt);
+            const end = new Date(app.approvedAt || app.sanctionDate || app.decisionDate || app.rejectedAt || app.disbursedAt || app.updatedAt);
             const diff = differenceInDays(end, start);
             return acc + (diff >= 0 ? diff : 0);
         }, 0);
@@ -200,9 +237,12 @@ export default function AnalyticsReports() {
     }, [applications]);
 
     const avgYield = useMemo(() => {
-        const sanctioned = applications.filter(a => (a.status === "approved" || a.status === "disbursed" || a.status === "sanctioned") && (a.interestRate || a.roi));
+        const sanctioned = applications.filter(a =>
+            isSanctionedOrDisbursed(a.status) &&
+            Number(a.sanctionedInterestRate || a.roiEffective || a.interestRate || a.roi || 0) > 0
+        );
         if (sanctioned.length === 0) return null;
-        const totalRate = sanctioned.reduce((acc, a) => acc + Number(a.interestRate || a.roi || 0), 0);
+        const totalRate = sanctioned.reduce((acc, a) => acc + Number(a.sanctionedInterestRate || a.roiEffective || a.interestRate || a.roi || 0), 0);
         return (totalRate / sanctioned.length).toFixed(2);
     }, [applications]);
 
@@ -225,8 +265,8 @@ export default function AnalyticsReports() {
     const volumeChartData = {
         labels: channelStats.monthlyLabels,
         datasets: [{
-            label: 'Logged Files counts',
-            data: channelStats.monthlyValues.map(v => Math.round(v * 6)),
+            label: 'Logged Files Count',
+            data: channelStats.monthlyCounts,
             backgroundColor: 'rgba(59, 130, 246, 0.85)',
             borderRadius: 8,
             borderWidth: 0
@@ -242,7 +282,8 @@ export default function AnalyticsReports() {
                 '#8b24e5',
                 '#b366ff',
                 '#3b82f6',
-                '#ef4444'
+                '#ef4444',
+                '#94a3b8'
             ],
             borderWidth: 0,
             hoverOffset: 12
@@ -250,10 +291,10 @@ export default function AnalyticsReports() {
     };
 
     const rejectionTrendData = {
-        labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+        labels: channelStats.monthlyLabels,
         datasets: [{
             label: 'Rejection Velocity',
-            data: [2, 4, 1, 3, 2, rejectionStats.rejectedFiles.length || 1],
+            data: rejectionStats.monthlyCounts,
             borderColor: '#ef4444',
             backgroundColor: 'rgba(239, 68, 68, 0.05)',
             tension: 0.3,
@@ -336,10 +377,10 @@ export default function AnalyticsReports() {
                                 <div className="glass-card bg-white p-6 rounded-[2.5rem] border-[#6605c7]/10 flex flex-col justify-between shadow-sm">
                                     <div>
                                         <span className="text-[8px] font-black uppercase tracking-widest text-gray-400">Total Sanction Flow</span>
-                                        <h3 className="text-2xl font-black text-emerald-500 mt-1">₹{(applications.filter(a => a.status === "approved" || a.status === "disbursed").reduce((acc, c) => acc + (c.sanctionAmount || c.amount || 0), 0) / 10000000).toFixed(2)} Cr</h3>
+                                        <h3 className="text-2xl font-black text-indigo-600 mt-1 tabular-nums">₹{channelStats.totalSanctionCr} Cr</h3>
                                     </div>
                                     <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mt-4">
-                                        Across {applications.filter(a => a.status === "approved" || a.status === "disbursed").length} confirmed payouts
+                                        Across {channelStats.sanctionedCount} confirmed sanctions
                                     </div>
                                 </div>
 
@@ -358,7 +399,7 @@ export default function AnalyticsReports() {
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                 <div className="glass-card bg-white border border-purple-50 rounded-[2.5rem] p-6 shadow-sm">
                                     <h3 className="text-sm font-black uppercase tracking-wider text-gray-900 mb-1">Disbursement Volume Trend</h3>
-                                    <p className="text-[9.5px] text-gray-400 uppercase tracking-widest mb-6">Capital volume flow mapped over Jan to Jun</p>
+                                    <p className="text-[9.5px] text-gray-400 uppercase tracking-widest mb-6">Capital volume flow mapped over {channelStats.rangeText}</p>
                                     <div className="h-[240px]">
                                         <Line data={trendChartData} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }} />
                                     </div>

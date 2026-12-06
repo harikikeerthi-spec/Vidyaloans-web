@@ -427,6 +427,42 @@ export default function BankApplicationDetailView({
 
     const studentFullName = `${app.firstName || ""} ${app.lastName || ""}`.trim() || "Student Applicant";
     const initials = `${(app.firstName || "?")[0] || ""}${(app.lastName || "")[0] || ""}`.toUpperCase();
+
+    const formatNoteTimestamp = (rawDate: any): string => {
+        if (!rawDate) return "Recently";
+        try {
+            let str = String(rawDate).trim();
+            // Postgres timestamp without timezone comes back without Z/+offset -> treat as UTC
+            if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(str)) {
+                str = str.replace(" ", "T") + "Z";
+            }
+            const d = new Date(str);
+            if (isNaN(d.getTime())) return "Recently";
+            return format(d, "dd MMM yyyy, hh:mm a");
+        } catch {
+            return "Recently";
+        }
+    };
+
+    // Derive clean address, city, state, pincode without hardcoded fake Bangalore/Karnataka fallbacks
+    const rawAddr = String(app.address || app.permanentAddress || app.user?.permanentAddress || "").trim();
+    const resolvedPincode = String(
+        app.pincode || app.user?.pincode || (rawAddr.match(/\b(\d{6})\b/)?.[1] ?? "")
+    ).trim();
+    const addrParts = rawAddr
+        .replace(/\s*[-–]\s*\d{6}\s*$/, "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    const resolvedCity = String(
+        app.city || app.user?.city || (addrParts.length >= 2 ? addrParts[addrParts.length - 2] : "")
+    ).trim();
+    const resolvedState = String(
+        app.state || app.user?.state || (addrParts.length >= 1 ? addrParts[addrParts.length - 1] : "")
+    ).trim();
+    const fullFormattedAddress = rawAddr
+        ? `${rawAddr}${app.city && !rawAddr.toLowerCase().includes(String(app.city).toLowerCase()) ? `, ${app.city}` : ""}${app.state && !rawAddr.toLowerCase().includes(String(app.state).toLowerCase()) ? `, ${app.state}` : ""}${resolvedPincode && !rawAddr.includes(resolvedPincode) ? ` - ${resolvedPincode}` : ""}`
+        : "Not Provided";
     const isSecured = Boolean(app.collateralOffered || app.hasCollateral);
     const securityLabel = isSecured ? (app.collateralType || "Secured") : "Unsecured";
 
@@ -875,20 +911,11 @@ export default function BankApplicationDetailView({
                                 </span>
                                 Residential & Communication Address
                             </h3>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70 md:col-span-2">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Permanent Address</span>
-                                    <span className="text-sm font-semibold text-slate-800 leading-relaxed block">
-                                        {app.address ? `${app.address}${app.city ? `, ${app.city}` : ""}${app.state ? `, ${app.state}` : ""}${app.pincode ? ` - ${app.pincode}` : ""}` : "142 Palm Meadows, Whitefield, Bangalore, Karnataka - 560066"}
-                                    </span>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">City, State & Postal</span>
-                                    <span className="text-sm font-semibold text-slate-800 block">
-                                        {app.city || "Bangalore"}, {app.state || "Karnataka"}
-                                    </span>
-                                    <span className="font-mono text-xs text-slate-500 mt-1 block">PIN: {app.pincode || "560066"}</span>
-                                </div>
+                            <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70 text-xs">
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Permanent Address</span>
+                                <span className="text-sm font-semibold text-slate-800 leading-relaxed block">
+                                    {fullFormattedAddress}
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -1520,7 +1547,7 @@ export default function BankApplicationDetailView({
                                             <div key={r.id || idx} className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 space-y-1 text-xs">
                                                 <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium">
                                                     <span className="font-bold text-slate-700">{r.authorName || r.author || r.userName || "Bank Officer"}</span>
-                                                    <span>{r.createdAt ? format(new Date(r.createdAt), "dd MMM yyyy, hh:mm a") : "Recently"}</span>
+                                                    <span>{formatNoteTimestamp(r.createdAt)}</span>
                                                 </div>
                                                 <p className="text-slate-800 font-medium whitespace-pre-wrap">{r.content || r.text || r.remark}</p>
                                             </div>
@@ -1591,7 +1618,7 @@ export default function BankApplicationDetailView({
                                             <span className="font-bold text-slate-700">
                                                 {r.authorName || r.author || r.userName || "Bank Officer"}
                                             </span>
-                                            <span>{r.createdAt ? format(new Date(r.createdAt), "dd MMM yyyy, hh:mm a") : "Recently"}</span>
+                                            <span>{formatNoteTimestamp(r.createdAt)}</span>
                                         </div>
                                         <p className="text-slate-800 font-medium whitespace-pre-wrap">{r.content || r.text || r.remark}</p>
                                     </div>

@@ -131,7 +131,8 @@ interface StudentDocument {
 
 export default function ChatInterface({ role, initialUser, initialBank, initialConversation = null, initialConversationId, portalTitle, className, hideSidebar = false, chatContext = 'student', initialStudentId, autoSendLead = true }: ChatInterfaceProps) {
 
-    const { token, user } = useAuth();
+    const { token: authContextToken, user } = useAuth();
+    const token = authContextToken || getToken() || '';
     const isMessageFromMe = (msg: Message) => {
         const currentUserId = user?.id || (user as any)?._id || (user as any)?.uid;
         const currentUserEmail = user?.email;
@@ -512,7 +513,9 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
             : `${baseApiUrl.replace(/\/$/, '')}/chat`;
 
         const socketInstance = io(socketUrl, {
-            auth: { token }
+            auth: { token },
+            withCredentials: true,
+            transports: ['websocket', 'polling'],
         });
 
         socketInstance.on('connect', () => {
@@ -956,13 +959,51 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
         }
 
         // 3. Process text message if any
-        if (hasText && socket) {
-            socket.emit('send_message', {
-                conversationId: activeConversation,
-                customerPhone: conv?.customerPhone,
-                content: inputText
-            });
-            setInputText('');
+        if (hasText) {
+            const msgText = inputText;
+            if (socket?.connected) {
+                socket.emit('send_message', {
+                    conversationId: activeConversation,
+                    customerPhone: conv?.customerPhone,
+                    content: msgText
+                });
+                setInputText('');
+            } else {
+                try {
+                    const headers: Record<string, string> = {
+                        'Content-Type': 'application/json',
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    };
+                    try {
+                        const csrfRes = await fetch('/api/csrf-token');
+                        const csrfData = await csrfRes.json();
+                        if (csrfData?.csrfToken) headers['X-CSRF-Token'] = csrfData.csrfToken;
+                    } catch {}
+                    const res = await fetch('/api/chat/send', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({
+                            conversationId: activeConversation,
+                            content: msgText,
+                        }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data?.success && data?.message) {
+                        setMessages(prev => prev.some(m => m.id === data.message.id) ? prev : [...prev, data.message]);
+                        setConversations(prev => prev.map(c =>
+                            c.id === activeConversation
+                                ? { ...c, lastMessage: data.message, updatedAt: data.message.createdAt }
+                                : c
+                        ));
+                        setInputText('');
+                    } else {
+                        alert(data?.error || data?.message || 'Unable to send message. Please refresh and try again.');
+                    }
+                } catch (err) {
+                    console.error('REST send_message error:', err);
+                    alert('Failed to send message. Please check your connection.');
+                }
+            }
         }
     };
 

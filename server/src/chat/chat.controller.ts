@@ -180,6 +180,37 @@ export class ChatController {
     };
   }
 
+  @Post('send')
+  async sendMessageRest(
+    @Req() req: any,
+    @Body() body: { conversationId: string; content: string }
+  ) {
+    if (!body?.conversationId || !body?.content?.trim()) {
+      throw new BadRequestException('conversationId and content are required');
+    }
+    const user = req.user || {};
+    const senderType = user.role || 'bank';
+    const senderName =
+      `${user?.firstName || ''} ${user?.lastName || ''}`.trim() ||
+      user?.email ||
+      'Bank Officer';
+
+    const message = await this.chatService.saveMessage({
+      conversationId: body.conversationId,
+      senderType,
+      senderId: user?.email || user?.id || user?.sub || 'user',
+      senderName,
+      receiverType: 'customer',
+      content: body.content.trim(),
+      status: 'sent',
+    });
+
+    return {
+      success: true,
+      message,
+    };
+  }
+
   @Post('agent-staff-start')
   async startAgentStaffConversation(
     @Req() req: any,
