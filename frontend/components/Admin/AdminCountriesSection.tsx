@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { referenceApi } from "@/lib/api";
 
 interface CountryItem {
@@ -46,6 +46,36 @@ const PRESET_FLAGS: Record<string, string> = {
     IN: "🇮🇳",
 };
 
+const ISO_ALPHA2_CODES = [
+    "AF", "AL", "DZ", "AD", "AO", "AG", "AR", "AM", "AU", "AT", "AZ", "BS", "BH", "BD", "BB", "BY", "BE", "BZ", "BJ", "BT",
+    "BO", "BA", "BW", "BR", "BN", "BG", "BF", "BI", "CV", "KH", "CM", "CA", "CF", "TD", "CL", "CN", "CO", "KM", "CG", "CD",
+    "CR", "CI", "HR", "CU", "CY", "CZ", "DK", "DJ", "DM", "DO", "EC", "EG", "SV", "GQ", "ER", "EE", "SZ", "ET", "FJ", "FI",
+    "FR", "GA", "GM", "GE", "DE", "GH", "GR", "GD", "GT", "GN", "GW", "GY", "HT", "HN", "HK", "HU", "IS", "IN", "ID", "IR",
+    "IQ", "IE", "IL", "IT", "JM", "JP", "JO", "KZ", "KE", "KI", "KP", "KR", "KW", "KG", "LA", "LV", "LB", "LS", "LR", "LY",
+    "LI", "LT", "LU", "MO", "MG", "MW", "MY", "MV", "ML", "MT", "MH", "MR", "MU", "MX", "FM", "MD", "MC", "MN", "ME", "MA",
+    "MZ", "MM", "NA", "NR", "NP", "NL", "NZ", "NI", "NE", "NG", "MK", "NO", "OM", "PK", "PW", "PS", "PA", "PG", "PY", "PE",
+    "PH", "PL", "PT", "QA", "RO", "RU", "RW", "KN", "LC", "VC", "WS", "SM", "ST", "SA", "SN", "RS", "SC", "SL", "SG", "SK",
+    "SI", "SB", "SO", "ZA", "SS", "ES", "LK", "SD", "SR", "SE", "CH", "SY", "TW", "TJ", "TZ", "TH", "TL", "TG", "TO", "TT",
+    "TN", "TR", "TM", "TV", "UG", "UA", "AE", "GB", "US", "UY", "UZ", "VU", "VA", "VE", "VN", "YE", "ZM", "ZW"
+];
+
+function countryCodeToFlag(code: string): string {
+    const clean = code.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(clean)) return "🌐";
+    return String.fromCodePoint(...Array.from(clean).map((c) => 127397 + c.charCodeAt(0)));
+}
+
+function getDefaultRegionForCode(code: string): string {
+    const c = code.toUpperCase();
+    if (["US", "CA", "MX"].includes(c)) return "North America";
+    if (["AU", "NZ", "FJ", "PG", "WS", "TO", "VU", "SB", "KI", "FM", "MH", "NR", "PW"].includes(c)) return "Oceania";
+    if (["AE", "SA", "QA", "KW", "BH", "OM", "JO", "LB", "IL", "IQ", "IR", "SY", "YE", "PS"].includes(c)) return "Middle East";
+    if (["GB", "DE", "FR", "IE", "IT", "ES", "NL", "SE", "CH", "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "GR", "HU", "IS", "LV", "LI", "LT", "LU", "MT", "MD", "MC", "ME", "MK", "NO", "PL", "PT", "RO", "RU", "RS", "SK", "SI", "UA", "AL", "AD", "BY", "BA", "SM", "VA"].includes(c)) return "Europe";
+    if (["IN", "SG", "JP", "KR", "CN", "HK", "TW", "MY", "TH", "VN", "ID", "PH", "BD", "PK", "LK", "NP", "BT", "MV", "MM", "KH", "LA", "BN", "MN", "KZ", "KG", "TJ", "TM", "UZ", "AZ", "AM", "GE", "AF", "KP", "TL"].includes(c)) return "Asia";
+    if (["BR", "AR", "CL", "CO", "PE", "VE", "EC", "BO", "PY", "UY", "GY", "SR", "CR", "PA", "GT", "HN", "SV", "NI", "BZ", "CU", "DO", "HT", "JM", "TT", "BB", "BS", "AG", "DM", "GD", "KN", "LC", "VC"].includes(c)) return "Latin America";
+    return "Africa";
+}
+
 export default function AdminCountriesSection() {
     const [countries, setCountries] = useState<CountryItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -66,6 +96,44 @@ export default function AdminCountriesSection() {
     const [region, setRegion] = useState("Europe");
     const [popularForStudy, setPopularForStudy] = useState(true);
     const [isActive, setIsActive] = useState(true);
+    const [countrySearchQuery, setCountrySearchQuery] = useState("");
+    const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+
+    const allWorldCountries = useMemo(() => {
+        let displayNames: Intl.DisplayNames | null = null;
+        try {
+            displayNames = new Intl.DisplayNames(["en"], { type: "region" });
+        } catch { }
+        return ISO_ALPHA2_CODES.map((iso) => {
+            const label = displayNames?.of(iso) || iso;
+            return {
+                code: iso,
+                name: label,
+                flag: PRESET_FLAGS[iso] || countryCodeToFlag(iso),
+                region: getDefaultRegionForCode(iso),
+            };
+        }).sort((a, b) => a.name.localeCompare(b.name));
+    }, []);
+
+    const handleSelectCountryName = (selectedName: string) => {
+        setName(selectedName);
+        const match = allWorldCountries.find((c) => c.name === selectedName);
+        if (match) {
+            setCode(match.code);
+            setFlag(match.flag);
+            setRegion(match.region);
+        }
+        setCountryDropdownOpen(false);
+        setCountrySearchQuery("");
+    };
+
+    const filteredWorldCountries = useMemo(() => {
+        const q = countrySearchQuery.trim().toLowerCase();
+        if (!q) return allWorldCountries;
+        return allWorldCountries.filter(
+            (c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)
+        );
+    }, [allWorldCountries, countrySearchQuery]);
 
     const loadCountries = async () => {
         setLoading(true);
@@ -93,6 +161,8 @@ export default function AdminCountriesSection() {
         setRegion("Europe");
         setPopularForStudy(true);
         setIsActive(true);
+        setCountrySearchQuery("");
+        setCountryDropdownOpen(false);
         setFormError("");
         setShowModal(true);
     };
@@ -105,6 +175,8 @@ export default function AdminCountriesSection() {
         setRegion(c.region || "Global");
         setPopularForStudy(c.popularForStudy ?? true);
         setIsActive(c.isActive ?? true);
+        setCountrySearchQuery("");
+        setCountryDropdownOpen(false);
         setFormError("");
         setShowModal(true);
     };
@@ -201,8 +273,8 @@ export default function AdminCountriesSection() {
         const matchesRegion = regionFilter === "all" || c.region === regionFilter;
         const matchesStatus = statusFilter === "all" ? true :
             statusFilter === "active" ? c.isActive !== false :
-            statusFilter === "popular" ? c.popularForStudy :
-            statusFilter === "inactive" ? c.isActive === false : true;
+                statusFilter === "popular" ? c.popularForStudy :
+                    statusFilter === "inactive" ? c.isActive === false : true;
         return matchesSearch && matchesRegion && matchesStatus;
     });
 
@@ -212,7 +284,7 @@ export default function AdminCountriesSection() {
     return (
         <div className="space-y-6 font-sans">
             {/* Header & Stats Banner */}
-            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 md:p-8 shadow-xl relative overflow-hidden">
+            {/* <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 md:p-8 shadow-xl relative overflow-hidden">
                 <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                     <div>
                         <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/20 border border-indigo-400/30 rounded-full text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">
@@ -233,7 +305,7 @@ export default function AdminCountriesSection() {
                         Add New Country
                     </button>
                 </div>
-            </div>
+            </div> */}
 
             {/* Quick Metrics */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -327,9 +399,8 @@ export default function AdminCountriesSection() {
                     {filtered.map(c => (
                         <div
                             key={c.id}
-                            className={`p-5 rounded-2xl border transition-all space-y-4 bg-white relative group shadow-xs ${
-                                c.isActive === false ? "opacity-60 border-slate-200 bg-slate-50/50" : "border-slate-200 hover:border-indigo-300 hover:shadow-md"
-                            }`}
+                            className={`p-5 rounded-2xl border transition-all space-y-4 bg-white relative group shadow-xs ${c.isActive === false ? "opacity-60 border-slate-200 bg-slate-50/50" : "border-slate-200 hover:border-indigo-300 hover:shadow-md"
+                                }`}
                         >
                             <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-center gap-3">
@@ -372,11 +443,10 @@ export default function AdminCountriesSection() {
                                 {/* Popular Destination Toggle */}
                                 <button
                                     onClick={() => handleTogglePopular(c)}
-                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all border cursor-pointer flex items-center gap-1.5 ${
-                                        c.popularForStudy
+                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all border cursor-pointer flex items-center gap-1.5 ${c.popularForStudy
                                             ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                                             : "bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100"
-                                    }`}
+                                        }`}
                                 >
                                     <span className="material-symbols-outlined text-[14px]">
                                         {c.popularForStudy ? "star" : "star_outline"}
@@ -387,11 +457,10 @@ export default function AdminCountriesSection() {
                                 {/* Active in Apply Form Toggle */}
                                 <button
                                     onClick={() => handleToggleActive(c)}
-                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all border cursor-pointer flex items-center gap-1.5 ${
-                                        c.isActive !== false
+                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all border cursor-pointer flex items-center gap-1.5 ${c.isActive !== false
                                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                             : "bg-rose-50 text-rose-700 border-rose-200"
-                                    }`}
+                                        }`}
                                 >
                                     <span className="material-symbols-outlined text-[14px]">
                                         {c.isActive !== false ? "check_circle" : "cancel"}
@@ -469,19 +538,81 @@ export default function AdminCountriesSection() {
                                 </div>
                             )}
 
-                            {/* Country Name */}
-                            <div className="space-y-1">
+                            {/* Country Name (Searchable Dropdown) */}
+                            <div className="space-y-1 relative">
                                 <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
                                     Country Name <span className="text-rose-500">*</span>
                                 </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={name}
-                                    onChange={e => setName(e.target.value)}
-                                    placeholder="e.g. France, Singapore, Japan, Italy"
-                                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
-                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setCountryDropdownOpen((o) => !o)}
+                                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all flex items-center justify-between cursor-pointer"
+                                >
+                                    <span className="flex items-center gap-2 truncate">
+                                        {name ? (
+                                            <>
+                                                <span className="text-base leading-none">{flag}</span>
+                                                <span>{name}</span>
+                                                {code && <span className="text-slate-400 font-mono">({code})</span>}
+                                            </>
+                                        ) : (
+                                            <span className="text-slate-400">Select or search a country...</span>
+                                        )}
+                                    </span>
+                                    <span className="material-symbols-outlined text-base text-slate-400">
+                                        {countryDropdownOpen ? "expand_less" : "expand_more"}
+                                    </span>
+                                </button>
+
+                                {countryDropdownOpen && (
+                                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+                                        <div className="p-2 border-b border-slate-100 bg-slate-50">
+                                            <div className="relative">
+                                                <span className="material-symbols-outlined text-sm text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2">
+                                                    search
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    autoFocus
+                                                    value={countrySearchQuery}
+                                                    onChange={(e) => setCountrySearchQuery(e.target.value)}
+                                                    placeholder="Search country name or code..."
+                                                    className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-indigo-500"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="max-h-52 overflow-y-auto divide-y divide-slate-50">
+                                            {filteredWorldCountries.length === 0 ? (
+                                                <div className="px-4 py-3 text-xs text-slate-400 text-center">
+                                                    No matching country found.
+                                                </div>
+                                            ) : (
+                                                filteredWorldCountries.map((c) => {
+                                                    const isSelected = name === c.name;
+                                                    return (
+                                                        <button
+                                                            key={c.code}
+                                                            type="button"
+                                                            onClick={() => handleSelectCountryName(c.name)}
+                                                            className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-indigo-50/70 transition-colors cursor-pointer ${
+                                                                isSelected ? "bg-indigo-50 text-indigo-700 font-bold" : "text-slate-700 font-medium"
+                                                            }`}
+                                                        >
+                                                            <span className="flex items-center gap-2 truncate">
+                                                                <span className="text-base leading-none">{c.flag}</span>
+                                                                <span className="truncate">{c.name}</span>
+                                                                <span className="text-[11px] font-mono text-slate-400">({c.code})</span>
+                                                            </span>
+                                                            {isSelected && (
+                                                                <span className="material-symbols-outlined text-sm text-indigo-600">check</span>
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Country Code & Flag */}

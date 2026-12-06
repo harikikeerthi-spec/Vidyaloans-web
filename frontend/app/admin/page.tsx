@@ -749,6 +749,12 @@ export default function AdminDashboardPage() {
     const [activeUsersCount, setActiveUsersCount] = useState(0);
     const [recentActivity, setRecentActivity] = useState<any[]>([]);
     const [communityResources, setCommunityResources] = useState<any[]>([]);
+    const [showMentorModal, setShowMentorModal] = useState(false);
+    const [mentorForm, setMentorForm] = useState({ name: "", email: "", university: "", country: "", expertise: "", bio: "" });
+    const [selectedMentorProfile, setSelectedMentorProfile] = useState<any | null>(null);
+    const [showResourceModal, setShowResourceModal] = useState(false);
+    const [resourceForm, setResourceForm] = useState({ title: "", type: "guide", description: "", fileUrl: "", isFeatured: false });
+    const [communitySubmitting, setCommunitySubmitting] = useState(false);
 
     // Real-time updates
     const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
@@ -958,25 +964,104 @@ export default function AdminDashboardPage() {
                 setData(appRes.data || []);
                 setStaffMembers(staffOnly);
             } else if (activeSection === "community") {
-                res = await adminApi.getForumPosts(50);
-                setData(res.data || []);
+                const [postsRes, mentorsRes, resourcesRes]: [any, any, any] = await Promise.all([
+                    adminApi.getForumPosts(50).catch(() => ({ data: [] })),
+                    adminApi.getMentors().catch(() => ({ data: [] })),
+                    adminApi.getCommunityResources().catch(() => ({ data: [] })),
+                ]);
+                setData(postsRes?.data || []);
+                setMentors(mentorsRes?.data || []);
+                setCommunityResources(resourcesRes?.data || []);
             } else if (activeSection === "analytics") {
                 if (!isSilent) setAnalyticsLoading(true);
-                const [aStats, uData]: [any, any] = await Promise.all([
+                const [aStats, uData, appsRes]: [any, any, any] = await Promise.all([
                     adminApi.getApplicationStats().catch(() => ({ data: {} })),
-                    adminApi.getUsers().catch(() => ({ data: [] }))
+                    adminApi.getUsers().catch(() => ({ data: [] })),
+                    adminApi.getApplications({ limit: "500" }).catch(() => ({ data: [] })),
                 ]);
-                const userList = uData.data || [];
+                const userList: any[] = Array.isArray(uData?.data) ? uData.data : (Array.isArray(uData) ? uData : []);
+                const appsList: any[] = Array.isArray(appsRes?.data) ? appsRes.data : (Array.isArray(appsRes?.applications) ? appsRes.applications : (Array.isArray(appsRes) ? appsRes : []));
+                const rawStats = aStats?.data || aStats || {};
+
+                // Compute live metrics from applications list with stats fallback
+                const normStatus = (s: any) => String(s || "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+                const isDisbursed = (s: string) => ["disbursed", "disbursement_confirmed"].includes(s);
+                const isApproved = (s: string) => ["approved", "sanctioned"].includes(s);
+                const isRejected = (s: string) => ["rejected", "ineligible", "declined"].includes(s);
+                const isProcessing = (s: string) => ["in_review", "under_review", "under_bank_review", "file_logged", "processing", "pending_docs", "conditional", "counter"].includes(s);
+
+                const totalCount = appsList.length > 0 ? appsList.length : (Number(rawStats.total) || 0);
+                const totalAmount = appsList.length > 0
+                    ? appsList.reduce((sum, a) => sum + (Number(a.amount || a.loanAmount) || 0), 0)
+                    : (Number(rawStats.totalAmount) || 0);
+                const disbursedApps = appsList.filter((a) => isDisbursed(normStatus(a.status)));
+                const approvedApps = appsList.filter((a) => isApproved(normStatus(a.status)));
+                const rejectedApps = appsList.filter((a) => isRejected(normStatus(a.status)));
+                const processingApps = appsList.filter((a) => isProcessing(normStatus(a.status)));
+                const pendingApps = appsList.filter((a) => {
+                    const st = normStatus(a.status);
+                    return !isDisbursed(st) && !isApproved(st) && !isRejected(st) && !isProcessing(st) && st !== "draft";
+                });
+
+                const disbursedAmount = appsList.length > 0
+                    ? disbursedApps.reduce((sum, a) => sum + (Number(a.sanctionAmount || a.amount || a.loanAmount) || 0), 0)
+                    : (Number(rawStats.disbursedAmount) || 0);
+
+                // Bank breakdown (normalize "Any" / empty / slugs to readable partner bank names)
+                const normalizePartnerBank = (rawBank: any): string => {
+                    const raw = String(rawBank || "").trim();
+                    const lower = raw.toLowerCase();
+                    if (!raw || lower === "any" || lower === "any bank" || lower === "any_bank" || lower === "none" || lower === "null" || lower === "n/a") {
+                        return "Pending Bank Allocation";
+                    }
+                    if (lower === "idfc" || lower.includes("idfc")) return "IDFC FIRST Bank";
+                    if (lower === "avanse" || lower.includes("avanse")) return "Avanse Financial";
+                    if (lower === "auxilo" || lower.includes("auxilo")) return "Auxilo Finserve";
+                    if (lower === "credila" || lower.includes("credila")) return "HDFC Credila";
+                    if (lower === "poonawalla" || lower.includes("poonawalla")) return "Poonawalla Fincorp";
+                    return raw;
+                };
+                const bankMap: Record<string, { bank: string; count: number; amount: number }> = {};
+                appsList.forEach((a) => {
+                    const bName = normalizePartnerBank(a.bank || a.bankName);
+                    if (!bankMap[bName]) bankMap[bName] = { bank: bName, count: 0, amount: 0 };
+                    bankMap[bName].count += 1;
+                    bankMap[bName].amount += Number(a.amount || a.loanAmount) || 0;
+                });
+                const byBank = Object.values(bankMap).sort((a, b) => b.count - a.count).slice(0, 6);
+
+                // Country breakdown
+                const countryMap: Record<string, number> = {};
+                appsList.forEach((a) => {
+                    const cName = (a.country || a.studyDestination || "Other").trim();
+                    countryMap[cName] = (countryMap[cName] || 0) + 1;
+                });
+                const byCountry = Object.entries(countryMap)
+                    .map(([country, count]) => ({ country, count }))
+                    .sort((a, b) => b.count - a.count)
+                    .slice(0, 6);
+
+                const roleOf = (u: any) => String(u?.role || "").toLowerCase();
                 setAnalyticsData({
-                    appStats: aStats.data || {},
-                    usersByRole: {
-                        student: userList.filter((u: any) => u.role === 'user').length,
-                        staff: userList.filter((u: any) => u.role === 'staff').length,
-                        bank: userList.filter((u: any) => u.role === 'bank').length,
-                        agent: userList.filter((u: any) => u.role === 'agent').length,
-                        admin: userList.filter((u: any) => u.role === 'admin' || u.role === 'super_admin').length,
+                    appStats: {
+                        total: totalCount,
+                        totalAmount,
+                        disbursedAmount,
+                        pending: appsList.length > 0 ? pendingApps.length : (Number(rawStats.pending) || 0),
+                        processing: appsList.length > 0 ? processingApps.length : (Number(rawStats.processing) || 0),
+                        approved: appsList.length > 0 ? approvedApps.length : (Number(rawStats.approved) || 0),
+                        rejected: appsList.length > 0 ? rejectedApps.length : (Number(rawStats.rejected) || 0),
+                        disbursed: appsList.length > 0 ? disbursedApps.length : (Number(rawStats.disbursed) || 0),
                     },
-                    recentUsers: userList.slice(-7).map((u: any) => userList.indexOf(u) + 1),
+                    usersByRole: {
+                        student: userList.filter((u: any) => ["user", "student", ""].includes(roleOf(u))).length,
+                        staff: userList.filter((u: any) => ["staff", "support", "staff_admin"].includes(roleOf(u))).length,
+                        bank: userList.filter((u: any) => roleOf(u) === "bank" || roleOf(u) === "partner_bank" || roleOf(u).startsWith("bank_")).length,
+                        agent: userList.filter((u: any) => ["agent", "partner_agent"].includes(roleOf(u))).length,
+                        admin: userList.filter((u: any) => ["admin", "super_admin"].includes(roleOf(u))).length,
+                    },
+                    byBank,
+                    byCountry,
                 });
                 if (!isSilent) setAnalyticsLoading(false);
             } else if (activeSection === "audit_logs") {
@@ -1324,6 +1409,52 @@ export default function AdminDashboardPage() {
             loadCommunityData();
         } catch (e: any) {
             alert("Failed to delete resource: " + e.message);
+        }
+    };
+
+    const handleCreateMentor = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!mentorForm.name.trim() || !mentorForm.email.trim()) return;
+        setCommunitySubmitting(true);
+        try {
+            await adminApi.createMentor({
+                name: mentorForm.name.trim(),
+                email: mentorForm.email.trim(),
+                university: mentorForm.university.trim() || undefined,
+                country: mentorForm.country.trim() || undefined,
+                expertise: mentorForm.expertise.trim() || "Study Abroad & Loan Specialist",
+                bio: mentorForm.bio.trim() || undefined,
+            });
+            setShowMentorModal(false);
+            setMentorForm({ name: "", email: "", university: "", country: "", expertise: "", bio: "" });
+            await loadCommunityData();
+        } catch (e: any) {
+            alert("Failed to onboard specialist: " + (e?.message || "Unknown error"));
+        } finally {
+            setCommunitySubmitting(false);
+        }
+    };
+
+    const handleCreateResource = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!resourceForm.title.trim()) return;
+        setCommunitySubmitting(true);
+        try {
+            await adminApi.createCommunityResource({
+                title: resourceForm.title.trim(),
+                type: resourceForm.type,
+                description: resourceForm.description.trim() || undefined,
+                fileUrl: resourceForm.fileUrl.trim() || undefined,
+                downloadUrl: resourceForm.fileUrl.trim() || undefined,
+                isFeatured: resourceForm.isFeatured,
+            });
+            setShowResourceModal(false);
+            setResourceForm({ title: "", type: "guide", description: "", fileUrl: "", isFeatured: false });
+            await loadCommunityData();
+        } catch (e: any) {
+            alert("Failed to create resource: " + (e?.message || "Unknown error"));
+        } finally {
+            setCommunitySubmitting(false);
         }
     };
 
@@ -2411,7 +2542,7 @@ export default function AdminDashboardPage() {
                                         </div>
                                         <div className="bg-white border border-slate-200 p-4 rounded-lg shadow-sm relative overflow-hidden group">
                                             <p className="text-[11px] font-medium text-slate-500 mb-0.5">Approval Rate</p>
-                                            <p className="text-[20px] font-semibold text-slate-900 tracking-tight">{analyticsData.appStats?.total ? Math.round(((analyticsData.appStats?.approved || 0 + analyticsData.appStats?.disbursed || 0) / analyticsData.appStats?.total) * 100) : 0}%</p>
+                                            <p className="text-[20px] font-semibold text-slate-900 tracking-tight">{analyticsData.appStats?.total ? Math.round((((analyticsData.appStats?.approved || 0) + (analyticsData.appStats?.disbursed || 0)) / analyticsData.appStats?.total) * 100) : 0}%</p>
                                             <p className="text-[10px] text-slate-400 mt-1">{(analyticsData.appStats?.approved || 0) + (analyticsData.appStats?.disbursed || 0)} approved</p>
                                         </div>
                                         <div className="bg-white border border-slate-200 p-4 rounded-lg shadow-sm relative overflow-hidden group">
@@ -2469,6 +2600,12 @@ export default function AdminDashboardPage() {
                                                 <div className="flex justify-between">
                                                     <span>Banks:</span> <span>{analyticsData.usersByRole?.bank || 0}</span>
                                                 </div>
+                                                <div className="flex justify-between">
+                                                    <span>Agents:</span> <span>{analyticsData.usersByRole?.agent || 0}</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span>Admins:</span> <span>{analyticsData.usersByRole?.admin || 0}</span>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -2500,8 +2637,61 @@ export default function AdminDashboardPage() {
                                             </div>
                                             <div className="p-3 bg-blue-50 rounded border border-blue-100">
                                                 <p className="text-[10px] font-medium text-blue-600 uppercase mb-0.5">Avg Loan</p>
-                                                <p className="text-lg font-semibold text-blue-700">₹{analyticsData.appStats?.total ? Math.round((analyticsData.appStats?.totalAmount || 0) / analyticsData.appStats?.total / 100000) * 100000 : 0}</p>
+                                                <p className="text-lg font-semibold text-blue-700">₹{analyticsData.appStats?.total ? Math.round((analyticsData.appStats?.totalAmount || 0) / analyticsData.appStats?.total).toLocaleString('en-IN') : 0}</p>
                                             </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Dynamic Partner Bank & Country Breakdowns */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+                                            <h3 className="text-sm font-semibold text-slate-900 mb-1">Partner Bank Pipeline</h3>
+                                            <p className="text-[11px] text-slate-500 mb-4">Live volume by lending institution</p>
+                                            {(analyticsData.byBank || []).length === 0 ? (
+                                                <p className="text-xs text-slate-400 py-6 text-center">No bank application data yet.</p>
+                                            ) : (
+                                                <div className="space-y-3">
+                                                    {(analyticsData.byBank || []).map((b: any) => {
+                                                        const pct = analyticsData.appStats?.total ? Math.round((b.count / analyticsData.appStats.total) * 100) : 0;
+                                                        return (
+                                                            <div key={b.bank} className="space-y-1">
+                                                                <div className="flex justify-between text-xs font-medium text-slate-700">
+                                                                    <span>{b.bank}</span>
+                                                                    <span className="font-mono text-slate-500">{b.count} files · ₹{Number(b.amount || 0).toLocaleString('en-IN')}</span>
+                                                                </div>
+                                                                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                                                    <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${pct}%` }} />
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
+                                            <h3 className="text-sm font-semibold text-slate-900 mb-1">Top Study Destinations</h3>
+                                            <p className="text-[11px] text-slate-500 mb-4">Applications by destination country</p>
+                                            {(analyticsData.byCountry || []).length === 0 ? (
+                                                <p className="text-xs text-slate-400 py-6 text-center">No destination data yet.</p>
+                                            ) : (
+                                                <div className="space-y-3">
+                                                    {(analyticsData.byCountry || []).map((c: any) => {
+                                                        const pct = analyticsData.appStats?.total ? Math.round((c.count / analyticsData.appStats.total) * 100) : 0;
+                                                        return (
+                                                            <div key={c.country} className="space-y-1">
+                                                                <div className="flex justify-between text-xs font-medium text-slate-700">
+                                                                    <span>{c.country}</span>
+                                                                    <span className="font-mono text-slate-500">{c.count} ({pct}%)</span>
+                                                                </div>
+                                                                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                                                    <div className="h-full bg-purple-600 rounded-full" style={{ width: `${pct}%` }} />
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 </>
@@ -2810,7 +3000,11 @@ export default function AdminDashboardPage() {
                                         </h3>
                                         <p className="text-[11px] text-slate-500 mt-1">{mentors.length} specialists actively broadcasting guidance</p>
                                     </div>
-                                    <button className="px-4 py-2 bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition-colors shadow-sm">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowMentorModal(true)}
+                                        className="px-4 py-2 bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
+                                    >
                                         <span className="material-symbols-outlined text-[14px]">person_add</span>
                                         Onboard Specialist
                                     </button>
@@ -2835,16 +3029,22 @@ export default function AdminDashboardPage() {
                                                 <div className="grid grid-cols-2 gap-3 mb-4">
                                                     <div className="p-2 bg-white border border-slate-100 rounded">
                                                         <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Mentees</p>
-                                                        <p className="text-[12px] font-semibold text-slate-900">{mentor.menteeCount || '15+'}</p>
+                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.studentsGuided ?? mentor.menteeCount ?? 0}</p>
                                                     </div>
                                                     <div className="p-2 bg-white border border-slate-100 rounded">
                                                         <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Rating</p>
-                                                        <p className="text-[12px] font-semibold text-slate-900">{mentor.rating || '4.9'}</p>
+                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.rating ?? 'New'}</p>
                                                     </div>
                                                 </div>
                                                 <div className="flex gap-2">
-                                                    <button className="flex-1 px-2 py-1.5 rounded bg-white hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors border border-slate-200 shadow-sm">Profile</button>
-                                                    <button onClick={() => handleRevokeMentor(mentor.id)} className="flex-1 px-2 py-1.5 rounded text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[10px] font-medium transition-colors border border-transparent">Revoke</button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedMentorProfile(mentor)}
+                                                        className="flex-1 px-2 py-1.5 rounded bg-white hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors border border-slate-200 shadow-sm cursor-pointer"
+                                                    >
+                                                        Profile
+                                                    </button>
+                                                    <button onClick={() => handleRevokeMentor(mentor.id)} className="flex-1 px-2 py-1.5 rounded text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[10px] font-medium transition-colors border border-transparent cursor-pointer">Revoke</button>
                                                 </div>
                                             </div>
                                         ))}
@@ -2915,12 +3115,22 @@ export default function AdminDashboardPage() {
 
                             {/* Community Resources Section */}
                             <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
-                                <div className="mb-6">
-                                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-[16px] text-slate-400">library_books</span>
-                                        Asset Repository
-                                    </h3>
-                                    <p className="text-[11px] text-slate-500 mt-1">Managed literature and instructional documentation</p>
+                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                            <span className="material-symbols-outlined text-[16px] text-slate-400">library_books</span>
+                                            Asset Repository
+                                        </h3>
+                                        <p className="text-[11px] text-slate-500 mt-1">Managed literature and instructional documentation ({communityResources.length})</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowResourceModal(true)}
+                                        className="px-4 py-2 bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
+                                    >
+                                        <span className="material-symbols-outlined text-[14px]">add</span>
+                                        Add Resource
+                                    </button>
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -2955,6 +3165,81 @@ export default function AdminDashboardPage() {
                                     )}
                                 </div>
                             </div>
+
+                            {/* Onboard Specialist Modal */}
+                            {showMentorModal && (
+                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowMentorModal(false)}>
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                            <h4 className="text-sm font-semibold text-slate-900">Onboard Mentor / Specialist</h4>
+                                            <button type="button" onClick={() => setShowMentorModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                                        </div>
+                                        <form onSubmit={handleCreateMentor} className="space-y-3 text-xs">
+                                            <input type="text" required placeholder="Full Name *" value={mentorForm.name} onChange={(e) => setMentorForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <input type="email" required placeholder="Email Address *" value={mentorForm.email} onChange={(e) => setMentorForm((f) => ({ ...f, email: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <input type="text" placeholder="University" value={mentorForm.university} onChange={(e) => setMentorForm((f) => ({ ...f, university: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                                <input type="text" placeholder="Country" value={mentorForm.country} onChange={(e) => setMentorForm((f) => ({ ...f, country: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            </div>
+                                            <input type="text" placeholder="Expertise (e.g. Germany STEM & Blocked Account)" value={mentorForm.expertise} onChange={(e) => setMentorForm((f) => ({ ...f, expertise: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <textarea rows={2} placeholder="Short bio..." value={mentorForm.bio} onChange={(e) => setMentorForm((f) => ({ ...f, bio: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none" />
+                                            <div className="flex justify-end gap-2 pt-2">
+                                                <button type="button" onClick={() => setShowMentorModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                                                <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold disabled:opacity-50 cursor-pointer">{communitySubmitting ? "Saving..." : "Onboard"}</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Mentor Profile Modal */}
+                            {selectedMentorProfile && (
+                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setSelectedMentorProfile(null)}>
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                            <h4 className="text-sm font-semibold text-slate-900">{selectedMentorProfile.name || `${selectedMentorProfile.firstName || ""} ${selectedMentorProfile.lastName || ""}`.trim()}</h4>
+                                            <button type="button" onClick={() => setSelectedMentorProfile(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                                        </div>
+                                        <div className="space-y-2 text-xs text-slate-600">
+                                            <p><strong>Email:</strong> {selectedMentorProfile.email || "N/A"}</p>
+                                            <p><strong>Expertise:</strong> {selectedMentorProfile.expertise || "General Specialist"}</p>
+                                            <p><strong>University / Country:</strong> {selectedMentorProfile.university || "N/A"} {selectedMentorProfile.country ? `(${selectedMentorProfile.country})` : ""}</p>
+                                            <p><strong>Mentees Guided:</strong> {selectedMentorProfile.studentsGuided ?? selectedMentorProfile.menteeCount ?? 0} · <strong>Rating:</strong> {selectedMentorProfile.rating ?? "New"}</p>
+                                            {selectedMentorProfile.bio && <p className="pt-2 border-t border-slate-100 text-slate-700">{selectedMentorProfile.bio}</p>}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Add Resource Modal */}
+                            {showResourceModal && (
+                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowResourceModal(false)}>
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                            <h4 className="text-sm font-semibold text-slate-900">Add Community Resource</h4>
+                                            <button type="button" onClick={() => setShowResourceModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                                        </div>
+                                        <form onSubmit={handleCreateResource} className="space-y-3 text-xs">
+                                            <input type="text" required placeholder="Resource Title *" value={resourceForm.title} onChange={(e) => setResourceForm((f) => ({ ...f, title: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <select value={resourceForm.type} onChange={(e) => setResourceForm((f) => ({ ...f, type: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                                                <option value="guide">Guide / Article</option>
+                                                <option value="video">Video</option>
+                                                <option value="template">Checklist / Template</option>
+                                            </select>
+                                            <input type="url" placeholder="File / Resource URL (https://...)" value={resourceForm.fileUrl} onChange={(e) => setResourceForm((f) => ({ ...f, fileUrl: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <textarea rows={2} placeholder="Description..." value={resourceForm.description} onChange={(e) => setResourceForm((f) => ({ ...f, description: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none" />
+                                            <label className="flex items-center gap-2 text-slate-700 font-medium cursor-pointer">
+                                                <input type="checkbox" checked={resourceForm.isFeatured} onChange={(e) => setResourceForm((f) => ({ ...f, isFeatured: e.target.checked }))} />
+                                                Mark as Featured
+                                            </label>
+                                            <div className="flex justify-end gap-2 pt-2">
+                                                <button type="button" onClick={() => setShowResourceModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                                                <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold disabled:opacity-50 cursor-pointer">{communitySubmitting ? "Saving..." : "Add Resource"}</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -6250,17 +6535,17 @@ export default function AdminDashboardPage() {
                                                 </div>
                                             </>
                                         )}
-                                        <div className="pt-4 flex gap-4">
-                                            <button type="button" onClick={() => setEditingUser(null)} className="flex-1 px-6 py-3 bg-slate-50 text-slate-400 rounded-lg font-black uppercase tracking-widest text-[10px] hover:bg-slate-100 hover:text-slate-600 transition-all border border-slate-100">Cancel</button>
-                                            <button type="submit" disabled={updateLoading} className="flex-[2] bg-slate-900 text-white py-3 rounded-lg font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10 active:scale-95 transition-all">
-                                                {updateLoading ? "SYNCING..." : "Commit Changes"}
-                                            </button>
-                                        </div>
-                                    </form>
+                                                <div className="pt-4 flex gap-4">
+                                                    <button type="button" onClick={() => setEditingUser(null)} className="flex-1 px-6 py-3 bg-slate-50 text-slate-400 rounded-lg font-black uppercase tracking-widest text-[10px] hover:bg-slate-100 hover:text-slate-600 transition-all border border-slate-100">Cancel</button>
+                                                    <button type="submit" disabled={updateLoading} className="flex-[2] bg-slate-900 text-white py-3 rounded-lg font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10 active:scale-95 transition-all">
+                                                        {updateLoading ? "SYNCING..." : "Commit Changes"}
+                                                    </button>
+                                                </div>
+                                        </form>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    )}
+                        )}
 
                     {/* ─── Send Email Modal ─────────────────────────────────────────── */}
                     {emailModalUser && (
@@ -7035,6 +7320,81 @@ export default function AdminDashboardPage() {
                                     )}
                                 </div>
                             </div>
+
+                            {/* Onboard Specialist Modal */}
+                            {showMentorModal && (
+                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowMentorModal(false)}>
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                            <h4 className="text-sm font-semibold text-slate-900">Onboard Mentor / Specialist</h4>
+                                            <button type="button" onClick={() => setShowMentorModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                                        </div>
+                                        <form onSubmit={handleCreateMentor} className="space-y-3 text-xs">
+                                            <input type="text" required placeholder="Full Name *" value={mentorForm.name} onChange={(e) => setMentorForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <input type="email" required placeholder="Email Address *" value={mentorForm.email} onChange={(e) => setMentorForm((f) => ({ ...f, email: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <input type="text" placeholder="University" value={mentorForm.university} onChange={(e) => setMentorForm((f) => ({ ...f, university: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                                <input type="text" placeholder="Country" value={mentorForm.country} onChange={(e) => setMentorForm((f) => ({ ...f, country: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            </div>
+                                            <input type="text" placeholder="Expertise (e.g. Germany STEM & Blocked Account)" value={mentorForm.expertise} onChange={(e) => setMentorForm((f) => ({ ...f, expertise: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <textarea rows={2} placeholder="Short bio..." value={mentorForm.bio} onChange={(e) => setMentorForm((f) => ({ ...f, bio: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none" />
+                                            <div className="flex justify-end gap-2 pt-2">
+                                                <button type="button" onClick={() => setShowMentorModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                                                <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold disabled:opacity-50 cursor-pointer">{communitySubmitting ? "Saving..." : "Onboard"}</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Mentor Profile Modal */}
+                            {selectedMentorProfile && (
+                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setSelectedMentorProfile(null)}>
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                            <h4 className="text-sm font-semibold text-slate-900">{selectedMentorProfile.name || `${selectedMentorProfile.firstName || ""} ${selectedMentorProfile.lastName || ""}`.trim()}</h4>
+                                            <button type="button" onClick={() => setSelectedMentorProfile(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                                        </div>
+                                        <div className="space-y-2 text-xs text-slate-600">
+                                            <p><strong>Email:</strong> {selectedMentorProfile.email || "N/A"}</p>
+                                            <p><strong>Expertise:</strong> {selectedMentorProfile.expertise || "General Specialist"}</p>
+                                            <p><strong>University / Country:</strong> {selectedMentorProfile.university || "N/A"} {selectedMentorProfile.country ? `(${selectedMentorProfile.country})` : ""}</p>
+                                            <p><strong>Mentees Guided:</strong> {selectedMentorProfile.studentsGuided ?? selectedMentorProfile.menteeCount ?? 0} · <strong>Rating:</strong> {selectedMentorProfile.rating ?? "New"}</p>
+                                            {selectedMentorProfile.bio && <p className="pt-2 border-t border-slate-100 text-slate-700">{selectedMentorProfile.bio}</p>}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Add Resource Modal */}
+                            {showResourceModal && (
+                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowResourceModal(false)}>
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                            <h4 className="text-sm font-semibold text-slate-900">Add Community Resource</h4>
+                                            <button type="button" onClick={() => setShowResourceModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                                        </div>
+                                        <form onSubmit={handleCreateResource} className="space-y-3 text-xs">
+                                            <input type="text" required placeholder="Resource Title *" value={resourceForm.title} onChange={(e) => setResourceForm((f) => ({ ...f, title: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <select value={resourceForm.type} onChange={(e) => setResourceForm((f) => ({ ...f, type: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                                                <option value="guide">Guide / Article</option>
+                                                <option value="video">Video</option>
+                                                <option value="template">Checklist / Template</option>
+                                            </select>
+                                            <input type="url" placeholder="File / Resource URL (https://...)" value={resourceForm.fileUrl} onChange={(e) => setResourceForm((f) => ({ ...f, fileUrl: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                                            <textarea rows={2} placeholder="Description..." value={resourceForm.description} onChange={(e) => setResourceForm((f) => ({ ...f, description: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none" />
+                                            <label className="flex items-center gap-2 text-slate-700 font-medium cursor-pointer">
+                                                <input type="checkbox" checked={resourceForm.isFeatured} onChange={(e) => setResourceForm((f) => ({ ...f, isFeatured: e.target.checked }))} />
+                                                Mark as Featured
+                                            </label>
+                                            <div className="flex justify-end gap-2 pt-2">
+                                                <button type="button" onClick={() => setShowResourceModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                                                <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold disabled:opacity-50 cursor-pointer">{communitySubmitting ? "Saving..." : "Add Resource"}</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

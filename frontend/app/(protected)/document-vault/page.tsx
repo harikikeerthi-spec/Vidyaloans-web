@@ -1453,6 +1453,10 @@ export default function DocumentVaultPage() {
                 await documentApi.deleteFile(user.id, docType);
             }
             await loadDocs(true);
+            try {
+                localStorage.setItem(`dashboardDataUpdated_${user.id}`, String(Date.now()));
+                window.dispatchEvent(new Event("dashboard-data-changed"));
+            } catch {}
             showAlert("Delete Success", deleteCard ? "Custom document placeholder removed." : "Document deleted successfully.", "success");
         } catch (e) {
             console.error(e);

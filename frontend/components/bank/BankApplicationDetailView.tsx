@@ -92,24 +92,20 @@ export default function BankApplicationDetailView({
             }
             if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-            const order: Array<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks"> = [
-                "personal",
-                "academic",
-                "financial",
-                "documents",
-                "decisions",
-                "remarks",
-            ];
+            const hasLan = Boolean(app?.lanNumber);
+            const order: Array<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks"> = hasLan
+                ? ["personal", "academic", "financial", "documents", "decisions", "remarks"]
+                : ["personal", "academic", "financial", "documents", "remarks"];
             const num = parseInt(e.key, 10);
-            if (num >= 1 && num <= 6 && order[num - 1]) {
+            if (num >= 1 && num <= order.length && order[num - 1]) {
                 setActiveTab(order[num - 1]);
-            } else if (e.key === "d" || e.key === "D") {
+            } else if ((e.key === "d" || e.key === "D") && hasLan) {
                 onOpenDecisionModal();
             }
         };
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [mode, onOpenDecisionModal]);
+    }, [mode, app?.lanNumber, onOpenDecisionModal]);
 
     if (loading) {
         return (
@@ -555,7 +551,7 @@ export default function BankApplicationDetailView({
                             <span>Chat with Staff</span>
                         </Link>
 
-                        {!app.lanNumber && (
+                        {!app.lanNumber ? (
                             <button
                                 type="button"
                                 onClick={onOpenLanModal}
@@ -564,17 +560,17 @@ export default function BankApplicationDetailView({
                                 <Pin className="w-3.5 h-3.5" />
                                 <span>Assign LAN</span>
                             </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={onOpenDecisionModal}
+                                title="Open Credit Decision (Shortcut: D)"
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                            >
+                                <Gavel className="w-3.5 h-3.5" />
+                                <span>Credit Decision</span>
+                            </button>
                         )}
-
-                        <button
-                            type="button"
-                            onClick={onOpenDecisionModal}
-                            title="Open Credit Decision (Shortcut: D)"
-                            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-                        >
-                            <Gavel className="w-3.5 h-3.5" />
-                            <span>Credit Decision</span>
-                        </button>
                     </div>
                 </div>
             </header>
@@ -747,7 +743,7 @@ export default function BankApplicationDetailView({
                         { id: "academic", label: "Academics", icon: "school" },
                         { id: "financial", label: "Financials", icon: "payments" },
                         { id: "documents", label: "Documents", count: uploadedDocs.length, icon: "folder_open" },
-                        { id: "decisions", label: "Decision Hub", icon: "gavel" },
+                        ...(app.lanNumber ? [{ id: "decisions", label: "Decision Hub", icon: "gavel" }] : []),
                         { id: "remarks", label: "Audit & Notes", count: remarks.length, icon: "chat" },
                     ].map((tab: any) => {
                         const isActive = activeTab === tab.id;

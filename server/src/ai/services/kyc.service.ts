@@ -134,15 +134,26 @@ export class KycService {
             };
         }
 
-        // Use original image bytes for vision models (grayscale preprocessing reduces accuracy)
-        const base64 = buffer.toString('base64');
+        // Extract embedded image + text layer for scanned PDFs so both AI Vision and Tesseract fallback work
+        let pdfExtractedImage: Buffer | null = null;
+        let pdfExtractedText = '';
+        if (isPdf) {
+            const pdfData = await this.extractPdfPage1ImageAndText(buffer);
+            pdfExtractedImage = pdfData.imagePng;
+            pdfExtractedText = pdfData.text;
+        }
+
+        // Use PNG-converted image for scanned image-only PDFs so all Vision models accept it cleanly
+        const useImagePayload = Boolean(isPdf && pdfExtractedImage && pdfExtractedText.trim().length < 40);
+        const visionMime = useImagePayload ? 'image/png' : mimetype;
+        const visionBase64 = useImagePayload && pdfExtractedImage ? pdfExtractedImage.toString('base64') : buffer.toString('base64');
         const prompt = this.getPromptForType(docType);
 
         try {
             // 4. AI Extraction via OpenRouter
             const response = await this.openRouterService.chatWithVision(
                 prompt,
-                `data:${mimetype};base64,${base64}`,
+                `data:${visionMime};base64,${visionBase64}`,
                 'google/gemini-2.5-flash'
             );
 
@@ -157,7 +168,7 @@ export class KycService {
             console.error('[KycService] Vision extraction failed, using robust fallback:', error?.message);
 
             // Perform local keyword verification as a warning indicator
-            const integrityCheck = await this.validateDocumentKeywords(buffer, docType, isPdf, isImage);
+            const integrityCheck = await this.validateDocumentKeywords(buffer, docType, isPdf, isImage, pdfExtractedImage, pdfExtractedText);
             if (!integrityCheck.is_valid) {
                 console.warn(`[KycService] Fallback validation warning: Uploaded document failed local keyword pattern verification for type: ${docType}`);
             }
@@ -168,7 +179,12 @@ export class KycService {
                 if (isImage) {
                     text = await this.fallbackOcr(buffer);
                 } else if (isPdf) {
-                    text = buffer.toString('utf-8');
+                    if (pdfExtractedImage) {
+                        const ocrText = await this.fallbackOcr(pdfExtractedImage);
+                        text = [pdfExtractedText, ocrText].filter(Boolean).join('\n');
+                    } else {
+                        text = pdfExtractedText || this.extractTextFromPdfBuffer(buffer);
+                    }
                 }
             } catch (ocrErr: any) {
                 console.warn('[KycService] Fallback OCR extraction failed:', ocrErr.message);
@@ -210,6 +226,84 @@ export class KycService {
         }
     }
 
+    private async extractPdfPage1ImageAndText(buffer: Buffer): Promise<{ imagePng: Buffer | null; text: string }> {
+        let imagePng: Buffer | null = null;
+        let text = '';
+        try {
+            const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+            const loadingTask = pdfjs.getDocument({
+                data: new Uint8Array(buffer),
+                verbosity: 0,
+                disableFontFace: true,
+            });
+            const pdfDoc = await loadingTask.promise;
+            const page = await pdfDoc.getPage(1);
+
+            try {
+                const textContent = await page.getTextContent();
+                text = (textContent?.items || []).map((it: any) => it.str || '').join(' ').trim();
+            } catch {}
+
+            try {
+                const ops = await page.getOperatorList();
+                const OPS = pdfjs.OPS || {};
+                const imageOps = new Set([
+                    OPS.paintImageXObject,
+                    OPS.paintJpegXObject,
+                    OPS.paintInlineImageXObject,
+                ].filter((v) => v !== undefined));
+
+                let bestArea = 0;
+                for (let i = 0; i < (ops?.fnArray?.length || 0); i++) {
+                    if (!imageOps.has(ops.fnArray[i])) continue;
+                    const arg = ops.argsArray?.[i]?.[0];
+                    let imgObj: any = null;
+                    if (typeof arg === 'string') {
+                        imgObj = await new Promise((resolve) => {
+                            try {
+                                if (page.objs.has(arg)) {
+                                    resolve(page.objs.get(arg));
+                                } else {
+                                    page.objs.get(arg, (val: any) => resolve(val));
+                                    setTimeout(() => resolve(null), 1500);
+                                }
+                            } catch {
+                                resolve(null);
+                            }
+                        });
+                    } else if (arg && typeof arg === 'object' && arg.data) {
+                        imgObj = arg;
+                    }
+
+                    if (imgObj && imgObj.data && imgObj.width && imgObj.height) {
+                        const area = imgObj.width * imgObj.height;
+                        if (area > bestArea) {
+                            const dataLen = imgObj.data.length;
+                            const channels = Math.round(dataLen / area);
+                            if (channels === 1 || channels === 3 || channels === 4) {
+                                bestArea = area;
+                                imagePng = await sharp(Buffer.from(imgObj.data), {
+                                    raw: {
+                                        width: imgObj.width,
+                                        height: imgObj.height,
+                                        channels: channels as 1 | 3 | 4,
+                                    },
+                                })
+                                    .png()
+                                    .toBuffer();
+                            }
+                        }
+                    }
+                }
+            } catch (imgErr: any) {
+                console.warn('[KycService] PDF page 1 image extraction warning:', imgErr?.message);
+            }
+        } catch (err: any) {
+            console.warn('[KycService] pdfjs extraction warning:', err?.message);
+        }
+        return { imagePng, text };
+    }
+
     private extractTextFromPdfBuffer(buffer: Buffer): string {
         try {
             const raw = buffer.toString('binary');
@@ -228,7 +322,14 @@ export class KycService {
     /**
      * Check document text content for expected keywords based on document type.
      */
-    async validateDocumentKeywords(buffer: Buffer, docType: string, isPdf: boolean, isImage: boolean): Promise<{ is_valid: boolean; error?: string }> {
+    async validateDocumentKeywords(
+        buffer: Buffer,
+        docType: string,
+        isPdf: boolean,
+        isImage: boolean,
+        preExtractedPdfImage?: Buffer | null,
+        preExtractedPdfText?: string,
+    ): Promise<{ is_valid: boolean; error?: string }> {
         const normalizedType = String(docType || '').toLowerCase();
         const isIdentityDoc = normalizedType.includes('pan') || 
                               normalizedType.includes('aadhar') || 
@@ -246,7 +347,19 @@ export class KycService {
             if (isImage) {
                 text = await this.fallbackOcr(buffer);
             } else if (isPdf) {
-                text = this.extractTextFromPdfBuffer(buffer);
+                let pdfImg = preExtractedPdfImage;
+                let pdfTxt = preExtractedPdfText || '';
+                if (pdfImg === undefined) {
+                    const pdfData = await this.extractPdfPage1ImageAndText(buffer);
+                    pdfImg = pdfData.imagePng;
+                    pdfTxt = pdfData.text;
+                }
+                if (pdfImg && pdfTxt.trim().length < 40) {
+                    const ocrTxt = await this.fallbackOcr(pdfImg);
+                    text = [pdfTxt, ocrTxt].filter(Boolean).join('\n');
+                } else {
+                    text = pdfTxt || this.extractTextFromPdfBuffer(buffer);
+                }
             }
         } catch (e: any) {
             console.warn('[KycService] Local keyword extraction failed:', e.message);

@@ -257,7 +257,7 @@ export default function UserDirectoryPage() {
                                                         <p
                                                             onClick={() => {
                                                                 const uid = item.studentId || item.id || item._id;
-                                                                if (uid) window.open(`/staff/users/${uid}`, '_blank');
+                                                                if (uid) router.push(`/staff/users/${uid}`);
                                                             }}
                                                             className="text-[16px] font-bold text-[#0d1b2a] hover:text-indigo-600 cursor-pointer transition-colors leading-tight"
                                                             title="Click to view student profile"
@@ -335,7 +335,7 @@ export default function UserDirectoryPage() {
                                                     <button
                                                         onClick={() => {
                                                             const uid = item.studentId || item.id || item._id;
-                                                            window.open(`/staff/users/${uid}`, '_blank');
+                                                            if (uid) router.push(`/staff/users/${uid}`);
                                                         }}
                                                         className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 flex items-center justify-center transition-all shadow-sm"
                                                         title="View Profile"

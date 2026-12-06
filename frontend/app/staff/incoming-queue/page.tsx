@@ -1010,7 +1010,7 @@ function IncomingQueuePageInner() {
                                                                     onClick={() => {
                                                                         const uid = item.studentId || item.student?.studentId || item.userId || item.user_id || item.student?.id || item.student?._id;
                                                                         if (uid) {
-                                                                            window.open(`/staff/users/${uid}`, '_blank');
+                                                                            router.push(`/staff/users/${uid}`);
                                                                         } else {
                                                                             router.push(`/staff/users?search=${encodeURIComponent(item.firstName || '')}`);
                                                                         }

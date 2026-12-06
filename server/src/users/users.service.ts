@@ -2921,6 +2921,53 @@ export class UsersService implements OnModuleInit {
     if (error) throw error;
     return { success: true };
   }
+
+  async clearPassportProfileData(userId: string) {
+    try {
+      const { data: userRec } = await this.db
+        .from('User')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (!userRec) return;
+
+      const patch: Record<string, any> = {};
+      if ('passport' in userRec) patch.passport = null;
+      if ('passportOriginalName' in userRec) patch.passportOriginalName = null;
+      if ('nameAsInPassport' in userRec) patch.nameAsInPassport = null;
+      if ('passportNumber' in userRec) patch.passportNumber = null;
+      if ('passportNo' in userRec) patch.passportNo = null;
+      if ('passportIssueDate' in userRec) patch.passportIssueDate = null;
+      if ('passportExpiry' in userRec) patch.passportExpiry = null;
+      if ('passportIssueCountry' in userRec) patch.passportIssueCountry = null;
+      if ('passportBirthCountry' in userRec) patch.passportBirthCountry = null;
+
+      if ('family' in userRec && userRec.family) {
+        let fam = userRec.family;
+        const wasString = typeof fam === 'string';
+        if (wasString) {
+          try { fam = JSON.parse(fam); } catch { fam = null; }
+        }
+        if (fam && typeof fam === 'object') {
+          const updatedFam = { ...fam };
+          delete updatedFam.passportOriginalName;
+          delete updatedFam.nameAsInPassport;
+          if (updatedFam.identityAnchorDoc === 'passport') {
+            updatedFam.identityAnchorDoc = updatedFam.aadhaarOriginalName ? 'aadhaar' : null;
+          }
+          patch.family = wasString ? JSON.stringify(updatedFam) : updatedFam;
+        }
+      }
+
+      if (Object.keys(patch).length > 0) {
+        patch.updatedAt = new Date().toISOString();
+        await this.db.from('User').update(patch).eq('id', userId);
+      }
+    } catch (err) {
+      console.warn('[UsersService.clearPassportProfileData] Non-fatal error:', err);
+    }
+  }
   async updateDocumentStatus(docId: string, status: string, rejectionReason?: string) {
     const { data: currentDoc } = await this.db
       .from('UserDocument')

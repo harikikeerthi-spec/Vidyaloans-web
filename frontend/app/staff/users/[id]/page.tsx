@@ -160,14 +160,15 @@ export default function ProfileTab() {
     };
 
     const coappEntry = parentsList.find((p: any) => p.relation === 'coapplicant') || {};
-    const firstAppWithCoApp = (userApplications || []).find((app: any) => app.coApplicantName || app.coApplicantPhone || app.coApplicantEmail || app.coApplicantRelation);
+    const firstAppWithCoApp = (userApplications || []).find((app: any) => app.coApplicantName || app.coApplicantPhone || app.coApplicantEmail || app.coApplicantRelation || app.coApplicantIncome);
+    const firstAppWithIncome = (userApplications || []).find((app: any) => app.coApplicantIncome || app.annualIncome);
 
     const coapplicantData: any = {
         name: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.name || parsedCoAppObj?.coApplicantName) : "") || parsedFamilyObj?.coappName || parsedFamilyObj?.coApplicantName || userData?.coApplicantName || coappEntry.name || firstAppWithCoApp?.coApplicantName || "",
         relation: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.relation || parsedCoAppObj?.relationship || parsedCoAppObj?.coApplicantRelation) : "") || parsedFamilyObj?.coappRelation || parsedFamilyObj?.coApplicantRelation || userData?.coApplicantRelation || coappEntry.relation || firstAppWithCoApp?.coApplicantRelation || "",
         phone: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.mobile || parsedCoAppObj?.phone || parsedCoAppObj?.coApplicantPhone) : "") || parsedFamilyObj?.coappPhone || parsedFamilyObj?.coApplicantPhone || userData?.coApplicantPhone || coappEntry.phone || coappEntry.mobile || firstAppWithCoApp?.coApplicantPhone || "",
         email: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.email || parsedCoAppObj?.coApplicantEmail) : "") || parsedFamilyObj?.coappEmail || parsedFamilyObj?.coApplicantEmail || userData?.coApplicantEmail || coappEntry.email || firstAppWithCoApp?.coApplicantEmail || "",
-        income: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.monthlyIncome || parsedCoAppObj?.income || parsedCoAppObj?.annualIncome) : "") || parsedFamilyObj?.coappIncome || parsedFamilyObj?.coApplicantIncome || userData?.coApplicantIncome || firstAppWithCoApp?.coApplicantIncome || "",
+        income: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.annualIncome || parsedCoAppObj?.income || parsedCoAppObj?.coApplicantIncome || parsedCoAppObj?.monthlyIncome) : "") || parsedFamilyObj?.coappIncome || parsedFamilyObj?.coApplicantIncome || userData?.coApplicantIncome || userData?.annualIncome || coappEntry.annualIncome || coappEntry.income || coappEntry.monthlyIncome || firstAppWithIncome?.coApplicantIncome || firstAppWithIncome?.annualIncome || "",
         aadharNumber: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.aadharNumber || parsedCoAppObj?.aadhar) : "") || parsedFamilyObj?.coappAadhar || parsedFamilyObj?.coApplicantAadhar || userData?.coApplicantAadhar || coappEntry.aadharNumber || coappEntry.aadhar || "",
         panNumber: (typeof parsedCoAppObj === 'object' ? (parsedCoAppObj?.panNumber || parsedCoAppObj?.pan) : "") || parsedFamilyObj?.coappPan || parsedFamilyObj?.coApplicantPan || userData?.coApplicantPan || coappEntry.panNumber || coappEntry.pan || "",
     };
@@ -608,7 +609,7 @@ export default function ProfileTab() {
                 return d.slice(0, 10);
             })(),
             coappEmail: (coapplicantData?.email || parsedCoApp?.email || parsedCoApp?.coApplicantEmail || userData?.coApplicantEmail || firstAppWithCoApp?.coApplicantEmail || "").toString().toLowerCase().trim(),
-            coappIncome: (parsedCoApp?.monthlyIncome || userData?.coApplicantIncome || firstAppWithCoApp?.coApplicantIncome || "").toString().replace(/\D/g, "").slice(0, 8),
+            coappIncome: (coapplicantData?.income || parsedCoApp?.annualIncome || parsedCoApp?.income || parsedCoApp?.monthlyIncome || userData?.coApplicantIncome || firstAppWithIncome?.coApplicantIncome || "").toString().replace(/\D/g, "").slice(0, 10),
             coappAadhar: coapplicantData?.aadharNumber || parsedCoApp?.aadharNumber || "",
             coappPan: coapplicantData?.panNumber || parsedCoApp?.panNumber || "",
 
@@ -719,6 +720,8 @@ export default function ProfileTab() {
                     ...(parsedCoApp || {}),
                     name: editForm.coappName,
                     relation: editForm.coappRelation,
+                    income: editForm.coappIncome,
+                    annualIncome: editForm.coappIncome,
                     monthlyIncome: editForm.coappIncome,
                     mobile: editForm.coappPhone,
                     phone: editForm.coappPhone,
@@ -752,7 +755,7 @@ export default function ProfileTab() {
                 parents: [
                     { relation: 'father', name: editForm.fatherName, aadharNumber: editForm.fatherAadhar, panNumber: editForm.fatherPan },
                     { relation: 'mother', name: editForm.motherName, aadharNumber: editForm.motherAadhar, panNumber: editForm.motherPan },
-                    { relation: 'coapplicant', name: editForm.coappName, mobile: editForm.coappPhone, phone: editForm.coappPhone, email: editForm.coappEmail, aadharNumber: editForm.coappAadhar, panNumber: editForm.coappPan }
+                    { relation: 'coapplicant', name: editForm.coappName, mobile: editForm.coappPhone, phone: editForm.coappPhone, email: editForm.coappEmail, income: editForm.coappIncome, annualIncome: editForm.coappIncome, aadharNumber: editForm.coappAadhar, panNumber: editForm.coappPan }
                 ]
             };
 
@@ -789,6 +792,7 @@ export default function ProfileTab() {
                         coApplicantRelation: editForm.coappRelation,
                         coApplicantPhone: editForm.coappPhone,
                         coApplicantEmail: editForm.coappEmail,
+                        coApplicantIncome: editForm.coappIncome ? Number(editForm.coappIncome) : undefined,
                     })
                 )
             ]);
@@ -1128,7 +1132,12 @@ export default function ProfileTab() {
                                                 )}
                                                 <div className="mb-1 text-[#64748B]">Phone: <span className={coapplicantData?.phone ? "text-[#0F172A] font-medium font-mono" : "text-[#94A3B8] font-normal"}>{coapplicantData?.phone || "Pending"}</span></div>
                                                 <div className="mb-1 text-[#64748B]">Email: <span className={coapplicantData?.email ? "text-[#0F172A] font-medium" : "text-[#94A3B8] font-normal"}>{coapplicantData?.email || "Pending"}</span></div>
-                                                <div className="mb-1 text-[#64748B]">Annual Income: <span className={coapplicantData?.income ? "text-[#0F172A] font-bold" : "text-[#94A3B8] font-normal"}>{coapplicantData?.income ? `₹${Number(coapplicantData.income).toLocaleString('en-IN')}` : "Pending"}</span></div>
+                                                <div className="mb-1 text-[#64748B]">Annual Income: <span className={coapplicantData?.income ? "text-[#0F172A] font-bold" : "text-[#94A3B8] font-normal"}>{(() => {
+                                                    const raw = coapplicantData?.income;
+                                                    if (!raw) return "Pending";
+                                                    const num = Number(String(raw).replace(/[^\d.]/g, ""));
+                                                    return !isNaN(num) && num > 0 ? `₹${num.toLocaleString('en-IN')} / yr` : String(raw);
+                                                })()}</span></div>
                                                 <div className="mb-1 text-[#64748B]">Aadhaar: <span className={coapplicantData?.aadharNumber ? "text-[#0F172A] font-medium font-mono" : "text-[#94A3B8] font-normal"}>{coapplicantData?.aadharNumber || "Pending"}</span></div>
                                                 <div className="text-[#64748B]">PAN: <span className={coapplicantData?.panNumber ? "text-[#0F172A] font-medium font-mono uppercase" : "text-[#94A3B8] font-normal"}>{coapplicantData?.panNumber || "Pending"}</span></div>
                                             </td>

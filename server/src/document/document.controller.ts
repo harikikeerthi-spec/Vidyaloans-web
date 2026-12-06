@@ -1229,6 +1229,9 @@ export class DocumentController {
     }
 
     await this.usersService.deleteUserDocument(userId, docType);
+    if (['passport', 'student_passport'].includes(docType.toLowerCase())) {
+      await this.usersService.clearPassportProfileData(userId);
+    }
     return { success: true, message: 'Document deleted successfully' };
   }
 
@@ -1250,7 +1253,12 @@ export class DocumentController {
       uploaded: false,
       status: 'pending',
       filePath: null as any,
+      verificationMetadata: null as any,
+      verifiedAt: null as any,
     });
+    if (['passport', 'student_passport'].includes(docType.toLowerCase())) {
+      await this.usersService.clearPassportProfileData(userId);
+    }
     return { success: true, message: 'Document file removed successfully' };
   }
 
