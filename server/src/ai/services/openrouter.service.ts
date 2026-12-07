@@ -34,7 +34,6 @@ export class OpenRouterService {
         'google/gemini-2.5-flash',
         'google/gemini-2.0-flash-001',
         'openai/gpt-4o-mini',
-        'meta-llama/llama-3.2-11b-vision-instruct:free',
     ];
 
     /** Create an AbortSignal that auto-aborts after the configured timeout. */
@@ -152,7 +151,13 @@ export class OpenRouterService {
                     }
                 } else {
                     const errorBody = await response.text();
-                    if (response.status === 404 && (errorBody.includes('No endpoints found') || errorBody.includes('does not exist'))) {
+                    if (
+                        response.status === 404 &&
+                        (errorBody.includes('No endpoints found') ||
+                            errorBody.includes('does not exist') ||
+                            errorBody.includes('no longer available') ||
+                            errorBody.includes('no provider serves'))
+                    ) {
                         console.warn(`Model ${currentModel} not found (404). Trying fallback model...`);
                         lastError = new Error(`Model not found: ${currentModel}`);
                         continue; // Try next model
@@ -265,23 +270,32 @@ export class OpenRouterService {
             throw new Error('OPENROUTER_API_KEY is not configured');
         }
 
-        const modelsToTry = Array.from(new Set([
-            model,
-            ...this.VISION_FALLBACK_MODELS,
-        ]));
+        const isPdf = imageUrl.startsWith('data:application/pdf');
+        const modelsToTry = Array.from(new Set(
+            isPdf
+                ? [...this.VISION_FALLBACK_MODELS, model]
+                : [model, ...this.VISION_FALLBACK_MODELS],
+        ));
 
         let lastError: Error | null = null;
         for (const currentModel of modelsToTry) {
             console.log(`[OpenRouter Vision] Attempting extraction with model: ${currentModel}...`);
-            const isPdf = imageUrl.startsWith('data:application/pdf');
-            
-            // Standard OpenAI/OpenRouter vision format uses image_url (which also accepts data:application/pdf for Gemini)
+
+            // Use OpenRouter's standard file block for PDFs and image_url for images
             const contentItems: any[] = [
                 { type: 'text', text: prompt },
-                {
-                    type: 'image_url',
-                    image_url: { url: imageUrl }
-                }
+                isPdf
+                    ? {
+                        type: 'file',
+                        file: {
+                            filename: 'document.pdf',
+                            file_data: imageUrl,
+                        },
+                    }
+                    : {
+                        type: 'image_url',
+                        image_url: { url: imageUrl },
+                    },
             ];
 
             const requestBody = {
@@ -311,7 +325,13 @@ export class OpenRouterService {
 
                 if (!response.ok) {
                     const errorBody = await response.text();
-                    if (response.status === 404 && (errorBody.includes('No endpoints found') || errorBody.includes('does not exist'))) {
+                    if (
+                        response.status === 404 &&
+                        (errorBody.includes('No endpoints found') ||
+                            errorBody.includes('does not exist') ||
+                            errorBody.includes('no longer available') ||
+                            errorBody.includes('no provider serves'))
+                    ) {
                         console.warn(`[OpenRouter Vision] Model ${currentModel} not found (404). Trying next model...`);
                         lastError = new Error(`Model not found: ${currentModel}`);
                         continue;

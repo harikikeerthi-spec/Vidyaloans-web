@@ -1836,25 +1836,6 @@ export default function DocumentVaultPage() {
                             </div> */}
                         </div>
 
-                        {!hasIdentityDocUploaded && (
-                            <div className="mb-8 p-5 bg-gradient-to-r from-purple-900/5 via-purple-500/5 to-indigo-500/5 border border-[#6605c7]/20 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
-                                <div className="flex items-center gap-4 relative z-10">
-                                    <div className="w-12 h-12 rounded-xl bg-[#6605c7] text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-500/20">
-                                        <span className="material-symbols-outlined text-[24px]">badge</span>
-                                    </div>
-                                    <div>
-                                        <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
-                                            Recommended: Upload an Identity Document (OVD)
-                                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full uppercase tracking-wider">Fast-Track KYC</span>
-                                        </h3>
-                                        <p className="text-xs text-gray-600 font-medium mt-0.5 leading-relaxed max-w-2xl">
-                                            Upload your <strong>Passport</strong>, <strong>Voter ID</strong>, <strong>Driving Licence</strong>, or voluntary <strong>Masked Aadhaar</strong> (first 8 digits hidden) to fast-track lender KYC verification. You can upload academic and financial documents in any order.
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
                         {/* <div className="mb-12">
                             <div className="bg-gradient-to-br from-[#004791] to-[#0b84ff] rounded-[32px] p-8 text-white relative overflow-hidden shadow-2xl shadow-blue-500/20">
                                 <div className="absolute -top-20 -right-20 w-64 h-64 bg-white/10 rounded-full blur-3xl" />

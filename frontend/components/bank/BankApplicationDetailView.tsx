@@ -507,7 +507,19 @@ export default function BankApplicationDetailView({
     ];
     const completedBucketsCount = mandatoryBuckets.filter((b) => b.matched).length;
     const missingBucketTitles = mandatoryBuckets.filter((b) => !b.matched).map((b) => b.title);
-    const missingDocsChatHref = `/bank/chat?applicationId=${app.id || app._id}&applicationNumber=${app.applicationNumber || ""}&bank=${encodeURIComponent(app.bank || "")}&message=${encodeURIComponent(
+    const activeBankForChat = (() => {
+        const rawBank = String(app.bank || app.bankName || "").trim();
+        const lower = rawBank.toLowerCase();
+        if (rawBank && lower !== "any" && lower !== "any bank" && lower !== "any_bank" && lower !== "unassigned") {
+            return rawBank;
+        }
+        if (typeof window !== "undefined") {
+            return sessionStorage.getItem("selectedBankName") || sessionStorage.getItem("selectedBank") || "";
+        }
+        return "";
+    })();
+    const chatBaseHref = `/bank/chat?applicationId=${app.id || app._id}&applicationNumber=${app.applicationNumber || ""}${activeBankForChat ? `&bank=${encodeURIComponent(activeBankForChat)}` : ""}`;
+    const missingDocsChatHref = `${chatBaseHref}&message=${encodeURIComponent(
         `Hi Team, for application ${app.applicationNumber || app.id} (${studentFullName}), please upload the missing mandatory documents: ${missingBucketTitles.join(", ")}.`
     )}`;
 
@@ -580,7 +592,7 @@ export default function BankApplicationDetailView({
                     {/* Right: Primary Underwriting Actions */}
                     <div className="flex items-center gap-2.5 flex-wrap">
                         <Link
-                            href={`/bank/chat?applicationId=${app.id || app._id}&applicationNumber=${app.applicationNumber || ""}&bank=${encodeURIComponent(app.bank || "")}`}
+                            href={chatBaseHref}
                             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                         >
                             <MessageSquare className="w-3.5 h-3.5 text-[#6D28D9]" />

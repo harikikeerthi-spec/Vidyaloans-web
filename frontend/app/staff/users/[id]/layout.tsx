@@ -330,6 +330,9 @@ function DossierLayoutInner({ children }: { children: React.ReactNode }) {
                                         className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer transition-all"
                                     >
                                         <option value="" disabled>Select relation...</option>
+                                        {coAppRelation && !["Father", "Mother", "Spouse", "Brother", "Sister", "Uncle", "Aunt", "Guardian", "Other"].includes(coAppRelation) && (
+                                            <option value={coAppRelation}>{coAppRelation}</option>
+                                        )}
                                         <option value="Father">Father</option>
                                         <option value="Mother">Mother</option>
                                         <option value="Spouse">Spouse</option>

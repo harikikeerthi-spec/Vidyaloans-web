@@ -646,24 +646,58 @@ export class MailService implements OnModuleInit {
       const listRes = await this.s3Client.send(listCmd);
       const objects = [...(listRes.Contents || [])];
 
-      // Determine target mailbox address for cross-prefix routing (SES may store inbound @vidyaloans.in mail under privacy/ or incoming/)
+      // Determine target mailbox address for cross-prefix routing (SES may store inbound @vidyaloans.in mail under privacy/, incoming/, support/, etc.)
       const slugFromPrefix = prefix.replace(/^staff\//, '').replace(/\/$/, '').trim().toLowerCase();
       const targetMailboxEmail = (
         currentUser?.mailboxEmail ||
-        (slugFromPrefix && slugFromPrefix !== 'incoming' ? `${slugFromPrefix}@vidyaloans.in` : '')
+        (slugFromPrefix && !['incoming', 'support', 'privacy', 'info'].includes(slugFromPrefix)
+          ? `${slugFromPrefix}@vidyaloans.in`
+          : '')
       ).toLowerCase();
 
+      const ownPrefixes = new Set<string>([prefix]);
+      if (slugFromPrefix && !['incoming', 'support', 'privacy', 'info'].includes(slugFromPrefix)) {
+        ownPrefixes.add(`${slugFromPrefix}/`);
+        ownPrefixes.add(`staff/${slugFromPrefix}/`);
+      }
+
+      const sharedPrefixes = Array.from(
+        new Set(
+          ['privacy/', 'incoming/', 'support/', 'info/', this.defaultPrefix]
+            .map((p) => (p || '').trim())
+            .filter((p) => p.length > 0 && !ownPrefixes.has(p)),
+        ),
+      );
+      const extraOwnPrefixes = Array.from(ownPrefixes).filter((p) => p !== prefix);
+
       const sharedRoutingKeys = new Set<string>();
-      if (targetMailboxEmail && prefix !== 'privacy/' && prefix !== 'incoming/') {
-        const extraPrefixes = ['privacy/', 'incoming/'];
-        const extraResults = await Promise.all(
-          extraPrefixes.map((p) =>
-            this.s3Client
-              .send(new ListObjectsV2Command({ Bucket: this.bucketName, Prefix: p }))
-              .catch(() => ({ Contents: [] as any[] })),
+      if (targetMailboxEmail || userId) {
+        const [ownExtraResults, sharedExtraResults] = await Promise.all([
+          Promise.all(
+            extraOwnPrefixes.map((p) =>
+              this.s3Client
+                .send(new ListObjectsV2Command({ Bucket: this.bucketName, Prefix: p }))
+                .catch(() => ({ Contents: [] as any[] })),
+            ),
           ),
-        );
-        extraResults.forEach((r) => {
+          Promise.all(
+            sharedPrefixes.map((p) =>
+              this.s3Client
+                .send(new ListObjectsV2Command({ Bucket: this.bucketName, Prefix: p }))
+                .catch(() => ({ Contents: [] as any[] })),
+            ),
+          ),
+        ]);
+
+        ownExtraResults.forEach((r) => {
+          (r.Contents || []).forEach((o: any) => {
+            if (o.Key && !o.Key.endsWith('/') && (o.Size || 0) > 0) {
+              objects.push(o);
+            }
+          });
+        });
+
+        sharedExtraResults.forEach((r) => {
           (r.Contents || []).forEach((o: any) => {
             if (o.Key && !o.Key.endsWith('/') && (o.Size || 0) > 0) {
               sharedRoutingKeys.add(o.Key);
@@ -671,6 +705,46 @@ export class MailService implements OnModuleInit {
             }
           });
         });
+      }
+
+      // Load this staff member's sent emails so replies to their sent threads (even if routed via support@ / replyTo) are matched
+      const normalizeMessageId = (val: string) => val.replace(/[<>]/g, '').trim().toLowerCase();
+      const normalizeSubjectKey = (val: string) =>
+        val.replace(/^(?:\s*(?:re|fw|fwd)\s*:\s*)+/i, '').trim().toLowerCase();
+
+      const sentMessageIds = new Set<string>();
+      const sentReplyCandidates: Array<{ recipients: Set<string>; subjectKey: string }> = [];
+      if (sharedRoutingKeys.size > 0 && (userId || targetMailboxEmail)) {
+        try {
+          const sentRows = await this.prisma.$queryRawUnsafe<any[]>(
+            `SELECT "messageId", "subject", "to"
+             FROM "sent_emails"
+             WHERE ($1::text IS NOT NULL AND "userId" = $1)
+                OR ($2::text IS NOT NULL AND LOWER("senderEmail") = LOWER($2))
+             ORDER BY "sentAt" DESC
+             LIMIT 500`,
+            userId || null,
+            targetMailboxEmail || null,
+          );
+          for (const row of sentRows) {
+            if (row.messageId) {
+              const normId = normalizeMessageId(String(row.messageId));
+              if (normId) sentMessageIds.add(normId);
+            }
+            const toList = Array.isArray(row.to) ? row.to : [];
+            const recipients = new Set<string>(
+              toList
+                .map((addr: any) => String(addr || '').trim().toLowerCase())
+                .filter(Boolean),
+            );
+            const subjectKey = normalizeSubjectKey(String(row.subject || ''));
+            if (recipients.size > 0 && subjectKey && subjectKey !== '(no subject)') {
+              sentReplyCandidates.push({ recipients, subjectKey });
+            }
+          }
+        } catch (sentErr: any) {
+          this.logger.warn(`[MailService.listSupport] Could not load sent_emails for thread matching: ${sentErr.message}`);
+        }
       }
 
       // Filter out directory placeholders and deduplicate by Key
@@ -699,13 +773,66 @@ export class MailService implements OnModuleInit {
             ? parsed.to.map((t) => t.text).join(', ')
             : (parsed.to?.text || parsed.to?.value?.[0]?.address || '');
 
-          if (sharedRoutingKeys.has(obj.Key!) && targetMailboxEmail) {
+          if (sharedRoutingKeys.has(obj.Key!) && (targetMailboxEmail || sentMessageIds.size > 0 || sentReplyCandidates.length > 0)) {
+            const toAddresses = Array.isArray(parsed.to)
+              ? parsed.to.flatMap((t) => (t.value || []).map((v) => v.address || '')).join(', ')
+              : ((parsed.to?.value || []).map((v) => v.address || '').join(', '));
             const ccText = Array.isArray(parsed.cc)
               ? parsed.cc.map((c) => c.text).join(', ')
               : (parsed.cc?.text || '');
-            const deliveredTo = String(parsed.headers?.get?.('delivered-to') || '');
-            const recipientsHaystack = `${toText} ${ccText} ${deliveredTo}`.toLowerCase();
-            if (!recipientsHaystack.includes(targetMailboxEmail)) {
+            const ccAddresses = Array.isArray(parsed.cc)
+              ? parsed.cc.flatMap((c) => (c.value || []).map((v) => v.address || '')).join(', ')
+              : ((parsed.cc?.value || []).map((v) => v.address || '').join(', '));
+            const headerValue = (name: string) => {
+              const v = parsed.headers?.get?.(name);
+              return Array.isArray(v) ? v.map(String).join(' ') : String(v || '');
+            };
+            const recipientsHaystack = [
+              toText,
+              toAddresses,
+              ccText,
+              ccAddresses,
+              headerValue('delivered-to'),
+              headerValue('x-original-to'),
+              headerValue('x-forwarded-to'),
+              headerValue('envelope-to'),
+              headerValue('x-envelope-to'),
+              headerValue('apparently-to'),
+              headerValue('received'),
+            ]
+              .join(' ')
+              .toLowerCase();
+
+            const matchesRecipient = Boolean(targetMailboxEmail && recipientsHaystack.includes(targetMailboxEmail));
+
+            let matchesReplyThread = false;
+            if (!matchesRecipient) {
+              const rawRefs: string[] = [];
+              if (parsed.inReplyTo) rawRefs.push(String(parsed.inReplyTo));
+              if (Array.isArray(parsed.references)) {
+                rawRefs.push(...parsed.references.map(String));
+              } else if (parsed.references) {
+                rawRefs.push(String(parsed.references));
+              }
+              const refIds = rawRefs
+                .flatMap((r) => r.split(/[\s,]+/))
+                .map(normalizeMessageId)
+                .filter(Boolean);
+
+              matchesReplyThread = refIds.some((refId) => sentMessageIds.has(refId));
+
+              if (!matchesReplyThread && sentReplyCandidates.length > 0) {
+                const fromAddress = (parsed.from?.value?.[0]?.address || '').trim().toLowerCase();
+                const inboundSubjectKey = normalizeSubjectKey(parsed.subject || '');
+                if (fromAddress && inboundSubjectKey) {
+                  matchesReplyThread = sentReplyCandidates.some(
+                    (cand) => cand.subjectKey === inboundSubjectKey && cand.recipients.has(fromAddress),
+                  );
+                }
+              }
+            }
+
+            if (!matchesRecipient && !matchesReplyThread) {
               return null;
             }
           }
@@ -970,7 +1097,7 @@ export class MailService implements OnModuleInit {
     if (isStaff && !isAdmin) {
       const staffPrefix = currentUser.mailboxPrefix || 
         (currentUser.mailboxEmail ? `${currentUser.mailboxEmail.split('@')[0].toLowerCase()}/` : `staff/${currentUser.email.split('@')[0].toLowerCase()}/`);
-      const allowedCommon = ['support/', 'incoming/', 'info/', this.defaultPrefix];
+      const allowedCommon = ['support/', 'incoming/', 'privacy/', 'info/', this.defaultPrefix];
       const isAllowed = (staffPrefix && key.startsWith(staffPrefix)) || allowedCommon.some(p => key.startsWith(p)) || currentUser.canAccessSupport !== false;
       if (!isAllowed) {
         throw new ForbiddenException('You do not have permission to view this email.');

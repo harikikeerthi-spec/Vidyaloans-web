@@ -44,6 +44,7 @@ import {
     CheckSquare,
     ReplyAll,
     Archive,
+    ArchiveRestore,
     Flag,
     Calendar,
     PenTool,
@@ -719,17 +720,6 @@ function StaffInboxContent() {
         setActiveAttachmentMenu(null);
         setRemoteResourcesBlocked(true);
 
-        if (email.id.startsWith('sent-') || email.id.startsWith('sent_') || (email as any).isSent) {
-            setActiveEmailDetail({
-                ...email,
-                attachments: (email as any).attachments || [],
-                text: (email as any).text || email.snippet || '',
-                html: (email as any).html || (email as any).body || (email.snippet ? `<div style="font-family:sans-serif;white-space:pre-wrap">${email.snippet}</div>` : undefined),
-            });
-            setLoadingDetail(false);
-            return;
-        }
-
         // Mark as read in state and storage
         setReadIds((prev) => {
             const next = new Set(prev);
@@ -739,6 +729,19 @@ function StaffInboxContent() {
             } catch { }
             return next;
         });
+        mailApi.updateState(email.id, { isRead: true }).catch(() => { });
+
+        if (email.id.startsWith('sent-') || email.id.startsWith('sent_') || (email as any).isSent) {
+            setActiveEmailDetail({
+                ...email,
+                read: true,
+                attachments: (email as any).attachments || [],
+                text: (email as any).text || email.snippet || '',
+                html: (email as any).html || (email as any).body || (email.snippet ? `<div style="font-family:sans-serif;white-space:pre-wrap">${email.snippet}</div>` : undefined),
+            });
+            setLoadingDetail(false);
+            return;
+        }
         setEmails((prev) => prev.map((e) => (e.id === email.id ? { ...e, read: true } : e)));
         mailApi.updateState(email.id, { isRead: true }).catch(() => { });
 
@@ -801,39 +804,61 @@ function StaffInboxContent() {
         return Boolean(e.isSpam);
     }, [userNotSpamIds, userSpamIds, blacklistSenders]);
 
+    const mappedSentEmails = useMemo<MailSummaryItem[]>(() => {
+        return sentEmails.map((item, idx) => ({
+            id: item.id || `sent-${idx}-${Date.now()}`,
+            key: item.key || `sent/${item.subject || item.id || idx}`,
+            from: item.from || (item.senderName ? `"${item.senderName}" <${item.senderEmail}>` : (item.senderEmail || "Me")),
+            to: Array.isArray(item.to) ? item.to.join(", ") : (item.to || ""),
+            cc: Array.isArray(item.cc) ? item.cc.join(", ") : (item.cc || ""),
+            bcc: Array.isArray(item.bcc) ? item.bcc.join(", ") : (item.bcc || ""),
+            subject: item.subject || "(No Subject)",
+            date: item.date || item.sentAt || new Date().toISOString(),
+            size: 0,
+            read: readIds.has(item.id),
+            snippet: item.snippet || item.text || (item.html ? item.html.replace(/<[^>]+>/g, '').substring(0, 160) : "") || item.body || "",
+            text: item.text,
+            html: item.html || item.body,
+            attachments: item.attachments || [],
+            isSpam: false,
+            spamScore: 0,
+            spamReasons: [] as string[],
+            isSent: true,
+        }));
+    }, [sentEmails, readIds]);
+
     // Filter and Sort emails
     const filteredEmails = useMemo(() => {
         let list = [...emails];
 
         if (activeTab === "starred") {
-            list = list.filter((e) => starredIds.has(e.id) && !trashedIds.has(e.id));
+            const combined = [...emails, ...mappedSentEmails];
+            const seen = new Set<string>();
+            list = combined.filter((e) => {
+                if (seen.has(e.id)) return false;
+                seen.add(e.id);
+                return starredIds.has(e.id) && !trashedIds.has(e.id);
+            });
         } else if (activeTab === "trash") {
-            list = list.filter((e) => trashedIds.has(e.id));
+            const combined = [...emails, ...mappedSentEmails];
+            const seen = new Set<string>();
+            list = combined.filter((e) => {
+                if (seen.has(e.id)) return false;
+                seen.add(e.id);
+                return trashedIds.has(e.id);
+            });
         } else if (activeTab === "archive") {
-            list = list.filter((e) => archiveIds.has(e.id) && !trashedIds.has(e.id));
+            const combined = [...emails, ...mappedSentEmails];
+            const seen = new Set<string>();
+            list = combined.filter((e) => {
+                if (seen.has(e.id)) return false;
+                seen.add(e.id);
+                return archiveIds.has(e.id) && !trashedIds.has(e.id);
+            });
         } else if (activeTab === "spam") {
             list = list.filter((e) => !trashedIds.has(e.id) && isEmailSpam(e));
         } else if (activeTab === "sent") {
-            return sentEmails.map((item, idx) => ({
-                id: item.id || `sent-${idx}-${Date.now()}`,
-                key: item.key || `sent/${item.subject || item.id || idx}`,
-                from: item.from || (item.senderName ? `"${item.senderName}" <${item.senderEmail}>` : (item.senderEmail || "Me")),
-                to: Array.isArray(item.to) ? item.to.join(", ") : (item.to || ""),
-                cc: Array.isArray(item.cc) ? item.cc.join(", ") : (item.cc || ""),
-                bcc: Array.isArray(item.bcc) ? item.bcc.join(", ") : (item.bcc || ""),
-                subject: item.subject || "(No Subject)",
-                date: item.date || item.sentAt || new Date().toISOString(),
-                size: 0,
-                read: true,
-                snippet: item.snippet || item.text || (item.html ? item.html.replace(/<[^>]+>/g, '').substring(0, 160) : "") || item.body || "",
-                text: item.text,
-                html: item.html || item.body,
-                attachments: item.attachments || [],
-                isSpam: false,
-                spamScore: 0,
-                spamReasons: [] as string[],
-                isSent: true,
-            }));
+            list = mappedSentEmails.filter((e) => !trashedIds.has(e.id) && !archiveIds.has(e.id));
         } else if (activeTab === "drafts") {
             return draftEmails.map((item) => ({
                 id: item.id,
@@ -899,7 +924,7 @@ function StaffInboxContent() {
         });
 
         return list;
-    }, [emails, activeTab, starredIds, trashedIds, archiveIds, sentEmails, draftEmails, scheduledEmails, showOnlyUnread, filterType, readIds, searchQuery, isEmailSpam, sortOrder]);
+    }, [emails, mappedSentEmails, activeTab, starredIds, trashedIds, archiveIds, draftEmails, scheduledEmails, showOnlyUnread, filterType, readIds, searchQuery, isEmailSpam, sortOrder]);
 
     // Automatically select the first email on desktop when switching tabs or when filtered emails update
     useEffect(() => {
@@ -1284,9 +1309,14 @@ function StaffInboxContent() {
         const ids = selectedIds.size > 0 ? Array.from(selectedIds) : activeEmailDetail ? [activeEmailDetail.id] : [];
         if (ids.length === 0) return;
 
+        const isUnarchiving = activeTab === "archive" || ids.every((id) => archiveIds.has(id));
+
         setArchiveIds((prev) => {
             const next = new Set(prev);
-            ids.forEach((id) => next.add(id));
+            ids.forEach((id) => {
+                if (isUnarchiving) next.delete(id);
+                else next.add(id);
+            });
             try {
                 localStorage.setItem("vidya_mail_archive_ids", JSON.stringify(Array.from(next)));
             } catch { }
@@ -1294,7 +1324,10 @@ function StaffInboxContent() {
         });
 
         setSelectedIds(new Set());
-        setFeedbackToast({ type: "success", message: `Archived ${ids.length} email(s).` });
+        setFeedbackToast({
+            type: "success",
+            message: isUnarchiving ? `Unarchived ${ids.length} email(s).` : `Archived ${ids.length} email(s).`,
+        });
         setTimeout(() => setFeedbackToast(null), 3000);
 
         if (activeEmailDetail && ids.includes(activeEmailDetail.id)) {
@@ -1634,7 +1667,7 @@ function StaffInboxContent() {
             setTimeout(() => setFeedbackToast(null), 4000);
 
             if (editingDraftId) {
-                mailApi.deleteDraft(editingDraftId).catch(() => {});
+                mailApi.deleteDraft(editingDraftId).catch(() => { });
                 const updatedDrafts = draftEmails.filter((d) => d.id !== editingDraftId);
                 setDraftEmails(updatedDrafts);
                 try {
@@ -1738,8 +1771,8 @@ function StaffInboxContent() {
     const handleDeleteDraft = async (e: React.MouseEvent, draftId: string) => {
         e.stopPropagation();
         try {
-            await mailApi.deleteDraft(draftId).catch(() => {});
-        } catch {}
+            await mailApi.deleteDraft(draftId).catch(() => { });
+        } catch { }
         const updatedDrafts = draftEmails.filter((d) => d.id !== draftId);
         setDraftEmails(updatedDrafts);
         try {
@@ -1862,11 +1895,10 @@ function StaffInboxContent() {
             {/* ── FEEDBACK TOAST ── */}
             {feedbackToast && (
                 <div
-                    className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl shadow-xl border text-sm font-semibold transition-all animate-bounce ${
-                        feedbackToast.type === "success"
+                    className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl shadow-xl border text-sm font-semibold transition-all animate-bounce ${feedbackToast.type === "success"
                             ? "bg-emerald-950/90 text-emerald-100 border-emerald-700/80 backdrop-blur-md"
                             : "bg-rose-950/90 text-rose-100 border-rose-700/80 backdrop-blur-md"
-                    }`}
+                        }`}
                 >
                     {feedbackToast.type === "success" ? (
                         <CheckCircle2 className="w-5 h-5 text-emerald-400" />
@@ -1901,6 +1933,7 @@ function StaffInboxContent() {
                 onJunk={handleToolbarJunk}
                 isSpamActive={activeTab === 'spam' || (Boolean(activeEmailDetail) && isEmailSpam(activeEmailDetail!))}
                 isTrashActive={activeTab === 'trash' || (Boolean(activeEmailDetail) && trashedIds.has(activeEmailDetail!.id))}
+                isArchiveActive={activeTab === 'archive' || (Boolean(activeEmailDetail) && archiveIds.has(activeEmailDetail!.id))}
                 onRestore={handleBulkRestore}
                 onDeletePermanently={handleBulkPermanentDelete}
                 onMarkRead={handleToolbarMarkRead}
@@ -1987,9 +2020,8 @@ function StaffInboxContent() {
                                                         setSelectedFolder(f.prefix);
                                                         setIsFolderDropdownOpen(false);
                                                     }}
-                                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-indigo-50/80 transition-colors cursor-pointer ${
-                                                        isSelected ? "text-indigo-600 bg-indigo-50/70 font-bold" : "text-slate-700 font-medium"
-                                                    }`}
+                                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-indigo-50/80 transition-colors cursor-pointer ${isSelected ? "text-indigo-600 bg-indigo-50/70 font-bold" : "text-slate-700 font-medium"
+                                                        }`}
                                                 >
                                                     <span className="flex items-center gap-2 truncate">
                                                         {f.isStaff ? (
@@ -2022,19 +2054,26 @@ function StaffInboxContent() {
                                 id: "inbox",
                                 label: "Inbox",
                                 icon: Inbox,
-                                badge: emails.filter((e) => !readIds.has(e.id) && !trashedIds.has(e.id) && !archiveIds.has(e.id) && !isEmailSpam(e)).length,
+                                badge: emails.filter((e) => !trashedIds.has(e.id) && !archiveIds.has(e.id) && !isEmailSpam(e)).length,
                             },
                             {
                                 id: "starred",
                                 label: "Starred",
                                 icon: Star,
-                                badge: emails.filter((e) => starredIds.has(e.id) && !trashedIds.has(e.id)).length,
+                                badge: (() => {
+                                    const seen = new Set<string>();
+                                    return [...emails, ...mappedSentEmails].filter((e) => {
+                                        if (seen.has(e.id)) return false;
+                                        seen.add(e.id);
+                                        return starredIds.has(e.id) && !trashedIds.has(e.id);
+                                    }).length;
+                                })(),
                             },
                             {
                                 id: "sent",
                                 label: "Sent History",
                                 icon: Send,
-                                badge: sentEmails.length,
+                                badge: mappedSentEmails.filter((e) => !trashedIds.has(e.id) && !archiveIds.has(e.id)).length,
                             },
                             {
                                 id: "drafts",
@@ -2084,11 +2123,10 @@ function StaffInboxContent() {
                                         if (tab.id === "drafts") fetchDraftEmails();
                                         if (tab.id === "scheduled") fetchScheduledEmails();
                                     }}
-                                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
-                                        isActive
+                                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${isActive
                                             ? activeCls
                                             : "text-slate-600 hover:bg-slate-50/80 hover:text-slate-900"
-                                    }`}
+                                        }`}
                                 >
                                     <span className="flex items-center gap-2.5">
                                         <Icon className={`w-4 h-4 transition-colors ${isActive ? (tab.id === 'spam' ? 'text-rose-600' : 'text-indigo-600') : "text-slate-400"}`} />
@@ -2129,9 +2167,8 @@ function StaffInboxContent() {
 
                 {/* ── 2. CENTER: EMAIL LIST PANE (REFINED CARDS & MICRO-INTERACTIONS) ── */}
                 <section
-                    className={`${
-                        selectedEmailId ? "hidden lg:flex" : "flex"
-                    } w-full lg:w-[390px] bg-white border-r border-slate-200/70 flex-col flex-shrink-0`}
+                    className={`${selectedEmailId ? "hidden lg:flex" : "flex"
+                        } w-full lg:w-[390px] bg-white border-r border-slate-200/70 flex-col flex-shrink-0`}
                 >
                     {/* Search & Action Header */}
                     <div className="p-3 border-b border-slate-100/80 flex flex-col gap-2 bg-slate-50/40">
@@ -2156,76 +2193,7 @@ function StaffInboxContent() {
                             )}
                         </div>
 
-                        {/* Filter pills */}
-                        <div className="flex items-center justify-between text-xs pt-0.5">
-                            <div className="flex items-center gap-1.5">
-                                <button
-                                    onClick={() => {
-                                        if (showOnlyUnread) {
-                                            setShowOnlyUnread(false);
-                                            setFilterType("all");
-                                        } else {
-                                            setShowOnlyUnread(true);
-                                            setFilterType("unread");
-                                        }
-                                    }}
-                                    className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-200 flex items-center gap-1 cursor-pointer ${
-                                        showOnlyUnread
-                                            ? "bg-indigo-600 text-white shadow-2xs"
-                                            : "bg-slate-100/90 text-slate-600 hover:bg-slate-200/80"
-                                    }`}
-                                >
-                                    <Filter className="w-2.5 h-2.5" />
-                                    Unread
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        if (filterType === "read") {
-                                            setFilterType("all");
-                                        } else {
-                                            setShowOnlyUnread(false);
-                                            setFilterType("read");
-                                        }
-                                    }}
-                                    className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer ${
-                                        filterType === "read"
-                                            ? "bg-sky-600 text-white shadow-2xs"
-                                            : "bg-slate-100/90 text-slate-600 hover:bg-slate-200/80"
-                                    }`}
-                                >
-                                    Read
-                                </button>
-                            </div>
 
-                            <div className="flex items-center gap-2">
-                                {emails.some((e) => !readIds.has(e.id) && !trashedIds.has(e.id)) && (
-                                    <button
-                                        onClick={async () => {
-                                            const unreadList = emails.filter((e) => !readIds.has(e.id) && !trashedIds.has(e.id));
-                                            const unreadIds = unreadList.map((e) => e.id);
-                                            setReadIds((prev) => {
-                                                const next = new Set(prev);
-                                                unreadIds.forEach((id) => next.add(id));
-                                                try {
-                                                    localStorage.setItem("vidya_mail_read_ids", JSON.stringify(Array.from(next)));
-                                                } catch { }
-                                                return next;
-                                            });
-                                            setEmails((prev) => prev.map((e) => ({ ...e, read: true })));
-                                            await mailApi.markAllRead(selectedFolder).catch(() => { });
-                                            setFeedbackToast({ type: "success", message: `All ${unreadIds.length} email(s) marked as read.` });
-                                            setTimeout(() => setFeedbackToast(null), 2500);
-                                        }}
-                                        className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
-                                    >
-                                        Mark all read
-                                    </button>
-                                )}
-                                <span className="text-[11px] text-slate-400 font-medium">
-                                    {filteredEmails.length} messages
-                                </span>
-                            </div>
-                        </div>
                     </div>
 
                     {/* Email List Content with Staggered Motion */}
@@ -2320,15 +2288,13 @@ function StaffInboxContent() {
                                                     handleSelectEmail(email);
                                                 }
                                             }}
-                                            className={`cursor-pointer transition-all duration-200 flex items-start gap-3 relative group ${
-                                                isCompactView ? "p-2.5" : "p-3.5"
-                                            } ${
-                                                isSelected
+                                            className={`cursor-pointer transition-all duration-200 flex items-start gap-3 relative group ${isCompactView ? "p-2.5" : "p-3.5"
+                                                } ${isSelected
                                                     ? "bg-indigo-50/80 border-l-3 border-indigo-600 shadow-2xs"
                                                     : isRead
-                                                    ? "bg-white hover:bg-slate-50/80"
-                                                    : "bg-indigo-50/20 hover:bg-indigo-50/40 font-bold"
-                                            }`}
+                                                        ? "bg-white hover:bg-slate-50/80"
+                                                        : "bg-indigo-50/20 hover:bg-indigo-50/40 font-bold"
+                                                }`}
                                         >
                                             {/* Selection Checkbox */}
                                             <div className="pt-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -2449,19 +2415,40 @@ function StaffInboxContent() {
                                                     {isRead ? <Mail className="w-3.5 h-3.5 text-slate-500" /> : <MailOpen className="w-3.5 h-3.5 text-indigo-600" />}
                                                 </button>
                                                 <button
-                                                    onClick={() => {
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        const isArchived = activeTab === "archive" || archiveIds.has(email.id);
                                                         setArchiveIds((prev) => {
                                                             const next = new Set(prev);
-                                                            next.add(email.id);
+                                                            if (isArchived) next.delete(email.id);
+                                                            else next.add(email.id);
+                                                            try {
+                                                                localStorage.setItem("vidya_mail_archive_ids", JSON.stringify(Array.from(next)));
+                                                            } catch { }
                                                             return next;
                                                         });
-                                                        setFeedbackToast({ type: "success", message: "Email archived." });
+                                                        if (isArchived && activeEmailDetail?.id === email.id) {
+                                                            setSelectedEmailId(null);
+                                                            setActiveEmailDetail(null);
+                                                        }
+                                                        setFeedbackToast({
+                                                            type: "success",
+                                                            message: isArchived ? "Email unarchived." : "Email archived.",
+                                                        });
                                                         setTimeout(() => setFeedbackToast(null), 2500);
                                                     }}
-                                                    title="Archive"
-                                                    className="p-1 hover:text-slate-700 hover:bg-slate-100 rounded-lg text-slate-400 transition-colors cursor-pointer"
+                                                    title={activeTab === "archive" || archiveIds.has(email.id) ? "Unarchive" : "Archive"}
+                                                    className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                                        activeTab === "archive" || archiveIds.has(email.id)
+                                                            ? "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                                            : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                                                    }`}
                                                 >
-                                                    <Archive className="w-3.5 h-3.5" />
+                                                    {activeTab === "archive" || archiveIds.has(email.id) ? (
+                                                        <ArchiveRestore className="w-3.5 h-3.5" />
+                                                    ) : (
+                                                        <Archive className="w-3.5 h-3.5" />
+                                                    )}
                                                 </button>
                                                 {activeTab === "scheduled" ? (
                                                     <button
@@ -2927,13 +2914,12 @@ function StaffInboxContent() {
                                         <div>
                                             <div className="flex items-center gap-2">
                                                 <h4 className="text-xs font-bold text-slate-900">Scheduled Dispatch (AWS SES Queue)</h4>
-                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                                    (activeEmailDetail as any)?.rawScheduled?.status === 'SENT'
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${(activeEmailDetail as any)?.rawScheduled?.status === 'SENT'
                                                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                                                         : (activeEmailDetail as any)?.rawScheduled?.status === 'FAILED'
-                                                        ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                                                        : 'bg-amber-100 text-amber-800 border border-amber-200 animate-pulse'
-                                                }`}>
+                                                            ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                                                            : 'bg-amber-100 text-amber-800 border border-amber-200 animate-pulse'
+                                                    }`}>
                                                     {(activeEmailDetail as any)?.rawScheduled?.status || "PENDING"}
                                                 </span>
                                             </div>
@@ -3089,13 +3075,12 @@ function StaffInboxContent() {
             {/* ── 5. COMPOSE & REPLY MODAL (WITH IMAGE INSERTION) ── */}
             {isComposeOpen && (
                 <div
-                    className={`fixed z-50 transition-all duration-200 ${
-                        isComposeExpanded
+                    className={`fixed z-50 transition-all duration-200 ${isComposeExpanded
                             ? "inset-4 sm:inset-10"
                             : isComposeMinimized
-                            ? "bottom-0 right-8 w-80 h-12"
-                            : "bottom-0 right-8 w-[580px] max-w-[calc(100vw-40px)] h-[580px] max-h-[calc(100vh-80px)]"
-                    } bg-white rounded-t-2xl shadow-2xl border border-slate-300 flex flex-col overflow-hidden`}
+                                ? "bottom-0 right-8 w-80 h-12"
+                                : "bottom-0 right-8 w-[580px] max-w-[calc(100vw-40px)] h-[580px] max-h-[calc(100vh-80px)]"
+                        } bg-white rounded-t-2xl shadow-2xl border border-slate-300 flex flex-col overflow-hidden`}
                 >
                     {/* Header */}
                     <div className="px-4 py-3 bg-[#0A2540] text-white flex items-center justify-between shrink-0">
@@ -3479,13 +3464,12 @@ function StaffInboxContent() {
                                         <button
                                             type="button"
                                             onClick={() => setShowPriorityMenu(!showPriorityMenu)}
-                                            className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${
-                                                composePriority === "high"
+                                            className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${composePriority === "high"
                                                     ? "bg-rose-50 text-rose-700 font-bold border border-rose-200"
                                                     : composePriority === "low"
-                                                    ? "bg-blue-50 text-blue-700 font-bold border border-blue-200"
-                                                    : "text-slate-500 hover:text-indigo-600 hover:bg-slate-200/60"
-                                            }`}
+                                                        ? "bg-blue-50 text-blue-700 font-bold border border-blue-200"
+                                                        : "text-slate-500 hover:text-indigo-600 hover:bg-slate-200/60"
+                                                }`}
                                             title="Message Priority"
                                         >
                                             <Flag className={`w-4 h-4 ${composePriority === "high" ? "text-rose-600 fill-rose-600" : composePriority === "low" ? "text-blue-600 fill-blue-600" : ""}`} />
@@ -3529,11 +3513,10 @@ function StaffInboxContent() {
                                     <button
                                         type="button"
                                         onClick={() => setComposeReadReceipt(!composeReadReceipt)}
-                                        className={`px-2 py-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 text-xs ${
-                                            composeReadReceipt
+                                        className={`px-2 py-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 text-xs ${composeReadReceipt
                                                 ? "bg-indigo-50 text-indigo-700 font-bold border border-indigo-200 shadow-2xs"
                                                 : "text-slate-500 hover:text-indigo-600 hover:bg-slate-200/60"
-                                        }`}
+                                            }`}
                                         title="Request Read Receipt (Disposition-Notification-To header)"
                                     >
                                         <CheckSquare className="w-3.5 h-3.5" />
@@ -3566,11 +3549,10 @@ function StaffInboxContent() {
                                         <button
                                             type="submit"
                                             disabled={isSending}
-                                            className={`inline-flex items-center gap-2 ${composeScheduledAt ? 'rounded-xl' : 'rounded-l-xl'} px-4 py-2 ${
-                                                composeScheduledAt
+                                            className={`inline-flex items-center gap-2 ${composeScheduledAt ? 'rounded-xl' : 'rounded-l-xl'} px-4 py-2 ${composeScheduledAt
                                                     ? "bg-gradient-to-tr from-amber-600 to-orange-500 hover:from-amber-700 hover:to-orange-600 shadow-amber-500/25"
                                                     : "bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 hover:from-indigo-700 hover:to-violet-600 shadow-indigo-500/25"
-                                            } text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50`}
+                                                } text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50`}
                                         >
                                             {composeScheduledAt ? (
                                                 <Clock className="w-3.5 h-3.5 animate-pulse" />

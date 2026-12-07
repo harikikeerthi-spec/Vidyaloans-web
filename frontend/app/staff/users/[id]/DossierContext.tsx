@@ -130,18 +130,20 @@ export function UserDossierProvider({ userId, children }: { userId: string; chil
     }, [userId]);
 
     const openCoAppModal = () => {
-        const coApp = typeof userData?.coApplicant === 'object' && userData?.coApplicant !== null
-            ? userData.coApplicant
-            : {};
+        let coApp: any = userData?.coApplicant;
+        if (typeof coApp === 'string') {
+            try { coApp = JSON.parse(coApp); } catch { coApp = {}; }
+        }
+        if (!coApp || typeof coApp !== 'object') coApp = {};
             
         let name = coApp.name || coApp.coApplicantName || userData?.coApplicantName || "";
-        let relation = coApp.relation || coApp.relationship || userData?.coApplicantRelation || "";
+        let relation = coApp.relation || coApp.relationship || coApp.coApplicantRelation || userData?.coApplicantRelation || "";
         let phone = coApp.mobile || coApp.phone || coApp.coApplicantPhone || userData?.coApplicantPhone || "";
         let email = coApp.email || coApp.coApplicantEmail || userData?.coApplicantEmail || "";
-        let income = coApp.monthlyIncome || coApp.income || userData?.coApplicantIncome || "";
+        let income = coApp.annualIncome || coApp.income || coApp.monthlyIncome || userData?.coApplicantIncome || "";
 
         if (userApplications && userApplications.length > 0) {
-            const firstApp = userApplications.find(app => app.coApplicantName || app.coApplicantRelation || app.coApplicantPhone || app.coApplicantEmail);
+            const firstApp = userApplications.find(app => app.coApplicantName || app.coApplicantRelation || app.coApplicantPhone || app.coApplicantEmail || app.coApplicantIncome);
             if (firstApp) {
                 if (!name) name = firstApp.coApplicantName || "";
                 if (!relation) relation = firstApp.coApplicantRelation || "";
@@ -150,6 +152,12 @@ export function UserDossierProvider({ userId, children }: { userId: string; chil
                 if (!income) income = firstApp.coApplicantIncome || "";
             }
         }
+
+        // Normalize relation casing (e.g. "brother" -> "Brother") to match <select> options
+        const trimmedRel = String(relation || "").trim();
+        const normalizedRelation = trimmedRel
+            ? trimmedRel.charAt(0).toUpperCase() + trimmedRel.slice(1).toLowerCase()
+            : "";
 
         // Clean phone for India dynamic 10-digit format
         let cleanPhone = (phone || "").toString();
@@ -164,7 +172,7 @@ export function UserDossierProvider({ userId, children }: { userId: string; chil
         const cleanIncome = (income || "").toString().replace(/\D/g, "").slice(0, 8);
 
         setCoAppName(name);
-        setCoAppRelation(relation);
+        setCoAppRelation(normalizedRelation);
         setCoAppPhone(cleanPhone);
         setCoAppEmail((email || "").toString().trim().toLowerCase());
         setCoAppIncome(cleanIncome);

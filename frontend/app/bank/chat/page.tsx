@@ -11,7 +11,11 @@ function BankChatContent() {
     
     const applicationId = searchParams.get("applicationId");
     const applicationNumber = searchParams.get("applicationNumber");
-    const bankParam = searchParams.get("bank") || searchParams.get("bankName");
+    const rawBankParam = searchParams.get("bank") || searchParams.get("bankName");
+    const bankParam = rawBankParam && !["any", "any bank", "any_bank", "unassigned"].includes(rawBankParam.toLowerCase().trim())
+        ? rawBankParam
+        : "";
+    const initialMessage = searchParams.get("message") || undefined;
 
     let bankNameKey = bankParam || "";
     if (typeof window !== "undefined") {
@@ -23,7 +27,7 @@ function BankChatContent() {
             (user as any)?.bank || 
             user?.bankName || 
             (user?.role === 'bank' ? user?.firstName : "") || 
-            "";
+            (applicationId ? "Partner Bank" : "");
     }
 
     const initialBank = useMemo(() => {
@@ -42,6 +46,7 @@ function BankChatContent() {
                 role="bank"
                 initialBank={initialBank}
                 initialConversationId={conversationId || undefined}
+                initialMessage={initialMessage}
                 portalTitle="Bank Partner Communication Portal"
                 className="flex flex-1 h-full border-0 rounded-none overflow-hidden bg-white shadow-none mt-0 animate-fade-in text-gray-900"
             />

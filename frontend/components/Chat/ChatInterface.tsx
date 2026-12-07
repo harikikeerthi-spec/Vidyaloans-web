@@ -109,6 +109,7 @@ interface ChatInterfaceProps {
     initialBank?: { bankName: string; bankEmail?: string; applicationId?: string; applicationNumber?: string } | null;
     initialConversation?: Conversation | null;
     initialConversationId?: string;
+    initialMessage?: string;
     portalTitle?: string;
     className?: string;
     hideSidebar?: boolean;
@@ -129,7 +130,7 @@ interface StudentDocument {
 }
 
 
-export default function ChatInterface({ role, initialUser, initialBank, initialConversation = null, initialConversationId, portalTitle, className, hideSidebar = false, chatContext = 'student', initialStudentId, autoSendLead = true }: ChatInterfaceProps) {
+export default function ChatInterface({ role, initialUser, initialBank, initialConversation = null, initialConversationId, initialMessage, portalTitle, className, hideSidebar = false, chatContext = 'student', initialStudentId, autoSendLead = true }: ChatInterfaceProps) {
 
     const { token: authContextToken, user } = useAuth();
     const token = authContextToken || getToken() || '';
@@ -1066,6 +1067,9 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                     return [data.conversation, ...prev];
                 });
                 setActiveConversation(data.conversation.id);
+                if (initialMessage) {
+                    setInputText(prev => prev || initialMessage);
+                }
                 fetchConversations();
             } else {
                 console.error("startNewChat response not successful:", data);
@@ -1120,6 +1124,9 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                     return [data.conversation, ...prev];
                 });
                 setActiveConversation(data.conversation.id);
+                if (initialMessage) {
+                    setInputText(prev => prev || initialMessage);
+                }
                 fetchConversations();
             } else {
                 console.warn("startBankChat response not successful:", data?.status, data?.error || data?.message || data);

@@ -1461,11 +1461,6 @@ export const EVVTestAgent: React.FC<{
       // 1. Upload file directly to AWS S3 and document record
       if (targetUserId) {
         try {
-          try {
-            await documentApi.upload(targetUserId, "coapplicant_bank_statement", pendingPdfFile, undefined, "Co-Applicant 6-Month Bank Statement");
-          } catch (innerErr) {
-            // Ignore if coapplicant slot upload had a conflict
-          }
           const uploadRes: any = await documentApi.upload(targetUserId, "bank_statement", pendingPdfFile, undefined, "6-Month Bank Statement");
           log("Document stored in S3 bucket successfully.", "ok");
           if (uploadRes && uploadRes.data) {
@@ -1634,7 +1629,7 @@ export const EVVTestAgent: React.FC<{
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
             <span className="material-symbols-outlined text-violet-600 text-base">account_balance</span>
-            Uploaded Student Bank Statements
+            Uploaded Bank Statements (Student & Co-Applicant)
           </h3>
           <span className="px-2.5 py-1 bg-violet-100/70 border border-violet-200 text-violet-800 text-[10px] font-black uppercase tracking-wider rounded-full font-mono">
             {statementDocs.length} {statementDocs.length === 1 ? "Statement" : "Statements"}
@@ -1648,7 +1643,14 @@ export const EVVTestAgent: React.FC<{
               const isSelected = activeDocId === docId;
               const isCalculating = calculatingDocId === docId;
               const isDeleting = deletingDocId === docId;
-              const name = doc.docName || doc.fileName || doc.originalName || doc.docType || `Bank Statement ${index + 1}.pdf`;
+              const docTypeLower = (doc.docType || doc.type || '').toLowerCase();
+              const isCoApplicantDoc = docTypeLower.includes('coapplicant') || (doc.docName || '').toLowerCase().includes('co-applicant');
+              const rawName = doc.docName || doc.fileName || doc.originalName || doc.docType || `Bank Statement ${index + 1}.pdf`;
+              const name = rawName === 'bank_statement'
+                ? 'Student Bank Statement'
+                : rawName === 'coapplicant_bank_statement'
+                ? 'Co-Applicant Bank Statement'
+                : rawName;
               const formattedDate = doc.updatedAt || doc.createdAt
                 ? new Date(doc.updatedAt || doc.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                 : "Recently Uploaded";
@@ -1669,6 +1671,13 @@ export const EVVTestAgent: React.FC<{
                         <h4 className="text-xs font-black text-slate-900 truncate max-w-[220px] sm:max-w-[320px]">
                           {name}
                         </h4>
+                        <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md border ${
+                          isCoApplicantDoc
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        }`}>
+                          {isCoApplicantDoc ? 'Co-Applicant' : 'Student'}
+                        </span>
                         <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-blue-700 text-[9px] font-black uppercase tracking-wider rounded-md">
                           AWS S3
                         </span>

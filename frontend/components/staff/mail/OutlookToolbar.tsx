@@ -11,6 +11,7 @@ import {
     Forward,
     Trash2,
     Archive,
+    ArchiveRestore,
     Flame,
     Tag,
     MoreHorizontal,
@@ -94,6 +95,7 @@ export interface OutlookToolbarProps {
     // Spam & Trash context
     isSpamActive?: boolean;
     isTrashActive?: boolean;
+    isArchiveActive?: boolean;
     onRestore?: () => void;
     onDeletePermanently?: () => void;
 
@@ -124,6 +126,7 @@ export function OutlookToolbar({
     onJunk,
     isSpamActive = false,
     isTrashActive = false,
+    isArchiveActive = false,
     onRestore,
     onDeletePermanently,
     onMarkRead,
@@ -382,16 +385,26 @@ export function OutlookToolbar({
                         </button>
                     )}
 
-                    {/* Archive */}
+                    {/* Archive / Unarchive Toggle */}
                     <button
                         type="button"
                         onClick={onArchive}
                         disabled={!hasActiveEmail && selectedCount === 0}
-                        className="flex flex-col items-center justify-center px-2.5 py-1.5 hover:bg-slate-100/80 disabled:opacity-35 disabled:hover:bg-transparent rounded-xl text-slate-700 transition-all duration-200 cursor-pointer"
-                        title="Move to Archive"
+                        className={`flex flex-col items-center justify-center px-2.5 py-1.5 disabled:opacity-35 disabled:hover:bg-transparent rounded-xl transition-all duration-200 cursor-pointer ${
+                            isArchiveActive
+                                ? "hover:bg-emerald-50 hover:text-emerald-700 text-emerald-700 font-bold"
+                                : "hover:bg-slate-100/80 text-slate-700"
+                        }`}
+                        title={isArchiveActive ? "Unarchive (Move to Inbox)" : "Move to Archive"}
                     >
-                        <Archive className="w-4 h-4 text-slate-600" />
-                        <span className="text-[10px] font-semibold text-slate-600 leading-tight mt-0.5">Archive</span>
+                        {isArchiveActive ? (
+                            <ArchiveRestore className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                            <Archive className="w-4 h-4 text-slate-600" />
+                        )}
+                        <span className={`text-[10px] font-semibold leading-tight mt-0.5 ${isArchiveActive ? "text-emerald-700 font-bold" : "text-slate-600"}`}>
+                            {isArchiveActive ? "Unarchive" : "Archive"}
+                        </span>
                     </button>
 
                     {/* Junk / Not Junk Toggle */}

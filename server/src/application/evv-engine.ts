@@ -655,7 +655,7 @@ Respond ONLY with this exact JSON structure:
       const responseStr = await this.openRouter.chatWithVision(
         prompt,
         dataUrl,
-        'openai/gpt-4o-mini',
+        'google/gemini-2.5-flash',
       );
       this.logger.log(`[EVV] ChatGPT Vision AI response (first 400 chars): ${responseStr.slice(0, 400)}`);
 
