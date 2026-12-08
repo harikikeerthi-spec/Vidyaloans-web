@@ -38,6 +38,13 @@ interface MentorBooking {
   createdAt?: string;
 }
 
+interface ForumCommentItem {
+  id: string;
+  content: string;
+  createdAt?: string;
+  author?: { firstName?: string; lastName?: string; role?: string };
+}
+
 interface ForumPost {
   id: string;
   title: string;
@@ -46,6 +53,7 @@ interface ForumPost {
   isMentorOnly?: boolean;
   isExpertOnly?: boolean;
   commentCount?: number;
+  comments?: ForumCommentItem[];
   createdAt?: string;
   author?: { firstName?: string; lastName?: string };
 }
@@ -81,7 +89,11 @@ export default function MentorDashboardPage() {
 
   // Ask Mentors / Forum questions
   const [questions, setQuestions] = useState<ForumPost[]>([]);
+  const [mentorOnlyQuestions, setMentorOnlyQuestions] = useState<ForumPost[]>([]);
   const [questionsFilter, setQuestionsFilter] = useState<"mentor_only" | "all">("mentor_only");
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyingPostId, setReplyingPostId] = useState<string | null>(null);
+  const [replyFeedback, setReplyFeedback] = useState<Record<string, { type: "ok" | "err"; text: string }>>({});
 
   // Profile form state
   const [profileForm, setProfileForm] = useState({
@@ -113,13 +125,14 @@ export default function MentorDashboardPage() {
   const loadDashboard = useCallback(async (id: string, statusFilter?: string, silent = false) => {
     if (!silent) setLoadingData(true);
     try {
-      const [profileRes, bookingsRes, postsRes]: any[] = await Promise.all([
+      const [profileRes, bookingsRes, postsRes, mentorQuestionsRes]: any[] = await Promise.all([
         communityApi.getMentorProfile(id),
         communityApi.getMentorBookings(id, {
           status: statusFilter && statusFilter !== "all" ? statusFilter : undefined,
           limit: 50,
         }),
         communityApi.getForumPosts({ limit: 30, sort: "latest" }).catch(() => ({ data: [] })),
+        communityApi.getMentorQuestions(id).catch(() => ({ data: [] })),
       ]);
 
       if (profileRes?.data?.mentor) {
@@ -138,6 +151,8 @@ export default function MentorDashboardPage() {
       setBookings(Array.isArray(bookingsRes?.data) ? bookingsRes.data : []);
       const postList = Array.isArray(postsRes) ? postsRes : postsRes?.data || [];
       setQuestions(postList);
+      const mentorQList = Array.isArray(mentorQuestionsRes?.data) ? mentorQuestionsRes.data : [];
+      setMentorOnlyQuestions(mentorQList);
       setLastSynced(new Date());
     } catch (err: any) {
       console.error("Failed to load mentor dashboard:", err);
@@ -255,11 +270,44 @@ export default function MentorDashboardPage() {
     }
   };
 
-  const mentorOnlyCount = questions.filter((q) => q.isMentorOnly || q.isExpertOnly).length;
+  const handleMentorReplySubmit = async (postId: string) => {
+    if (!mentorId) return;
+    const text = (replyDrafts[postId] || "").trim();
+    if (!text) return;
+    setReplyingPostId(postId);
+    setReplyFeedback((prev) => {
+      const next = { ...prev };
+      delete next[postId];
+      return next;
+    });
+    try {
+      await communityApi.replyToForumPostAsMentor(mentorId, postId, text);
+      setReplyDrafts((prev) => ({ ...prev, [postId]: "" }));
+      setReplyFeedback((prev) => ({
+        ...prev,
+        [postId]: { type: "ok", text: "Your mentor reply is now live in the community discussion." },
+      }));
+      await loadDashboard(mentorId, bookingFilter, true);
+    } catch (err: any) {
+      setReplyFeedback((prev) => ({
+        ...prev,
+        [postId]: { type: "err", text: err?.message || "Failed to post reply." },
+      }));
+    } finally {
+      setReplyingPostId(null);
+    }
+  };
+
+  const mentorOnlyCount =
+    mentorOnlyQuestions.length > 0
+      ? mentorOnlyQuestions.length
+      : questions.filter((q) => q.isMentorOnly || q.isExpertOnly).length;
 
   const filteredQuestions =
     questionsFilter === "mentor_only"
-      ? questions.filter((q) => q.isMentorOnly || q.isExpertOnly)
+      ? (mentorOnlyQuestions.length > 0
+          ? mentorOnlyQuestions
+          : questions.filter((q) => q.isMentorOnly || q.isExpertOnly))
       : questions;
 
   const visibleBookings = bookingSearch.trim()
@@ -712,32 +760,90 @@ export default function MentorDashboardPage() {
                 ) : (
                   <div className="divide-y divide-slate-100">
                     {filteredQuestions.map((q) => (
-                      <div key={q.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {(q.isMentorOnly || q.isExpertOnly) && (
-                              <span className="px-2 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-[#6605c7] text-[10px] font-bold uppercase">
-                                Ask Mentors
-                              </span>
+                      <div key={q.id} className="p-5 space-y-3 hover:bg-slate-50/40 transition-colors">
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                          <div className="space-y-1.5 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {(q.isMentorOnly || q.isExpertOnly) && (
+                                <span className="px-2 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-[#6605c7] text-[10px] font-bold uppercase">
+                                  Ask Mentors
+                                </span>
+                              )}
+                              {q.category && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                  {q.category}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="text-sm font-bold text-slate-900">{q.title}</h3>
+                            {q.content && (
+                              <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                                {q.content}
+                              </p>
                             )}
-                            {q.category && (
-                              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
-                                {q.category}
-                              </span>
-                            )}
+                            <p className="text-[11px] text-slate-400">
+                              Asked by {`${q.author?.firstName || "Student"} ${q.author?.lastName || ""}`.trim()} ·{" "}
+                              {q.commentCount ?? q.comments?.length ?? 0} replies
+                            </p>
                           </div>
-                          <h3 className="text-sm font-bold text-slate-900 truncate">{q.title}</h3>
-                          <p className="text-xs text-slate-500">
-                            Asked by {`${q.author?.firstName || "Student"} ${q.author?.lastName || ""}`.trim()} ·{" "}
-                            {q.commentCount ?? 0} replies
-                          </p>
+                          <Link
+                            href={`/community/discussions/${q.id}`}
+                            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shrink-0 text-center transition-colors"
+                          >
+                            Open Thread →
+                          </Link>
                         </div>
-                        <Link
-                          href={`/community/discussions/${q.id}`}
-                          className="px-4 py-2 rounded-xl bg-[#6605c7] hover:bg-[#5504a8] text-white text-xs font-bold shrink-0 text-center transition-colors"
-                        >
-                          View & Answer →
-                        </Link>
+
+                        {/* Existing replies */}
+                        {q.comments && q.comments.length > 0 && (
+                          <div className="space-y-2 pl-3 border-l-2 border-purple-200">
+                            {q.comments.map((c) => (
+                              <div key={c.id} className="bg-slate-50 border border-slate-100 rounded-xl px-3.5 py-2.5 text-xs">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <span className="font-bold text-slate-800">
+                                    {`${c.author?.firstName || "User"} ${c.author?.lastName || ""}`.trim()}
+                                  </span>
+                                  {c.author?.role === "mentor" && (
+                                    <span className="px-1.5 py-0.5 rounded bg-purple-100 text-[#6605c7] text-[9px] font-extrabold uppercase">
+                                      Verified Mentor
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-slate-700 whitespace-pre-line">{c.content}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Inline Mentor Reply Box */}
+                        <div className="pt-1 space-y-2">
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <textarea
+                              rows={2}
+                              value={replyDrafts[q.id] || ""}
+                              onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                              placeholder="Write your verified mentor reply..."
+                              className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-[#6605c7] text-xs resize-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={replyingPostId === q.id || !(replyDrafts[q.id] || "").trim()}
+                              onClick={() => handleMentorReplySubmit(q.id)}
+                              className="px-4 py-2 rounded-xl bg-[#6605c7] hover:bg-[#5504a8] disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors self-end sm:self-stretch"
+                            >
+                              {replyingPostId === q.id ? "Posting..." : "Post Mentor Reply"}
+                            </button>
+                          </div>
+                          {replyFeedback[q.id] && (
+                            <p
+                              className={`text-[11px] font-semibold ${
+                                replyFeedback[q.id].type === "ok" ? "text-emerald-600" : "text-rose-600"
+                              }`}
+                            >
+                              {replyFeedback[q.id].text}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>

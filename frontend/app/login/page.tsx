@@ -146,6 +146,10 @@ function LoginContent() {
             } catch { }
             recaptchaVerifierRef.current = null;
         }
+        if (typeof document !== "undefined") {
+            const container = document.getElementById("firebase-recaptcha-container");
+            if (container) container.innerHTML = "";
+        }
     };
 
     useEffect(() => {

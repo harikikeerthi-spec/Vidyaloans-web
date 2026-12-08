@@ -997,4 +997,26 @@ export class CommunityController {
     ) {
         return this.communityService.updateMentorProfile(mentorId, body);
     }
+
+    /**
+     * Get Ask-Mentor / Expert-Only Forum Questions for Mentor Dashboard
+     * GET /community/mentor/:id/questions
+     */
+    @Get('mentor/:id/questions')
+    async getMentorQuestions(@Param('id') mentorId: string) {
+        return this.communityService.getMentorQuestions(mentorId);
+    }
+
+    /**
+     * Reply to a Forum Question as a Verified Mentor
+     * POST /community/mentor/:mentorId/forum/:postId/reply
+     */
+    @Post('mentor/:mentorId/forum/:postId/reply')
+    async replyToForumPostAsMentor(
+        @Param('mentorId') mentorId: string,
+        @Param('postId') postId: string,
+        @Body() body: { content: string },
+    ) {
+        return this.communityService.replyToForumPostAsMentor(mentorId, postId, body?.content);
+    }
 }

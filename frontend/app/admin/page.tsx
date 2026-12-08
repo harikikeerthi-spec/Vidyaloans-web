@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import Link from "next/link";
@@ -751,6 +751,9 @@ export default function AdminDashboardPage() {
     const [recentActivity, setRecentActivity] = useState<any[]>([]);
     const [communityResources, setCommunityResources] = useState<any[]>([]);
     const [showMentorModal, setShowMentorModal] = useState(false);
+    const [editingMentorId, setEditingMentorId] = useState<string | null>(null);
+    const [availableCountries, setAvailableCountries] = useState<string[]>([]);
+    const [customExpertiseInput, setCustomExpertiseInput] = useState("");
     const [mentorForm, setMentorForm] = useState({
         name: "",
         email: "",
@@ -758,11 +761,13 @@ export default function AdminDashboardPage() {
         university: "",
         degree: "",
         country: "",
+        category: "",
         loanBank: "",
         loanAmount: "",
         expertise: "",
         bio: "",
         linkedIn: "",
+        isActive: true,
     });
     const [selectedMentorProfile, setSelectedMentorProfile] = useState<any | null>(null);
     const [showResourceModal, setShowResourceModal] = useState(false);
@@ -855,14 +860,21 @@ export default function AdminDashboardPage() {
 
     const loadCommunityData = useCallback(async () => {
         try {
-            const [mentorData, statsData, resourcesData]: [any, any, any] = await Promise.all([
+            const [mentorData, statsData, resourcesData, countriesRes]: [any, any, any, any] = await Promise.all([
                 adminApi.getMentors().catch(() => ({ data: [] })),
                 adminApi.getCommunityStats().catch(() => ({ data: {} })),
-                adminApi.getCommunityResources().catch(() => ({ data: [] }))
+                adminApi.getCommunityResources().catch(() => ({ data: [] })),
+                referenceApi.getCountries().catch(() => ({ data: [] })),
             ]);
             setMentors(mentorData.data || []);
             setCommunityStats(statsData.data || {});
             setCommunityResources(resourcesData.data || []);
+            const cList = Array.isArray(countriesRes?.data) ? countriesRes.data : (Array.isArray(countriesRes) ? countriesRes : []);
+            setAvailableCountries(
+                cList
+                    .map((c: any) => (typeof c === "string" ? c : c?.name || c?.countryName || ""))
+                    .filter(Boolean)
+            );
         } catch (e) {
             console.error("Error loading community data:", e);
         }
@@ -1429,6 +1441,60 @@ export default function AdminDashboardPage() {
         }
     };
 
+    const resetMentorForm = () => {
+        setEditingMentorId(null);
+        setCustomExpertiseInput("");
+        setMentorForm({
+            name: "",
+            email: "",
+            phone: "",
+            university: "",
+            degree: "",
+            country: "",
+            category: "",
+            loanBank: "",
+            loanAmount: "",
+            expertise: "",
+            bio: "",
+            linkedIn: "",
+            isActive: true,
+        });
+    };
+
+    const openMentorModalForCreate = () => {
+        resetMentorForm();
+        if (availableCountries.length === 0) {
+            referenceApi.getCountries().then((res: any) => {
+                const cList = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+                setAvailableCountries(
+                    cList.map((c: any) => (typeof c === "string" ? c : c?.name || c?.countryName || "")).filter(Boolean)
+                );
+            }).catch(() => {});
+        }
+        setShowMentorModal(true);
+    };
+
+    const openMentorModalForEdit = (mentor: any) => {
+        setEditingMentorId(mentor.id);
+        setCustomExpertiseInput("");
+        setMentorForm({
+            name: mentor.name || "",
+            email: mentor.email || "",
+            phone: mentor.phone || "",
+            university: mentor.university || "",
+            degree: mentor.degree || "",
+            country: mentor.country || "",
+            category: mentor.category || "",
+            loanBank: mentor.loanBank || "",
+            loanAmount: mentor.loanAmount || "",
+            expertise: Array.isArray(mentor.expertise) ? mentor.expertise.join(", ") : (mentor.expertise || ""),
+            bio: mentor.bio || "",
+            linkedIn: mentor.linkedIn || "",
+            isActive: mentor.isActive !== false,
+        });
+        setShowMentorModal(true);
+    };
+
     const handleCreateMentor = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!mentorForm.name.trim() || !mentorForm.email.trim()) return;
@@ -1438,36 +1504,33 @@ export default function AdminDashboardPage() {
                 .split(",")
                 .map((s) => s.trim())
                 .filter(Boolean);
-            await adminApi.createMentor({
+            const payload = {
                 name: mentorForm.name.trim(),
                 email: mentorForm.email.trim(),
                 phone: mentorForm.phone.trim() || undefined,
                 university: mentorForm.university.trim() || "Partner University",
                 degree: mentorForm.degree.trim() || "Alumni / Specialist",
                 country: mentorForm.country.trim() || "Global",
+                category: mentorForm.category.trim() || "General Mentorship",
                 loanBank: mentorForm.loanBank.trim() || "VidyaLoans Partner",
                 loanAmount: mentorForm.loanAmount.trim() || "N/A",
                 expertise: expertiseList.length > 0 ? expertiseList : ["Study Abroad & Loan Specialist"],
                 bio: mentorForm.bio.trim() || undefined,
                 linkedIn: mentorForm.linkedIn.trim() || undefined,
-            });
+                isActive: mentorForm.isActive,
+            };
+
+            if (editingMentorId) {
+                await adminApi.updateMentor(editingMentorId, payload);
+            } else {
+                await adminApi.createMentor(payload);
+            }
+
             setShowMentorModal(false);
-            setMentorForm({
-                name: "",
-                email: "",
-                phone: "",
-                university: "",
-                degree: "",
-                country: "",
-                loanBank: "",
-                loanAmount: "",
-                expertise: "",
-                bio: "",
-                linkedIn: "",
-            });
+            resetMentorForm();
             await loadCommunityData();
         } catch (e: any) {
-            alert("Failed to onboard specialist: " + (e?.message || "Unknown error"));
+            alert(`Failed to ${editingMentorId ? "update" : "onboard"} specialist: ` + (e?.message || "Unknown error"));
         } finally {
             setCommunitySubmitting(false);
         }
@@ -3122,7 +3185,7 @@ export default function AdminDashboardPage() {
                                     </div>
                                     <button
                                         type="button"
-                                        onClick={() => setShowMentorModal(true)}
+                                        onClick={openMentorModalForCreate}
                                         className="px-4 py-2 bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
                                     >
                                         <span className="material-symbols-outlined text-[14px]">person_add</span>
@@ -3141,15 +3204,19 @@ export default function AdminDashboardPage() {
                                                         </div>
                                                         <div className="min-w-0">
                                                             <p className="text-xs font-semibold text-slate-900 truncate tracking-tight">{mentor.name || `${mentor.firstName} ${mentor.lastName}`}</p>
-                                                            <p className="text-[10px] text-slate-500 truncate">{mentor.expertise || 'General Specialist'}</p>
+                                                            <p className="text-[10px] text-slate-500 truncate">
+                                                                {Array.isArray(mentor.expertise) ? mentor.expertise.join(", ") : (mentor.expertise || 'General Specialist')}
+                                                            </p>
                                                         </div>
                                                     </div>
-                                                    <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[9px] font-semibold uppercase tracking-wider rounded border border-emerald-100">Live</span>
+                                                    <span className={`px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded border ${mentor.isActive !== false ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
+                                                        {mentor.isActive !== false ? "Live" : "Paused"}
+                                                    </span>
                                                 </div>
                                                 <div className="grid grid-cols-2 gap-3 mb-4">
                                                     <div className="p-2 bg-white border border-slate-100 rounded">
                                                         <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Mentees</p>
-                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.studentsGuided ?? mentor.menteeCount ?? 0}</p>
+                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.studentsMentored ?? mentor.studentsGuided ?? mentor.menteeCount ?? 0}</p>
                                                     </div>
                                                     <div className="p-2 bg-white border border-slate-100 rounded">
                                                         <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Rating</p>
@@ -3163,6 +3230,13 @@ export default function AdminDashboardPage() {
                                                         className="flex-1 px-2 py-1.5 rounded bg-white hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors border border-slate-200 shadow-sm cursor-pointer"
                                                     >
                                                         Profile
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openMentorModalForEdit(mentor)}
+                                                        className="flex-1 px-2 py-1.5 rounded bg-indigo-50 hover:bg-indigo-100 text-[10px] font-medium text-indigo-700 transition-colors border border-indigo-200 cursor-pointer"
+                                                    >
+                                                        Edit
                                                     </button>
                                                     <button onClick={() => handleRevokeMentor(mentor.id)} className="flex-1 px-2 py-1.5 rounded text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[10px] font-medium transition-colors border border-transparent cursor-pointer">Revoke</button>
                                                 </div>
@@ -3286,31 +3360,198 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
 
-                            {/* Onboard Specialist Modal */}
-                            {showMentorModal && (
-                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowMentorModal(false)}>
-                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                            <h4 className="text-sm font-semibold text-slate-900">Onboard Mentor / Specialist</h4>
-                                            <button type="button" onClick={() => setShowMentorModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                            {/* Onboard / Edit Mentor Specialist Modal */}
+                            {showMentorModal && (() => {
+                                const selectedTags = mentorForm.expertise
+                                    .split(",")
+                                    .map((s) => s.trim())
+                                    .filter(Boolean);
+                                const suggestedTags = [
+                                    "Education Loans",
+                                    "US Admissions",
+                                    "Germany STEM",
+                                    "UK Admissions",
+                                    "SOP Review",
+                                    "Visa Guidance",
+                                    "Scholarships",
+                                    "Blocked Account",
+                                ];
+                                const toggleTag = (tag: string) => {
+                                    const next = selectedTags.includes(tag)
+                                        ? selectedTags.filter((t) => t !== tag)
+                                        : [...selectedTags, tag];
+                                    setMentorForm((f) => ({ ...f, expertise: next.join(", ") }));
+                                };
+                                const addCustomTag = () => {
+                                    const clean = customExpertiseInput.trim();
+                                    if (!clean) return;
+                                    if (!selectedTags.includes(clean)) {
+                                        setMentorForm((f) => ({ ...f, expertise: [...selectedTags, clean].join(", ") }));
+                                    }
+                                    setCustomExpertiseInput("");
+                                };
+                                const countryOptions = Array.from(
+                                    new Set([
+                                        ...availableCountries,
+                                        "USA",
+                                        "UK",
+                                        "Germany",
+                                        "Canada",
+                                        "Australia",
+                                        "Ireland",
+                                    ])
+                                ).filter(Boolean);
+
+                                return (
+                                    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" onClick={() => setShowMentorModal(false)}>
+                                        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl p-6 space-y-4 my-auto" onClick={(e) => e.stopPropagation()}>
+                                            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                                <div>
+                                                    <h4 className="text-sm font-bold text-slate-900">
+                                                        {editingMentorId ? "Edit Mentor / Specialist" : "Onboard Mentor / Specialist"}
+                                                    </h4>
+                                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                                        {editingMentorId
+                                                            ? "Update specialist profile and availability in Mentorship Council"
+                                                            : "Onboarded mentors are automatically approved and can sign in at /mentor"}
+                                                    </p>
+                                                </div>
+                                                <button type="button" onClick={() => setShowMentorModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer text-base px-1">✕</button>
+                                            </div>
+                                            <form onSubmit={handleCreateMentor} className="space-y-3 text-xs">
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Full Name *</label>
+                                                        <input type="text" required placeholder="Full Name *" value={mentorForm.name} onChange={(e) => setMentorForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Email Address *</label>
+                                                        <input type="email" required placeholder="Email Address *" value={mentorForm.email} onChange={(e) => setMentorForm((f) => ({ ...f, email: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Phone / WhatsApp</label>
+                                                        <input type="text" placeholder="+91 9876543210" value={mentorForm.phone} onChange={(e) => setMentorForm((f) => ({ ...f, phone: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Country</label>
+                                                        <input
+                                                            list="mentor-country-options"
+                                                            placeholder="Select or type country..."
+                                                            value={mentorForm.country}
+                                                            onChange={(e) => setMentorForm((f) => ({ ...f, country: e.target.value }))}
+                                                            className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                                                        />
+                                                        <datalist id="mentor-country-options">
+                                                            {countryOptions.map((c) => (
+                                                                <option key={c} value={c} />
+                                                            ))}
+                                                        </datalist>
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">Expertise Areas</label>
+                                                    <div className="flex flex-wrap gap-1.5 mb-2">
+                                                        {suggestedTags.map((tag) => {
+                                                            const active = selectedTags.includes(tag);
+                                                            return (
+                                                                <button
+                                                                    key={tag}
+                                                                    type="button"
+                                                                    onClick={() => toggleTag(tag)}
+                                                                    className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer ${
+                                                                        active
+                                                                            ? "bg-indigo-600 text-white border-indigo-600"
+                                                                            : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                                                    }`}
+                                                                >
+                                                                    {active ? "✓ " : "+ "}{tag}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <div className="flex gap-1.5">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Add custom expertise tag..."
+                                                            value={customExpertiseInput}
+                                                            onChange={(e) => setCustomExpertiseInput(e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter") {
+                                                                    e.preventDefault();
+                                                                    addCustomTag();
+                                                                }
+                                                            }}
+                                                            className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={addCustomTag}
+                                                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                                                        >
+                                                            Add
+                                                        </button>
+                                                    </div>
+                                                    {selectedTags.length > 0 && (
+                                                        <div className="flex flex-wrap gap-1 mt-2">
+                                                            {selectedTags.map((tag) => (
+                                                                <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                                                                    {tag}
+                                                                    <button type="button" onClick={() => toggleTag(tag)} className="hover:text-rose-600 cursor-pointer">×</button>
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Mentorship Program / Category</label>
+                                                    <input
+                                                        list="mentor-category-options"
+                                                        placeholder="e.g. 1:1 Loan & Admissions Mentorship, MBA, STEM..."
+                                                        value={mentorForm.category}
+                                                        onChange={(e) => setMentorForm((f) => ({ ...f, category: e.target.value }))}
+                                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                                                    />
+                                                    <datalist id="mentor-category-options">
+                                                        <option value="1:1 Loan & Admissions Mentorship" />
+                                                        <option value="Education Loan Specialist" />
+                                                        <option value="Engineering / STEM" />
+                                                        <option value="MBA & Business" />
+                                                        <option value="Medical" />
+                                                        <option value="Visa & Pre-departure" />
+                                                    </datalist>
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Short Bio</label>
+                                                    <textarea rows={2} placeholder="Short bio..." value={mentorForm.bio} onChange={(e) => setMentorForm((f) => ({ ...f, bio: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-indigo-500" />
+                                                </div>
+
+                                                <label className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                                                    <span className="text-[11px] font-semibold text-slate-700">Active & visible on Community Mentors</span>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={mentorForm.isActive}
+                                                        onChange={(e) => setMentorForm((f) => ({ ...f, isActive: e.target.checked }))}
+                                                        className="w-4 h-4 accent-indigo-600"
+                                                    />
+                                                </label>
+
+                                                <div className="flex justify-end gap-2 pt-2">
+                                                    <button type="button" onClick={() => setShowMentorModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                                                    <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold disabled:opacity-50 cursor-pointer">
+                                                        {communitySubmitting ? "Saving..." : (editingMentorId ? "Save Changes" : "Onboard Mentor")}
+                                                    </button>
+                                                </div>
+                                            </form>
                                         </div>
-                                        <form onSubmit={handleCreateMentor} className="space-y-3 text-xs">
-                                            <input type="text" required placeholder="Full Name *" value={mentorForm.name} onChange={(e) => setMentorForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            <input type="email" required placeholder="Email Address *" value={mentorForm.email} onChange={(e) => setMentorForm((f) => ({ ...f, email: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <input type="text" placeholder="University" value={mentorForm.university} onChange={(e) => setMentorForm((f) => ({ ...f, university: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                                <input type="text" placeholder="Country" value={mentorForm.country} onChange={(e) => setMentorForm((f) => ({ ...f, country: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            </div>
-                                            <input type="text" placeholder="Expertise (e.g. Germany STEM & Blocked Account)" value={mentorForm.expertise} onChange={(e) => setMentorForm((f) => ({ ...f, expertise: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            <textarea rows={2} placeholder="Short bio..." value={mentorForm.bio} onChange={(e) => setMentorForm((f) => ({ ...f, bio: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none" />
-                                            <div className="flex justify-end gap-2 pt-2">
-                                                <button type="button" onClick={() => setShowMentorModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
-                                                <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold disabled:opacity-50 cursor-pointer">{communitySubmitting ? "Saving..." : "Onboard"}</button>
-                                            </div>
-                                        </form>
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
 
                             {/* Mentor Profile Modal */}
                             {selectedMentorProfile && (
@@ -6183,13 +6424,14 @@ export default function AdminDashboardPage() {
                                                         )}
                                                     </div>
                                                     <div>
-                                                        <label htmlFor="create-user-mobile" className="text-[13px] font-medium text-[#1E293B] mb-1.5 block">
-                                                            Mobile Number <span className="text-[#4F46E5]">*</span>
+                                                        <label htmlFor="create-user-mobile" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                                                            Mobile Number <span className="text-rose-500">*</span>
                                                         </label>
-                                                        <div className="group/phone flex items-center h-[44px] bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] overflow-hidden focus-within:bg-[#FFFFFF] focus-within:border-[#3730A3] focus-within:ring-[3px] focus-within:ring-[rgba(55,48,163,0.12)] transition-all">
-                                                            <span className="h-full px-3 bg-[#F8FAFC] border-r border-[#E2E8F0] flex items-center text-[13px] font-semibold text-[#475569] select-none shrink-0">
-                                                                +91
-                                                            </span>
+                                                        <div className="relative flex items-center">
+                                                            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-2 pointer-events-none text-slate-400">
+                                                                <span className="material-symbols-outlined text-[18px]">call</span>
+                                                                <span className="w-px h-4 bg-slate-300"></span>
+                                                            </div>
                                                             <input
                                                                 id="create-user-mobile"
                                                                 required

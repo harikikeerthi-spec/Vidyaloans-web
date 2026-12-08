@@ -475,6 +475,7 @@ export class CommunityService {
       success: true,
       data: (posts || []).map((post: any) => ({
         ...post,
+        isExpertOnly: Boolean(post.isMentorOnly ?? post.isExpertOnly),
         createdAt: this.normalizeDate(post.createdAt),
         updatedAt: this.normalizeDate(post.updatedAt),
         commentCount: this.extractCount(post.commentCount),
@@ -533,6 +534,7 @@ export class CommunityService {
       success: true,
       data: {
         ...post,
+        isExpertOnly: Boolean(post.isMentorOnly ?? post.isExpertOnly),
         createdAt: this.normalizeDate(post.createdAt),
         updatedAt: this.normalizeDate(post.updatedAt),
         comments: commentsWithLikes,
@@ -612,7 +614,7 @@ export class CommunityService {
         category: data.category || 'General',
         tags: data.tags || [],
         authorId: userId,
-        isMentorOnly: data.isMentorOnly || false,
+        isMentorOnly: Boolean(data.isMentorOnly || data.isExpertOnly),
         createdAt: now,
         updatedAt: now,
       })
@@ -625,6 +627,7 @@ export class CommunityService {
       message: 'Post created successfully',
       data: {
         ...post,
+        isExpertOnly: Boolean(post?.isMentorOnly ?? post?.isExpertOnly),
         createdAt: this.normalizeDate(post?.createdAt) || now,
         updatedAt: this.normalizeDate(post?.updatedAt) || now,
       },
@@ -844,6 +847,76 @@ export class CommunityService {
     const { data: mentor, error } = await this.db.from('Mentor').update(dataToUpdate).eq('id', mentorId).select().single();
     if (error) throw error;
     return { success: true, message: 'Profile updated successfully', data: mentor };
+  }
+
+  async getMentorQuestions(mentorId: string) {
+    const { data: mentor } = await this.db.from('Mentor').select('id, isApproved, isActive').eq('id', mentorId).single();
+    if (!mentor) throw new NotFoundException('Mentor not found');
+
+    const { data: posts, error } = await this.db
+      .from('ForumPost')
+      .select('*, author:User!authorId(firstName, lastName, role), comments:ForumComment!postId(id, content, createdAt, author:User!authorId(firstName, lastName, role))')
+      .eq('isMentorOnly', true)
+      .order('createdAt', { ascending: false })
+      .limit(50);
+
+    if (error) throw error;
+
+    return {
+      success: true,
+      data: (posts || []).map((post: any) => ({
+        ...post,
+        isExpertOnly: true,
+        isMentorOnly: true,
+        createdAt: this.normalizeDate(post.createdAt),
+        updatedAt: this.normalizeDate(post.updatedAt),
+        comments: (post.comments || []).map((c: any) => ({
+          ...c,
+          createdAt: this.normalizeDate(c.createdAt),
+        })),
+        commentCount: (post.comments || []).length,
+      })),
+    };
+  }
+
+  async replyToForumPostAsMentor(mentorId: string, postId: string, content: string) {
+    const cleanContent = (content || '').trim();
+    if (!cleanContent) {
+      throw new BadRequestException('Reply content is required');
+    }
+
+    const { data: mentor } = await this.db.from('Mentor').select('*').eq('id', mentorId).single();
+    if (!mentor) throw new NotFoundException('Mentor not found');
+    if (!mentor.isApproved || !mentor.isActive) {
+      throw new BadRequestException('Mentor account must be approved and active to reply');
+    }
+
+    const cleanEmail = (mentor.email || '').trim().toLowerCase();
+    let { data: mentorUser } = await this.db.from('User').select('*').ilike('email', cleanEmail).maybeSingle();
+
+    if (!mentorUser) {
+      const nameParts = (mentor.name || 'Mentor').trim().split(/\s+/).filter(Boolean);
+      const firstName = nameParts[0] || 'Mentor';
+      const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
+      const now = new Date().toISOString();
+      const { data: createdUser, error: userErr } = await this.db
+        .from('User')
+        .insert({
+          id: randomUUID(),
+          email: cleanEmail,
+          firstName,
+          lastName,
+          role: 'mentor',
+          createdAt: now,
+          updatedAt: now,
+        })
+        .select()
+        .single();
+      if (userErr) throw userErr;
+      mentorUser = createdUser;
+    }
+
+    return this.createForumComment(mentorUser.id, postId, cleanContent);
   }
 
   async getAllForumPostsAdmin(filters: any) {

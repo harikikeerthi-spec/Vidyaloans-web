@@ -1043,6 +1043,20 @@ export const communityApi = {
                 body: JSON.stringify(data),
             },
         ),
+
+    getMentorQuestions: (mentorId: string) =>
+        apiFetch<{ success: boolean; data?: any[] }>(
+            `${API_URL}/community/mentor/${encodeURIComponent(mentorId)}/questions`,
+        ),
+
+    replyToForumPostAsMentor: (mentorId: string, postId: string, content: string) =>
+        apiFetch<{ success: boolean; message?: string; data?: any }>(
+            `${API_URL}/community/mentor/${encodeURIComponent(mentorId)}/forum/${encodeURIComponent(postId)}/reply`,
+            {
+                method: "POST",
+                body: JSON.stringify({ content }),
+            },
+        ),
 };
 
 // ─── Explore ─────────────────────────────────────────────────────────
@@ -1514,6 +1528,11 @@ export const adminApi = {
     createMentor: (data: any) =>
         apiFetch(HttpApiPaths.admin.mentorsAdminCreate(), {
             method: "POST",
+            body: JSON.stringify(data),
+        }),
+    updateMentor: (id: string, data: any) =>
+        apiFetch(HttpApiPaths.admin.mentorAdminDelete(id), {
+            method: "PUT",
             body: JSON.stringify(data),
         }),
     deleteMentor: (id: string) =>

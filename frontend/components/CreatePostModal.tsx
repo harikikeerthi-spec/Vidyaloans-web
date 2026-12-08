@@ -486,13 +486,10 @@ export default function CreatePostModal({
                         </div>
 
                         <p style={{ fontSize: 13, color: "#6b7280", marginBottom: 16, textAlign: "center" }}>
-                            None of these answer your question?
+                            Open a matching discussion above or edit your question to make it distinct.
                         </p>
                         <div style={{ display: "flex", gap: 10 }}>
-                            <button className="cpm-btn-ghost" onClick={() => setStep("description")} style={{ flex: 1 }}>← Edit</button>
-                            <button className="cpm-btn-primary" onClick={() => handlePost(true)} style={{ flex: 2 }}>
-                                Post anyway — it's different ✍️
-                            </button>
+                            <button className="cpm-btn-ghost" onClick={() => setStep("description")} style={{ flex: 1 }}>← Edit Question</button>
                         </div>
                     </div>
                 )}
