@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, HttpException, Http
 import { randomInt, randomUUID } from 'crypto';
 import { SupabaseService } from '../supabase/supabase.service';
 import { OpenRouterService } from '../ai/services/openrouter.service';
+import { EmailService } from '../auth/email.service';
 
 @Injectable()
 export class CommunityService {
@@ -14,6 +15,7 @@ export class CommunityService {
   constructor(
     private supabase: SupabaseService,
     private openRouterService: OpenRouterService,
+    private emailService: EmailService,
   ) {}
 
   private extractCount(val: any): number {
@@ -264,9 +266,56 @@ export class CommunityService {
   // ==================== ADMIN METHODS ====================
 
   async createMentor(mentorData: any) {
+    const cleanEmail = (mentorData?.email || '').trim().toLowerCase();
+    if (!mentorData?.name?.trim() || !cleanEmail) {
+      throw new BadRequestException('Mentor name and email are required');
+    }
+
+    const { data: existing } = await this.db
+      .from('Mentor')
+      .select('id')
+      .eq('email', cleanEmail)
+      .maybeSingle();
+    if (existing) {
+      throw new BadRequestException('A mentor with this email already exists');
+    }
+
     const mentorId = mentorData.id || randomUUID();
-    const { data: mentor, error } = await this.db.from('Mentor').insert({ id: mentorId, ...mentorData, expertise: mentorData.expertise || [], isActive: mentorData.isActive !== undefined ? mentorData.isActive : true, isApproved: true, rating: mentorData.rating || 0, studentsMentored: mentorData.studentsMentored || 0 }).select().single();
-    if (error) throw error;
+    const rawExpertise = mentorData.expertise;
+    const expertise = Array.isArray(rawExpertise)
+      ? rawExpertise.map((e: any) => String(e).trim()).filter(Boolean)
+      : typeof rawExpertise === 'string'
+        ? rawExpertise.split(',').map((e) => e.trim()).filter(Boolean)
+        : ['Study Abroad & Loan Specialist'];
+
+    const now = new Date().toISOString();
+    const payload = {
+      id: mentorId,
+      name: mentorData.name.trim(),
+      email: cleanEmail,
+      phone: mentorData.phone?.trim() || null,
+      university: mentorData.university?.trim() || 'Partner University',
+      degree: mentorData.degree?.trim() || 'Alumni / Specialist',
+      country: mentorData.country?.trim() || 'Global',
+      category: mentorData.category?.trim() || null,
+      loanBank: mentorData.loanBank?.trim() || 'VidyaLoans Partner',
+      loanAmount: mentorData.loanAmount?.trim() || 'N/A',
+      loanType: mentorData.loanType?.trim() || null,
+      interestRate: mentorData.interestRate?.trim() || null,
+      bio: mentorData.bio?.trim() || 'Verified VidyaLoans study abroad and education loan mentor.',
+      expertise: expertise.length > 0 ? expertise : ['Study Abroad & Loan Specialist'],
+      linkedIn: mentorData.linkedIn?.trim() || null,
+      image: mentorData.image?.trim() || null,
+      isActive: mentorData.isActive !== undefined ? mentorData.isActive : true,
+      isApproved: mentorData.isApproved !== undefined ? mentorData.isApproved : true,
+      rating: mentorData.rating || 5.0,
+      studentsMentored: mentorData.studentsMentored || 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const { data: mentor, error } = await this.db.from('Mentor').insert(payload).select().single();
+    if (error) throw new BadRequestException(error.message || 'Failed to create mentor');
     return { success: true, message: 'Mentor created successfully', data: mentor };
   }
 
@@ -711,6 +760,11 @@ export class CommunityService {
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
     this.otpStore.set(cleanEmail, { otp, expiresAt, attempts: 0 });
 
+    await this.emailService.sendOtp(cleanEmail, otp, 'mentor', {
+      purpose: 'mentor_login',
+      expiryMinutes: 5,
+    });
+
     return {
       success: true,
       message: 'OTP sent to your email. Please check your inbox.',
@@ -755,7 +809,7 @@ export class CommunityService {
     if (!mentor) throw new NotFoundException('Mentor not found');
 
     const { data: bookings } = await this.db.from('MentorBooking').select('status').eq('mentorId', mentorId);
-    const stats = { total: 0, pending: 0, approved: 0, rejected: 0, completed: 0 };
+    const stats: Record<string, number> = { total: 0, pending: 0, confirmed: 0, approved: 0, rejected: 0, cancelled: 0, completed: 0 };
     (bookings || []).forEach((b: any) => { stats.total++; if (stats[b.status] !== undefined) stats[b.status]++; });
 
     return { success: true, data: { mentor, stats } };

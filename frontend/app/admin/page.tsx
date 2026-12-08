@@ -734,6 +734,7 @@ export default function AdminDashboardPage() {
     // Portal control - filter + bulk
     const [roleFilter, setRoleFilter] = useState("all");
     const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+    const [bulkUserActionLoading, setBulkUserActionLoading] = useState<boolean>(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(30);
     const [totalItems, setTotalItems] = useState(0);
@@ -750,7 +751,19 @@ export default function AdminDashboardPage() {
     const [recentActivity, setRecentActivity] = useState<any[]>([]);
     const [communityResources, setCommunityResources] = useState<any[]>([]);
     const [showMentorModal, setShowMentorModal] = useState(false);
-    const [mentorForm, setMentorForm] = useState({ name: "", email: "", university: "", country: "", expertise: "", bio: "" });
+    const [mentorForm, setMentorForm] = useState({
+        name: "",
+        email: "",
+        phone: "",
+        university: "",
+        degree: "",
+        country: "",
+        loanBank: "",
+        loanAmount: "",
+        expertise: "",
+        bio: "",
+        linkedIn: "",
+    });
     const [selectedMentorProfile, setSelectedMentorProfile] = useState<any | null>(null);
     const [showResourceModal, setShowResourceModal] = useState(false);
     const [resourceForm, setResourceForm] = useState({ title: "", type: "guide", description: "", fileUrl: "", isFeatured: false });
@@ -1092,6 +1105,10 @@ export default function AdminDashboardPage() {
     }, [roleFilter, lastSearchQuery, activeSection, searchQuery, filterStaff, filterStatus, filterBank, filterLoanType]);
 
     useEffect(() => {
+        setSelectedUsers([]);
+    }, [activeSection]);
+
+    useEffect(() => {
         if (activeSection === "overview") loadOverview();
         else loadData();
     }, [activeSection, loadOverview, loadData]);
@@ -1417,16 +1434,37 @@ export default function AdminDashboardPage() {
         if (!mentorForm.name.trim() || !mentorForm.email.trim()) return;
         setCommunitySubmitting(true);
         try {
+            const expertiseList = mentorForm.expertise
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
             await adminApi.createMentor({
                 name: mentorForm.name.trim(),
                 email: mentorForm.email.trim(),
-                university: mentorForm.university.trim() || undefined,
-                country: mentorForm.country.trim() || undefined,
-                expertise: mentorForm.expertise.trim() || "Study Abroad & Loan Specialist",
+                phone: mentorForm.phone.trim() || undefined,
+                university: mentorForm.university.trim() || "Partner University",
+                degree: mentorForm.degree.trim() || "Alumni / Specialist",
+                country: mentorForm.country.trim() || "Global",
+                loanBank: mentorForm.loanBank.trim() || "VidyaLoans Partner",
+                loanAmount: mentorForm.loanAmount.trim() || "N/A",
+                expertise: expertiseList.length > 0 ? expertiseList : ["Study Abroad & Loan Specialist"],
                 bio: mentorForm.bio.trim() || undefined,
+                linkedIn: mentorForm.linkedIn.trim() || undefined,
             });
             setShowMentorModal(false);
-            setMentorForm({ name: "", email: "", university: "", country: "", expertise: "", bio: "" });
+            setMentorForm({
+                name: "",
+                email: "",
+                phone: "",
+                university: "",
+                degree: "",
+                country: "",
+                loanBank: "",
+                loanAmount: "",
+                expertise: "",
+                bio: "",
+                linkedIn: "",
+            });
             await loadCommunityData();
         } catch (e: any) {
             alert("Failed to onboard specialist: " + (e?.message || "Unknown error"));
@@ -1871,10 +1909,11 @@ export default function AdminDashboardPage() {
         } finally { setUpdateLoading(false); }
     };
 
-    const handleOpenEmailModal = (user: any) => {
-        setEmailModalUser(user);
+    const handleOpenEmailModal = (user: any, bulkRecipients?: any[]) => {
+        const recipients = bulkRecipients && bulkRecipients.length > 1 ? bulkRecipients : undefined;
+        setEmailModalUser(recipients ? { ...user, bulkRecipients: recipients } : user);
         setEmailSubject(`Important update from VidyaLoans Admin regarding your account`);
-        setEmailContent(`Dear ${user.firstName || 'User'},\n\nWe are reaching out regarding your profile and active services on the VidyaLoans platform.\n\nPlease feel free to reply to this email or reach out to your assigned representative if you have any questions.\n\nBest regards,\nVidyaLoans Admin Team`);
+        setEmailContent(`Dear ${recipients ? 'Student' : (user.firstName || 'User')},\n\nWe are reaching out regarding your profile and active services on the VidyaLoans platform.\n\nPlease feel free to reply to this email or reach out to your assigned representative if you have any questions.\n\nBest regards,\nVidyaLoans Admin Team`);
     };
 
     const handleSelectTemplate = (type: string) => {
@@ -1908,16 +1947,40 @@ export default function AdminDashboardPage() {
 
         setSendingEmail(true);
         try {
-            const res: any = await adminApi.sendEmail({
-                to: emailModalUser.email,
-                subject: emailSubject.trim(),
-                content: emailContent.trim(),
-            });
-            if (res?.success) {
-                alert(`Email successfully dispatched to ${emailModalUser.email}!`);
-                setEmailModalUser(null);
+            const recipients: any[] = emailModalUser.bulkRecipients?.length
+                ? emailModalUser.bulkRecipients.filter((r: any) => r?.email)
+                : [emailModalUser];
+
+            if (recipients.length > 1) {
+                const results = await Promise.allSettled(
+                    recipients.map((r: any) =>
+                        adminApi.sendEmail({
+                            to: r.email,
+                            subject: emailSubject.trim(),
+                            content: emailContent.trim(),
+                        })
+                    )
+                );
+                const sent = results.filter((r) => r.status === "fulfilled" && (r.value as any)?.success).length;
+                const failed = recipients.length - sent;
+                alert(
+                    failed === 0
+                        ? `Email successfully dispatched to ${sent} selected users!`
+                        : `Dispatched to ${sent} users; ${failed} failed.`
+                );
+                if (sent > 0) setEmailModalUser(null);
             } else {
-                alert(res?.message || "Failed to send email");
+                const res: any = await adminApi.sendEmail({
+                    to: emailModalUser.email,
+                    subject: emailSubject.trim(),
+                    content: emailContent.trim(),
+                });
+                if (res?.success) {
+                    alert(`Email successfully dispatched to ${emailModalUser.email}!`);
+                    setEmailModalUser(null);
+                } else {
+                    alert(res?.message || "Failed to send email");
+                }
             }
         } catch (err: any) {
             alert("Error sending email: " + (err?.message || err));
@@ -1951,6 +2014,63 @@ export default function AdminDashboardPage() {
     // Bulk actions
     const toggleUserSelect = (id: string) => {
         setSelectedUsers(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+    };
+
+    const handleBulkDeleteUsers = async () => {
+        if (selectedUsers.length === 0) return;
+        const count = selectedUsers.length;
+        const confirmed = window.confirm(
+            `Are you sure you want to delete ${count} selected user${count > 1 ? 's' : ''}? This action cannot be undone.`
+        );
+        if (!confirmed) return;
+
+        setBulkUserActionLoading(true);
+        try {
+            const results = await Promise.allSettled(selectedUsers.map((id) => adminApi.deleteUser(id)));
+            const succeeded = results.filter((r) => r.status === "fulfilled").length;
+            const failed = results.length - succeeded;
+            alert(
+                failed === 0
+                    ? `Successfully deleted ${succeeded} user${succeeded > 1 ? 's' : ''}.`
+                    : `Deleted ${succeeded} user${succeeded > 1 ? 's' : ''}; ${failed} failed.`
+            );
+            setSelectedUsers([]);
+            loadData();
+        } catch (e: any) {
+            alert("Bulk delete failed: " + (e?.message || e));
+        } finally {
+            setBulkUserActionLoading(false);
+        }
+    };
+
+    const handleBulkExportUsers = () => {
+        const rows = (filteredData || []).filter((u: any) => selectedUsers.includes(u.id));
+        if (rows.length === 0) return;
+        const escapeCsv = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+        const headers = ["ID", "Name", "Email", "Mobile", "Role", "Status", "Created At"];
+        const lines = [
+            headers.join(","),
+            ...rows.map((u: any) =>
+                [
+                    u.id,
+                    `${u.firstName || ""} ${u.lastName || ""}`.trim(),
+                    u.email || "",
+                    u.mobile || u.phoneNumber || u.phone || "",
+                    u.role || "user",
+                    u.status || "active",
+                    u.createdAt || "",
+                ]
+                    .map(escapeCsv)
+                    .join(",")
+            ),
+        ];
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `selected-users-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
     };
 
     // ─── Filtering ─────────────────────────────────────────────────────────────
@@ -3432,18 +3552,53 @@ export default function AdminDashboardPage() {
                                             </div>
                                         )}
                                         {selectedUsers.length > 0 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    const firstSelected = (filteredData || []).find((u: any) => selectedUsers.includes(u.id));
-                                                    if (firstSelected) handleOpenEmailModal(firstSelected);
-                                                }}
-                                                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-semibold uppercase tracking-wider cursor-pointer shadow-xs transition-all flex items-center gap-1.5"
-                                                title="Send email to selected user"
-                                            >
-                                                <span className="material-symbols-outlined text-[13px]">mail</span>
-                                                Email ({selectedUsers.length})
-                                            </button>
+                                            <div className="flex items-center gap-1.5 flex-wrap bg-slate-100/90 border border-slate-200 rounded-md px-2 py-1">
+                                                <span className="text-[10px] font-bold text-slate-700 px-1">
+                                                    {selectedUsers.length} selected
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    disabled={bulkUserActionLoading}
+                                                    onClick={() => {
+                                                        const selectedList = (filteredData || []).filter((u: any) => selectedUsers.includes(u.id));
+                                                        if (selectedList.length > 0) handleOpenEmailModal(selectedList[0], selectedList);
+                                                    }}
+                                                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold uppercase tracking-wider cursor-pointer shadow-xs transition-all flex items-center gap-1"
+                                                    title="Send email to selected users"
+                                                >
+                                                    <span className="material-symbols-outlined text-[13px]">mail</span>
+                                                    Email
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={bulkUserActionLoading}
+                                                    onClick={handleBulkExportUsers}
+                                                    className="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 disabled:opacity-50 text-white rounded text-[10px] font-semibold uppercase tracking-wider cursor-pointer shadow-xs transition-all flex items-center gap-1"
+                                                    title="Export selected users to CSV"
+                                                >
+                                                    <span className="material-symbols-outlined text-[13px]">download</span>
+                                                    Export
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={bulkUserActionLoading}
+                                                    onClick={handleBulkDeleteUsers}
+                                                    className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold uppercase tracking-wider cursor-pointer shadow-xs transition-all flex items-center gap-1"
+                                                    title="Delete selected users"
+                                                >
+                                                    <span className="material-symbols-outlined text-[13px]">delete</span>
+                                                    {bulkUserActionLoading ? "Working..." : "Delete"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={bulkUserActionLoading}
+                                                    onClick={() => setSelectedUsers([])}
+                                                    className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 rounded transition-colors cursor-pointer"
+                                                    title="Clear selection"
+                                                >
+                                                    <span className="material-symbols-outlined text-[14px]">close</span>
+                                                </button>
+                                            </div>
                                         )}
                                     </div>
                                 </div>
@@ -3453,7 +3608,12 @@ export default function AdminDashboardPage() {
                                         <thead className="bg-slate-50 border-b border-slate-200 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
                                             <tr>
                                                 <th className="px-5 py-3 w-10">
-                                                    <input type="checkbox" onChange={e => setSelectedUsers(e.target.checked ? filteredData.map((u: any) => u.id) : [])} className="rounded border-slate-300" />
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={filteredData.length > 0 && filteredData.every((u: any) => selectedUsers.includes(u.id))}
+                                                        onChange={e => setSelectedUsers(e.target.checked ? filteredData.map((u: any) => u.id) : [])}
+                                                        className="rounded border-slate-300 cursor-pointer"
+                                                    />
                                                 </th>
                                                 <th className="px-5 py-3">User Identity</th>
                                                 {activeSection === "users_banks" && (
@@ -6535,17 +6695,17 @@ export default function AdminDashboardPage() {
                                                 </div>
                                             </>
                                         )}
-                                                <div className="pt-4 flex gap-4">
-                                                    <button type="button" onClick={() => setEditingUser(null)} className="flex-1 px-6 py-3 bg-slate-50 text-slate-400 rounded-lg font-black uppercase tracking-widest text-[10px] hover:bg-slate-100 hover:text-slate-600 transition-all border border-slate-100">Cancel</button>
-                                                    <button type="submit" disabled={updateLoading} className="flex-[2] bg-slate-900 text-white py-3 rounded-lg font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10 active:scale-95 transition-all">
-                                                        {updateLoading ? "SYNCING..." : "Commit Changes"}
-                                                    </button>
-                                                </div>
-                                        </form>
-                                    </div>
+                                        <div className="pt-4 flex gap-4">
+                                            <button type="button" onClick={() => setEditingUser(null)} className="flex-1 px-6 py-3 bg-slate-50 text-slate-400 rounded-lg font-black uppercase tracking-widest text-[10px] hover:bg-slate-100 hover:text-slate-600 transition-all border border-slate-100">Cancel</button>
+                                            <button type="submit" disabled={updateLoading} className="flex-[2] bg-slate-900 text-white py-3 rounded-lg font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-lg shadow-slate-900/10 active:scale-95 transition-all">
+                                                {updateLoading ? "SYNCING..." : "Commit Changes"}
+                                            </button>
+                                        </div>
+                                    </form>
                                 </div>
                             </div>
-                        )}
+                        </div>
+                    )}
 
                     {/* ─── Send Email Modal ─────────────────────────────────────────── */}
                     {emailModalUser && (
@@ -6587,15 +6747,20 @@ export default function AdminDashboardPage() {
                                             <div>
                                                 <div className="flex items-center gap-2">
                                                     <span className="text-xs font-bold text-slate-900">
-                                                        {emailModalUser.firstName} {emailModalUser.lastName}
+                                                        {emailModalUser.bulkRecipients?.length
+                                                            ? `${emailModalUser.bulkRecipients.length} Selected Users`
+                                                            : `${emailModalUser.firstName} ${emailModalUser.lastName}`}
                                                     </span>
                                                     <span className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                                                        {emailModalUser.role || 'user'}
+                                                        {emailModalUser.bulkRecipients?.length ? 'bulk' : (emailModalUser.role || 'user')}
                                                     </span>
                                                 </div>
                                                 <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
                                                     <span className="material-symbols-outlined text-[12px] text-slate-400">mail</span>
-                                                    {emailModalUser.email}
+                                                    {emailModalUser.bulkRecipients?.length
+                                                        ? emailModalUser.bulkRecipients.map((r: any) => r.email).slice(0, 2).join(", ") +
+                                                        (emailModalUser.bulkRecipients.length > 2 ? ` +${emailModalUser.bulkRecipients.length - 2} more` : "")
+                                                        : emailModalUser.email}
                                                 </div>
                                             </div>
                                         </div>

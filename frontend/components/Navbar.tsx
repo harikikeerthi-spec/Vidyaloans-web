@@ -35,11 +35,12 @@ const COLOR_CYCLE = [
     { color: "text-purple-600", bgColor: "bg-purple-500/10" },
 ];
 
-export default function Navbar() {
+export default function Navbar({ hideMegaMenu = false }: { hideMegaMenu?: boolean } = {}) {
     const { user, isAuthenticated, logout } = useAuth();
     const { settings } = useSiteSettings();
     const router = useRouter();
     const pathname = usePathname();
+    const isMentorPortal = hideMegaMenu || pathname === "/mentor" || pathname?.startsWith("/mentor/");
     const [scrolled, setScrolled] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -85,17 +86,24 @@ export default function Navbar() {
         let isMounted = true;
         const fetchPartners = async () => {
             try {
-                const res: any = await referenceApi.getBanks();
-                const list = res?.data || res || [];
+                type BankItem = {
+                    shortName?: string;
+                    name?: string;
+                    interestRateMin?: number | string;
+                    logoUrl?: string;
+                    logo?: string;
+                };
+                const res = (await referenceApi.getBanks()) as { data?: BankItem[] } | BankItem[];
+                const list = Array.isArray(res) ? res : (res?.data || []);
                 if (Array.isArray(list) && list.length > 0 && isMounted) {
-                    const mapped: DynamicPartner[] = list.map((b: any, idx: number) => {
+                    const mapped: DynamicPartner[] = list.map((b: BankItem, idx: number) => {
                         const style = COLOR_CYCLE[idx % COLOR_CYCLE.length];
                         const rateStr = b.interestRateMin ? `${b.interestRateMin}% p.a.` : "10.25% p.a.";
                         const slug = (b.shortName || b.name?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bank").toLowerCase();
                         const initials = (b.shortName ? b.shortName.slice(0, 2) : b.name?.slice(0, 2) || "BK").toUpperCase();
                         return {
                             slug,
-                            name: b.name,
+                            name: b.name || "Partner Bank",
                             rate: rateStr,
                             initials,
                             color: style.color,
@@ -148,58 +156,70 @@ export default function Navbar() {
         !(user.firstName?.trim() && user.lastName?.trim() && user.phoneNumber?.trim() && user.dateOfBirth?.trim())
     );
 
+    type UserWithExtras = NonNullable<typeof user> & {
+        applications?: unknown[];
+        loanApplications?: unknown[];
+        family?: unknown;
+        aadhaarOriginalName?: string;
+        nameAsInAadhaar?: string;
+    };
+
+    const userAny = user as UserWithExtras | null;
+    const hasUserApps = Boolean(
+        (userAny?.applications && userAny.applications.length > 0) ||
+        (userAny?.loanApplications && userAny.loanApplications.length > 0)
+    );
+
     useEffect(() => {
-        if (isAuthenticated && user?.id && !isUserDetailsPage && !isIncompleteStudent) {
-            const hasUserApps = !!((user as any)?.applications && ((user as any).applications as any[]).length > 0) || !!((user as any)?.loanApplications && ((user as any).loanApplications as any[]).length > 0);
-            if (hasUserApps) {
-                setHasApplied(true);
-            }
-
-            const checkApplication = async () => {
-                let hasRecentLocal = false;
-                try {
-                    if (localStorage.getItem('has_applied_loan')) {
-                        localStorage.removeItem('has_applied_loan');
-                    }
-                    const raw = localStorage.getItem('recent_application_submitted');
-                    if (raw) {
-                        const parsed = JSON.parse(raw);
-                        if ((parsed.userId === user.id || (user?.email && parsed.email === user.email)) && (Date.now() - (parsed.timestamp || 0)) < 2592000000) {
-                            hasRecentLocal = true;
-                        }
-                    }
-                } catch { }
-
-                if (hasRecentLocal) setHasApplied(true);
-
-                try {
-                    const res = await authApi.getDashboardData(user.id) as any;
-                    const apps = res?.data?.applications || [];
-                    const isApplied = apps.length > 0 || hasRecentLocal || hasUserApps;
-                    setHasApplied(isApplied);
-                } catch (err) {
-                    console.error("Navbar failed to check application status:", err);
-                    setHasApplied(hasRecentLocal || hasUserApps);
-                }
-            };
-            checkApplication();
-
-            const handleDataChange = () => checkApplication();
-            window.addEventListener('dashboard-data-changed', handleDataChange);
-            return () => {
-                window.removeEventListener('dashboard-data-changed', handleDataChange);
-            };
-        } else {
-            setHasApplied(false);
+        if (!isAuthenticated || !user?.id || isUserDetailsPage || isIncompleteStudent) {
+            return;
         }
-    }, [isAuthenticated, user?.id, isUserDetailsPage, isIncompleteStudent]);
+
+        let cancelled = false;
+        const checkApplication = async () => {
+            let hasRecentLocal = false;
+            try {
+                if (localStorage.getItem('has_applied_loan')) {
+                    localStorage.removeItem('has_applied_loan');
+                }
+                const raw = localStorage.getItem('recent_application_submitted');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if ((parsed.userId === user.id || (user.email && parsed.email === user.email)) && (Date.now() - (parsed.timestamp || 0)) < 2592000000) {
+                        hasRecentLocal = true;
+                    }
+                }
+            } catch { }
+
+            if (!cancelled && hasRecentLocal) setHasApplied(true);
+
+            try {
+                const res = (await authApi.getDashboardData(user.id)) as { data?: { applications?: unknown[] } };
+                const apps = res?.data?.applications || [];
+                const isApplied = apps.length > 0 || hasRecentLocal || hasUserApps;
+                if (!cancelled) setHasApplied(isApplied);
+            } catch (err) {
+                console.error("Navbar failed to check application status:", err);
+                if (!cancelled) setHasApplied(hasRecentLocal || hasUserApps);
+            }
+        };
+        void checkApplication();
+
+        const handleDataChange = () => { void checkApplication(); };
+        window.addEventListener('dashboard-data-changed', handleDataChange);
+        return () => {
+            cancelled = true;
+            window.removeEventListener('dashboard-data-changed', handleDataChange);
+        };
+    }, [isAuthenticated, user?.id, user?.email, hasUserApps, isUserDetailsPage, isIncompleteStudent]);
+
+    const effectiveHasApplied = isAuthenticated ? (hasApplied || hasUserApps) : false;
 
     const handleLogout = () => {
         logout();
         router.push("/login");
     };
 
-    const userAny = user as any;
     const rawFamily = userAny?.family;
     const parsedFamily = typeof rawFamily === 'string' ? (() => { try { return JSON.parse(rawFamily); } catch { return {}; } })() : (rawFamily || {});
 
@@ -209,8 +229,8 @@ export default function Navbar() {
             user.passportOriginalName ||
             user.nameAsInPassport ||
             parsedFamily.passportOriginalName ||
-            userAny.aadhaarOriginalName ||
-            userAny.nameAsInAadhaar ||
+            userAny?.aadhaarOriginalName ||
+            userAny?.nameAsInAadhaar ||
             parsedFamily.aadhaarOriginalName ||
             (user.firstName && user.lastName
                 ? `${user.firstName} ${user.lastName}`
@@ -256,6 +276,11 @@ export default function Navbar() {
                         <div className="hidden lg:flex items-center gap-2 text-xs font-semibold text-purple-700 bg-purple-50 px-3.5 py-1.5 rounded-full border border-purple-100">
                             <span className="material-symbols-outlined text-sm" aria-hidden="true">badge</span>
                             <span>Profile Setup In Progress</span>
+                        </div>
+                    ) : isMentorPortal ? (
+                        <div className="hidden lg:flex items-center gap-2 text-xs font-semibold text-purple-700 bg-white/70 backdrop-blur-sm px-3.5 py-1.5 rounded-full border border-purple-200/80 shadow-2xs">
+                            <span className="material-symbols-outlined text-sm" aria-hidden="true">school</span>
+                            <span>Mentor Portal</span>
                         </div>
                     ) : (
                         <div ref={navRef} className="hidden lg:flex items-center gap-1">
@@ -450,7 +475,7 @@ export default function Navbar() {
 
                 {/* Right side */}
                 <div className="flex items-center gap-4">
-                    {!isAuthenticated ? (
+                    {isMentorPortal ? null : !isAuthenticated ? (
                         <div className="flex items-center gap-3">
                             <Link
                                 href="/login"
@@ -528,7 +553,7 @@ export default function Navbar() {
                             </div>
 
                             {/* 3D Apply Now Button */}
-                            {!hasApplied && !isUserDetailsPage && !isIncompleteStudent && (
+                            {!effectiveHasApplied && !isUserDetailsPage && !isIncompleteStudent && (
                                 <Link
                                     href="/apply-loan"
                                     className="relative px-5 py-2.5 bg-gradient-to-r from-[#7c3aed] via-[#a855f7] to-[#f43f5e] text-white text-[11px] font-extrabold uppercase tracking-widest rounded-full shadow-[0_4px_0_#4c1d95] hover:shadow-[0_8px_20px_rgba(124,58,237,0.35),0_6px_0_#4c1d95] border-t border-white/20 translate-y-0 hover:-translate-y-1 hover:brightness-105 active:translate-y-0.5 active:shadow-none transition-all duration-150 ease-out cursor-pointer select-none"
@@ -560,6 +585,12 @@ export default function Navbar() {
                                 Complete your profile details to unlock all services
                             </div>
                             <button onClick={handleLogout} className="text-left text-red-500 font-bold text-sm py-2">Sign Out</button>
+                        </>
+                    ) : isMentorPortal ? (
+                        <>
+                            <MobileLink href="/" label="Home" onClick={() => setMobileOpen(false)} />
+                            <MobileLink href="/community/mentors" label="Public Mentors" onClick={() => setMobileOpen(false)} />
+                            <MobileLink href="/community/discussions" label="Community Forum" onClick={() => setMobileOpen(false)} />
                         </>
                     ) : (
                         <>

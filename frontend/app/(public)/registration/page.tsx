@@ -338,6 +338,9 @@ function RegistrationContent() {
                     <StudentEmailOtpVerifier
                       email={formData.email}
                       verificationToken={emailVerificationToken}
+                      createUserOnVerify
+                      name={formData.name}
+                      phone={formData.phone}
                       onVerified={(tok) => {
                         setEmailVerificationToken(tok);
                         setErrorMsg("");

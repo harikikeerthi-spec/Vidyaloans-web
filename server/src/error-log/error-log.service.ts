@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { IsOptional, IsString, IsInt, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PrismaService } from '../prisma/prisma.service';
 import { sanitizePayload, computeFingerprint } from '../common/utils/sanitize-payload.util';
 
@@ -19,16 +21,52 @@ export class CaptureErrorDto {
 }
 
 export class ErrorLogQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   limit?: number;
+
+  @IsOptional()
+  @IsString()
   search?: string;
+
+  @IsOptional()
+  @IsString()
   level?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
   statusCode?: number;
+
+  @IsOptional()
   isResolved?: boolean | string;
+
+  @IsOptional()
+  @IsString()
   source?: string;
+
+  @IsOptional()
+  @IsString()
   startDate?: string;
+
+  @IsOptional()
+  @IsString()
   endDate?: string;
+
+  @IsOptional()
+  @IsString()
   sortBy?: 'lastSeenAt' | 'occurrences' | 'createdAt';
+
+  @IsOptional()
+  @IsString()
   sortOrder?: 'asc' | 'desc';
 }
 
@@ -224,6 +262,8 @@ export class ErrorLogService {
 
     const [
       totalUnresolved,
+      totalResolved,
+      totalLogs,
       criticalCount,
       todayCount,
       weekCount,
@@ -234,6 +274,10 @@ export class ErrorLogService {
       (this.prisma as any).errorLog.count({
         where: { isResolved: false },
       }),
+      (this.prisma as any).errorLog.count({
+        where: { isResolved: true },
+      }),
+      (this.prisma as any).errorLog.count(),
       (this.prisma as any).errorLog.count({
         where: {
           isResolved: false,
@@ -287,6 +331,8 @@ export class ErrorLogService {
 
     return {
       totalUnresolved,
+      totalResolved,
+      totalLogs,
       criticalCount,
       todayCount,
       weekCount,

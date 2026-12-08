@@ -705,12 +705,16 @@ export const authApi = {
             body: JSON.stringify({ email }),
         }),
 
-    verifyStudentEmailOtp: (email: string, otp: string) =>
-        apiFetch<{ success: boolean; email?: string; emailVerificationToken?: string; message?: string }>(
+    verifyStudentEmailOtp: (
+        email: string,
+        otp: string,
+        options?: { createUser?: boolean; name?: string; phone?: string },
+    ) =>
+        apiFetch<{ success: boolean; email?: string; emailVerificationToken?: string; userCreated?: boolean; userId?: string; message?: string }>(
             `${API_URL}/auth/student-email/verify-otp`,
             {
                 method: "POST",
-                body: JSON.stringify({ email, otp }),
+                body: JSON.stringify({ email, otp, ...options }),
             },
         ),
 
@@ -964,6 +968,81 @@ export const communityApi = {
         if (params?.limit) q.set('limit', String(params.limit));
         return apiFetch(`${API_URL}/community/stories?${q.toString()}`);
     },
+
+    bookMentorSession: (
+        mentorId: string,
+        data: {
+            studentName: string;
+            studentEmail: string;
+            studentPhone?: string;
+            preferredDate: string;
+            preferredTime: string;
+            message?: string;
+        },
+    ) =>
+        apiFetch<{ success: boolean; message?: string; data?: any }>(
+            `${API_URL}/community/mentors/${encodeURIComponent(mentorId)}/book`,
+            {
+                method: "POST",
+                body: JSON.stringify(data),
+            },
+        ),
+
+    // Mentor Dashboard Auth & Operations
+    requestMentorOtp: (email: string) =>
+        apiFetch<{ success: boolean; message?: string; data?: { email: string; expiresIn: number } }>(
+            `${API_URL}/community/mentor/request-otp`,
+            {
+                method: "POST",
+                body: JSON.stringify({ email }),
+            },
+        ),
+
+    verifyMentorOtp: (email: string, otp: string) =>
+        apiFetch<{ success: boolean; message?: string; data?: any }>(
+            `${API_URL}/community/mentor/verify-otp`,
+            {
+                method: "POST",
+                body: JSON.stringify({ email, otp }),
+            },
+        ),
+
+    getMentorProfile: (mentorId: string) =>
+        apiFetch<{ success: boolean; data?: { mentor: any; stats: Record<string, number> } }>(
+            `${API_URL}/community/mentor/profile/${encodeURIComponent(mentorId)}`,
+        ),
+
+    getMentorBookings: (mentorId: string, params?: { status?: string; limit?: number; offset?: number }) => {
+        const q = new URLSearchParams();
+        if (params?.status) q.set('status', params.status);
+        if (params?.limit) q.set('limit', String(params.limit));
+        if (params?.offset) q.set('offset', String(params.offset));
+        const qs = q.toString();
+        return apiFetch<{ success: boolean; data?: any[]; pagination?: any }>(
+            `${API_URL}/community/mentor/${encodeURIComponent(mentorId)}/bookings${qs ? `?${qs}` : ''}`,
+        );
+    },
+
+    updateMentorBookingStatus: (mentorId: string, bookingId: string, status: string) =>
+        apiFetch<{ success: boolean; message?: string; data?: any }>(
+            `${API_URL}/community/mentor/${encodeURIComponent(mentorId)}/bookings/${encodeURIComponent(bookingId)}`,
+            {
+                method: "PUT",
+                body: JSON.stringify({ status }),
+            },
+        ),
+
+    updateMentorProfile: (
+        mentorId: string,
+        data: { phone?: string; bio?: string; expertise?: string[]; linkedIn?: string; image?: string; isActive?: boolean },
+    ) =>
+        apiFetch<{ success: boolean; message?: string; data?: any }>(
+            `${API_URL}/community/mentor/${encodeURIComponent(mentorId)}/profile`,
+            {
+                method: "PUT",
+                body: JSON.stringify(data),
+            },
+        ),
 };
 
 // ─── Explore ─────────────────────────────────────────────────────────

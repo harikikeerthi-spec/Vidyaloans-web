@@ -189,6 +189,18 @@ export default function CommunityHubPage() {
                             >
                                 Browse Discussions →
                             </Link>
+                            <Link
+                                href="/community/mentors"
+                                className="px-6 py-3 bg-white border border-purple-200 rounded-lg text-[#6605c7] font-bold text-xs hover:bg-purple-50 transition-all shadow-sm"
+                            >
+                                Ask Mentors →
+                            </Link>
+                            <Link
+                                href="/mentor"
+                                className="px-6 py-3 bg-slate-900 rounded-lg text-white font-bold text-xs hover:bg-slate-800 transition-all shadow-sm"
+                            >
+                                Mentor Dashboard
+                            </Link>
                         </div>
                     </section>
 

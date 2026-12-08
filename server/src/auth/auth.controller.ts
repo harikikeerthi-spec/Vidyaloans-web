@@ -1150,8 +1150,14 @@ export class AuthController {
    */
   @Post('student-email/verify-otp')
   @Throttle({ default: { limit: 15, ttl: 60000 } })
-  async verifyStudentVerificationOtp(@Body() body: { email: string; otp: string }) {
-    return this.authService.verifyStudentVerificationOtp(body?.email, body?.otp);
+  async verifyStudentVerificationOtp(
+    @Body() body: { email: string; otp: string; createUser?: boolean; name?: string; phone?: string },
+  ) {
+    return this.authService.verifyStudentVerificationOtp(body?.email, body?.otp, {
+      createUser: body?.createUser,
+      name: body?.name,
+      phone: body?.phone,
+    });
   }
 
   /**

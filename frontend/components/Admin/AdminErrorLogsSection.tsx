@@ -60,6 +60,8 @@ interface ErrorLogItem {
 
 interface ErrorStats {
   totalUnresolved: number;
+  totalResolved?: number;
+  totalLogs?: number;
   criticalCount: number;
   todayCount: number;
   weekCount: number;
@@ -105,8 +107,8 @@ export default function AdminErrorLogsSection({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [resolutionNoteInput, setResolutionNoteInput] = useState("");
 
-  // Auto-refresh interval (seconds: 0 = off, 15, 30, 60)
-  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(0);
+  // Auto-refresh interval (seconds: 0 = off, 10, 30, 60)
+  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(30);
 
   // Debounce search
   useEffect(() => {
@@ -192,6 +194,7 @@ export default function AdminErrorLogsSection({
   }, [fetchStats]);
 
   useEffect(() => {
+    setSelectedIds([]);
     fetchLogs();
   }, [fetchLogs]);
 
@@ -396,7 +399,22 @@ export default function AdminErrorLogsSection({
       {/* ─── Metric Stat Cards ────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Unresolved Issues */}
-        <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm hover:border-rose-300 transition-colors">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("unresolved");
+            setLevelFilter("all");
+            setStatusCodeFilter("all");
+            setSourceFilter("all");
+            setTimeFilter("all");
+            setPage(1);
+          }}
+          className={`text-left bg-white border p-5 rounded-xl shadow-sm hover:border-rose-300 transition-all cursor-pointer ${
+            statusFilter === "unresolved" && statusCodeFilter === "all" && timeFilter === "all"
+              ? "border-rose-300 ring-1 ring-rose-200"
+              : "border-slate-200"
+          }`}
+        >
           <div className="flex justify-between items-start mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Unresolved Issues</span>
             <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600">
@@ -412,10 +430,22 @@ export default function AdminErrorLogsSection({
           <p className="text-[11px] text-slate-400 mt-2 flex items-center gap-1">
             <Clock className="w-3 h-3" /> Active exceptions requiring developer triage
           </p>
-        </div>
+        </button>
 
         {/* Critical Failures (5xx) */}
-        <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm hover:border-amber-300 transition-colors">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("unresolved");
+            setStatusCodeFilter((prev) => (prev === "500" ? "all" : "500"));
+            setPage(1);
+          }}
+          className={`text-left bg-white border p-5 rounded-xl shadow-sm hover:border-amber-300 transition-all cursor-pointer ${
+            statusCodeFilter === "500"
+              ? "border-amber-400 ring-1 ring-amber-200"
+              : "border-slate-200"
+          }`}
+        >
           <div className="flex justify-between items-start mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Critical (5xx) Crashes</span>
             <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
@@ -431,10 +461,22 @@ export default function AdminErrorLogsSection({
           <p className="text-[11px] text-slate-400 mt-2 flex items-center gap-1">
             <Terminal className="w-3 h-3" /> HTTP 500 or fatal unhandled exceptions
           </p>
-        </div>
+        </button>
 
         {/* 24-Hour Volume */}
-        <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm hover:border-indigo-300 transition-colors">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("all");
+            setTimeFilter((prev) => (prev === "24h" ? "all" : "24h"));
+            setPage(1);
+          }}
+          className={`text-left bg-white border p-5 rounded-xl shadow-sm hover:border-indigo-300 transition-all cursor-pointer ${
+            timeFilter === "24h"
+              ? "border-indigo-400 ring-1 ring-indigo-200"
+              : "border-slate-200"
+          }`}
+        >
           <div className="flex justify-between items-start mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">24-Hour Activity</span>
             <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
@@ -450,10 +492,22 @@ export default function AdminErrorLogsSection({
           <p className="text-[11px] text-slate-400 mt-2 flex items-center gap-1">
             <Clock className="w-3 h-3" /> Unique error fingerprints seen in last 24h
           </p>
-        </div>
+        </button>
 
         {/* 7-Day Total & Mini Trend */}
-        <div className="bg-white border border-slate-200 p-5 rounded-xl shadow-sm hover:border-slate-300 transition-colors">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("all");
+            setTimeFilter((prev) => (prev === "7d" ? "all" : "7d"));
+            setPage(1);
+          }}
+          className={`text-left bg-white border p-5 rounded-xl shadow-sm hover:border-slate-300 transition-all cursor-pointer ${
+            timeFilter === "7d"
+              ? "border-slate-400 ring-1 ring-slate-200"
+              : "border-slate-200"
+          }`}
+        >
           <div className="flex justify-between items-start mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">7-Day Total</span>
             <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-600">
@@ -486,7 +540,7 @@ export default function AdminErrorLogsSection({
           ) : (
             <p className="text-[11px] text-slate-400 mt-2">No historical telemetry</p>
           )}
-        </div>
+        </button>
       </div>
 
       {/* ─── Filter & Search Toolbar ──────────────────────────────────────── */}
@@ -532,26 +586,26 @@ export default function AdminErrorLogsSection({
                 setStatusFilter("resolved");
                 setPage(1);
               }}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
                 statusFilter === "resolved"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              Resolved
+              Resolved ({stats?.totalResolved ?? 0})
             </button>
             <button
               onClick={() => {
                 setStatusFilter("all");
                 setPage(1);
               }}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
                 statusFilter === "all"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              All Logs
+              All Logs ({stats?.totalLogs ?? 0})
             </button>
           </div>
         </div>
@@ -633,6 +687,29 @@ export default function AdminErrorLogsSection({
               <option value="30d">Past 30 Days</option>
             </select>
           </div>
+
+          {(search.trim() ||
+            levelFilter !== "all" ||
+            statusCodeFilter !== "all" ||
+            sourceFilter !== "all" ||
+            timeFilter !== "all") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setDebouncedSearch("");
+                setLevelFilter("all");
+                setStatusCodeFilter("all");
+                setSourceFilter("all");
+                setTimeFilter("all");
+                setPage(1);
+              }}
+              className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              Reset Filters
+            </button>
+          )}
 
           {/* Sort By Filter */}
           <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 ml-auto">

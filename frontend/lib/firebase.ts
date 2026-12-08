@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
 
 // Firebase configuration using environment variables
 // Ensure these are set in your .env.local file
@@ -36,4 +36,4 @@ if (isConfigValid) {
   auth = null; 
 }
 
-export { auth, googleProvider };
+export { auth, googleProvider, RecaptchaVerifier, signInWithPhoneNumber };

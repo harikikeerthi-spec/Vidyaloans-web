@@ -853,6 +853,7 @@ export class AuthService {
         refresh_token: tokens.refresh_token,
         userId: user.id,
         id: user.id,
+        email: user.email,
         user: {
           id: user.id,
           email: user.email,
@@ -900,6 +901,7 @@ export class AuthService {
             const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
             decodedToken = {
               email: payload.email,
+              phone_number: payload.phone_number,
               name: payload.name || payload.email?.split('@')[0] || 'User',
               picture: payload.picture || null,
             };
@@ -921,35 +923,53 @@ export class AuthService {
         decodedToken = await this.firebaseAuthService.verifyToken(idToken);
       }
 
-      const { email, name, picture } = decodedToken;
+      const { email, phone_number, name, picture } = decodedToken;
 
-      if (!email) {
-        throw new UnauthorizedException('Firebase token does not contain an email');
+      if (!email && !phone_number) {
+        throw new UnauthorizedException('Firebase token does not contain an email or phone number');
       }
 
-      const disposableCheck = await this.siteSettingsService.checkDisposableEmail(email);
-      if (disposableCheck.blocked) {
-        throw new UnauthorizedException(
-          disposableCheck.reason || 'Temporary or disposable email addresses are not allowed. Please use your official personal email.'
-        );
+      let user: any = null;
+      if (email) {
+        const disposableCheck = await this.siteSettingsService.checkDisposableEmail(email);
+        if (disposableCheck.blocked) {
+          throw new UnauthorizedException(
+            disposableCheck.reason || 'Temporary or disposable email addresses are not allowed. Please use your official personal email.'
+          );
+        }
+        user = await this.usersService.findOne(email);
+      } else if (phone_number) {
+        user = await this.usersService.findByMobile(phone_number);
       }
 
-      // Find or create user
-      let user = await this.usersService.findOne(email);
       const isNewUser = !user;
 
       if (!user) {
-        // Extract names from Firebase 'name' field if possible
-        const nameParts = name ? name.split(' ') : [];
-        const firstName = nameParts[0] || 'User';
-        const lastName = nameParts.slice(1).join(' ') || '';
+        if (email) {
+          // Extract names from Firebase 'name' field if possible
+          const nameParts = name ? name.split(' ') : [];
+          const firstName = nameParts[0] || 'User';
+          const lastName = nameParts.slice(1).join(' ') || '';
 
-        user = await this.usersService.create({
-          email,
-          firstName,
-          lastName,
-        });
-        console.log(`[AuthService] New Firebase user created: ${email}`);
+          user = await this.usersService.create({
+            email,
+            firstName,
+            lastName,
+          });
+          console.log(`[AuthService] New Firebase user created: ${email}`);
+        } else if (phone_number) {
+          const digits = String(phone_number).replace(/\D/g, '');
+          const localMobile = digits.length > 10 && digits.startsWith('91') ? digits.slice(2) : digits;
+          const syntheticEmail = `phone_${digits || Date.now()}@phone.vidyaloans.in`;
+          user = await this.usersService.create({
+            email: syntheticEmail,
+            firstName: 'User',
+            lastName: '',
+            phoneNumber: phone_number,
+            mobile: localMobile || digits,
+          });
+          console.log(`[AuthService] New Firebase phone user created: ${phone_number}`);
+        }
 
         // NOTE: Welcome email fires from updateUserDetails (after /user-details form),
         // so it contains their real name. Skip it here for Firebase users too.
@@ -989,6 +1009,7 @@ export class AuthService {
         refresh_token: tokens.refresh_token,
         userId: user.id,
         id: user.id,
+        email: user.email,
         user: {
           id: user.id,
           email: user.email,
@@ -1695,7 +1716,11 @@ export class AuthService {
    * Verify the 6-digit OTP for student email verification and issue a short-lived
    * signed token required by student-creation endpoints.
    */
-  async verifyStudentVerificationOtp(email: string, otp: string) {
+  async verifyStudentVerificationOtp(
+    email: string,
+    otp: string,
+    options?: { createUser?: boolean; name?: string; phone?: string },
+  ) {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanOtp = (otp || '').trim();
     if (!cleanEmail || !cleanOtp) {
@@ -1720,6 +1745,43 @@ export class AuthService {
 
     this.studentEmailOtpStore.delete(cleanEmail);
 
+    let createdUserId: string | undefined;
+    let userCreated = false;
+
+    if (options?.createUser) {
+      const existingUser = await this.usersService.findOne(cleanEmail);
+      if (existingUser) {
+        createdUserId = existingUser.id;
+      } else {
+        const nameParts = (options.name || '').trim().split(/\s+/).filter(Boolean);
+        const firstName = nameParts[0] || 'Student';
+        const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
+        const rawDigits = String(options.phone || '').replace(/\D/g, '');
+        const cleanPhone =
+          rawDigits.length === 12 && rawDigits.startsWith('91') ? rawDigits.slice(2) : rawDigits;
+
+        const newUser = await this.usersService.create({
+          email: cleanEmail,
+          firstName,
+          lastName,
+          mobile: cleanPhone || undefined,
+          phoneNumber: cleanPhone || undefined,
+          role: 'student',
+        });
+        createdUserId = newUser?.id;
+        userCreated = true;
+
+        try {
+          await this.emailService.sendWelcomeEmail(cleanEmail, firstName, lastName);
+        } catch (emailErr: any) {
+          console.warn(
+            `[AuthService.verifyStudentVerificationOtp] Welcome email failed for ${cleanEmail}:`,
+            emailErr?.message || emailErr,
+          );
+        }
+      }
+    }
+
     const emailVerificationToken = this.jwtService.sign(
       { email: cleanEmail, purpose: 'student_creation' },
       { expiresIn: '15m' },
@@ -1729,6 +1791,8 @@ export class AuthService {
       success: true,
       email: cleanEmail,
       emailVerificationToken,
+      userCreated,
+      userId: createdUserId,
       message: 'Student email verified successfully',
     };
   }

@@ -91,7 +91,7 @@ const EVVGradientAreaChart: React.FC<{ metrics: MonthlyMetric[] }> = ({ metrics 
       if (!isNaN(d.getTime())) {
         return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
       }
-    } catch {}
+    } catch { }
     return label;
   };
 
@@ -119,8 +119,8 @@ const EVVGradientAreaChart: React.FC<{ metrics: MonthlyMetric[] }> = ({ metrics 
                 points[hoveredIdx].x < width * 0.22
                   ? "translate(4%, -118%)"
                   : points[hoveredIdx].x > width * 0.78
-                  ? "translate(-104%, -118%)"
-                  : "translate(-50%, -118%)",
+                    ? "translate(-104%, -118%)"
+                    : "translate(-50%, -118%)",
             }}
           >
             <div className="bg-[#1E293B]/95 backdrop-blur-[4px] text-white rounded-[8px] p-2.5 px-3.5 shadow-xl border border-white/10 space-y-1 select-none min-w-[135px]">
@@ -243,9 +243,8 @@ const EVVGradientAreaChart: React.FC<{ metrics: MonthlyMetric[] }> = ({ metrics 
                 x={pt.x}
                 y={height - paddingBottom + 20}
                 textAnchor="middle"
-                className={`font-sans text-[11px] font-medium uppercase tracking-wider transition-colors duration-150 ${
-                  isHovered ? "fill-[#4F46E5] font-semibold" : "fill-[#94A3B8]"
-                }`}
+                className={`font-sans text-[11px] font-medium uppercase tracking-wider transition-colors duration-150 ${isHovered ? "fill-[#4F46E5] font-semibold" : "fill-[#94A3B8]"
+                  }`}
               >
                 {pt.metric.label}
               </text>
@@ -585,8 +584,8 @@ export const EVVTestAgent: React.FC<{
       activeTransactions.length > 0
         ? activeTransactions
         : evvResult?.transactions && evvResult.transactions.length > 0
-        ? evvResult.transactions
-        : [];
+          ? evvResult.transactions
+          : [];
     if (txs.length === 0) {
       txs = synthesizeTransactionsFromSnapshotsOrMetrics();
       if (txs.length > 0) {
@@ -1077,7 +1076,7 @@ export const EVVTestAgent: React.FC<{
                 changePercent: s.changePercent,
               }));
             }
-          } catch {}
+          } catch { }
         }
         if (dynamicSnapshots.length === 0) {
           dynamicSnapshots = synthesizeSnapshotsFromMetrics(formattedMetrics);
@@ -1090,7 +1089,7 @@ export const EVVTestAgent: React.FC<{
               ? JSON.parse(application.evvWeightBreakdown)
               : application.evvWeightBreakdown;
             sixComponentData = wb?.sixComponents || null;
-          } catch {}
+          } catch { }
         }
 
         setEvvResult({
@@ -1140,10 +1139,10 @@ export const EVVTestAgent: React.FC<{
   useEffect(() => {
     return () => {
       if (pendingStatementId && !evvResult) {
-        statementApi.purgeTempArtifacts(pendingStatementId).catch(() => {});
+        statementApi.purgeTempArtifacts(pendingStatementId).catch(() => { });
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingStatementId]);
 
   // File selection handler (Supports PDF & CSV)
@@ -1625,844 +1624,836 @@ export const EVVTestAgent: React.FC<{
       {!evvResult ? (
         <div className="space-y-6">
           {/* Uploaded Bank Statements List Section */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
-            <span className="material-symbols-outlined text-violet-600 text-base">account_balance</span>
-            Uploaded Bank Statements (Student & Co-Applicant)
-          </h3>
-          <span className="px-2.5 py-1 bg-violet-100/70 border border-violet-200 text-violet-800 text-[10px] font-black uppercase tracking-wider rounded-full font-mono">
-            {statementDocs.length} {statementDocs.length === 1 ? "Statement" : "Statements"}
-          </span>
-        </div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                <span className="material-symbols-outlined text-violet-600 text-base">account_balance</span>
+                Uploaded Bank Statements (Student & Co-Applicant)
+              </h3>
+              <span className="px-2.5 py-1 bg-violet-100/70 border border-violet-200 text-violet-800 text-[10px] font-black uppercase tracking-wider rounded-full font-mono">
+                {statementDocs.length} {statementDocs.length === 1 ? "Statement" : "Statements"}
+              </span>
+            </div>
 
-        {statementDocs.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3.5">
-            {statementDocs.map((doc: any, index: number) => {
-              const docId = doc.id || doc._id || doc.docType || index.toString();
-              const isSelected = activeDocId === docId;
-              const isCalculating = calculatingDocId === docId;
-              const isDeleting = deletingDocId === docId;
-              const docTypeLower = (doc.docType || doc.type || '').toLowerCase();
-              const isCoApplicantDoc = docTypeLower.includes('coapplicant') || (doc.docName || '').toLowerCase().includes('co-applicant');
-              const rawName = doc.docName || doc.fileName || doc.originalName || doc.docType || `Bank Statement ${index + 1}.pdf`;
-              const name = rawName === 'bank_statement'
-                ? 'Student Bank Statement'
-                : rawName === 'coapplicant_bank_statement'
-                ? 'Co-Applicant Bank Statement'
-                : rawName;
-              const formattedDate = doc.updatedAt || doc.createdAt
-                ? new Date(doc.updatedAt || doc.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                : "Recently Uploaded";
+            {statementDocs.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3.5">
+                {statementDocs.map((doc: any, index: number) => {
+                  const docId = doc.id || doc._id || doc.docType || index.toString();
+                  const isSelected = activeDocId === docId;
+                  const isCalculating = calculatingDocId === docId;
+                  const isDeleting = deletingDocId === docId;
+                  const docTypeLower = (doc.docType || doc.type || '').toLowerCase();
+                  const isCoApplicantDoc = docTypeLower.includes('coapplicant') || (doc.docName || '').toLowerCase().includes('co-applicant');
+                  const rawName = doc.docName || doc.fileName || doc.originalName || doc.docType || `Bank Statement ${index + 1}.pdf`;
+                  const name = rawName === 'bank_statement'
+                    ? 'Student Bank Statement'
+                    : rawName === 'coapplicant_bank_statement'
+                      ? 'Co-Applicant Bank Statement'
+                      : rawName;
+                  const formattedDate = doc.updatedAt || doc.createdAt
+                    ? new Date(doc.updatedAt || doc.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    : "Recently Uploaded";
 
-              return (
-                <div
-                  key={docId}
-                  className={`bg-gradient-to-r from-violet-50/40 via-white to-purple-50/20 border transition-all duration-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${
-                    isSelected ? "border-violet-500 ring-2 ring-violet-500/20 bg-violet-50/60" : "border-violet-100 hover:border-violet-200"
-                  }`}
-                >
-                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                    <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
-                      <span className="material-symbols-outlined text-2xl">picture_as_pdf</span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-xs font-black text-slate-900 truncate max-w-[220px] sm:max-w-[320px]">
-                          {name}
-                        </h4>
-                        <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md border ${
-                          isCoApplicantDoc
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
-                            : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        }`}>
-                          {isCoApplicantDoc ? 'Co-Applicant' : 'Student'}
-                        </span>
-                        <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-blue-700 text-[9px] font-black uppercase tracking-wider rounded-md">
-                          AWS S3
-                        </span>
-                        {doc.status && (
-                          <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md border ${
-                            doc.status === 'verified' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'
-                          }`}>
-                            {doc.status}
+                  return (
+                    <div
+                      key={docId}
+                      className={`bg-gradient-to-r from-violet-50/40 via-white to-purple-50/20 border transition-all duration-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${isSelected ? "border-violet-500 ring-2 ring-violet-500/20 bg-violet-50/60" : "border-violet-100 hover:border-violet-200"
+                        }`}
+                    >
+                      <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                          <span className="material-symbols-outlined text-2xl">picture_as_pdf</span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="text-xs font-black text-slate-900 truncate max-w-[220px] sm:max-w-[320px]">
+                              {name}
+                            </h4>
+                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md border ${isCoApplicantDoc
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              }`}>
+                              {isCoApplicantDoc ? 'Co-Applicant' : 'Student'}
+                            </span>
+                            <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-blue-700 text-[9px] font-black uppercase tracking-wider rounded-md">
+                              AWS S3
+                            </span>
+                            {doc.status && (
+                              <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md border ${doc.status === 'verified' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'
+                                }`}>
+                                {doc.status}
+                              </span>
+                            )}
+                            {isSelected && (
+                              <span className="px-2 py-0.5 bg-violet-600 text-white text-[9px] font-black uppercase tracking-wider rounded-md shadow-xs">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">
+                            Uploaded: {formattedDate}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons for Each Document */}
+                      <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
+                        {/* 1. Calculate EVV Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleCalculateEVVForDoc(doc)}
+                          disabled={isCalculating || uploading}
+                          className="px-3.5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <span className={`material-symbols-outlined text-[16px] ${isCalculating ? "animate-spin" : ""}`}>
+                            {isCalculating ? "sync" : "bolt"}
                           </span>
-                        )}
-                        {isSelected && (
-                          <span className="px-2 py-0.5 bg-violet-600 text-white text-[9px] font-black uppercase tracking-wider rounded-md shadow-xs">
-                            Active
-                          </span>
+                          {isCalculating ? "Calculating..." : "Calculate EVV"}
+                        </button>
+
+                        {/* 2. Download Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadDoc(doc)}
+                          className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[16px] text-violet-600">download</span>
+                          Download
+                        </button>
+
+                        {/* 3. Delete Button (Shown when statementDocs.length > 1) */}
+                        {statementDocs.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDoc(doc)}
+                            disabled={isDeleting}
+                            className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <span className={`material-symbols-outlined text-[16px] ${isDeleting ? "animate-spin" : ""}`}>
+                              {isDeleting ? "sync" : "delete"}
+                            </span>
+                            {isDeleting ? "Deleting..." : "Delete"}
+                          </button>
                         )}
                       </div>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">
-                        Uploaded: {formattedDate}
-                      </p>
                     </div>
-                  </div>
-
-                  {/* Action Buttons for Each Document */}
-                  <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
-                    {/* 1. Calculate EVV Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleCalculateEVVForDoc(doc)}
-                      disabled={isCalculating || uploading}
-                      className="px-3.5 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <span className={`material-symbols-outlined text-[16px] ${isCalculating ? "animate-spin" : ""}`}>
-                        {isCalculating ? "sync" : "bolt"}
-                      </span>
-                      {isCalculating ? "Calculating..." : "Calculate EVV"}
-                    </button>
-
-                    {/* 2. Download Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadDoc(doc)}
-                      className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[16px] text-violet-600">download</span>
-                      Download
-                    </button>
-
-                    {/* 3. Delete Button (Shown when statementDocs.length > 1) */}
-                    {statementDocs.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteDoc(doc)}
-                        disabled={isDeleting}
-                        className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <span className={`material-symbols-outlined text-[16px] ${isDeleting ? "animate-spin" : ""}`}>
-                          {isDeleting ? "sync" : "delete"}
-                        </span>
-                        {isDeleting ? "Deleting..." : "Delete"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="bg-slate-50/60 border border-dashed border-slate-200 rounded-2xl p-6 text-center">
-            <p className="text-xs text-slate-500 font-semibold">
-              No bank statement documents found. Upload a bank statement PDF below to get started.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* AI Bank Statement Verification Progress */}
-      {isAiVerifying && (
-        <div className="bg-gradient-to-r from-violet-50/90 to-indigo-50/90 border border-violet-200/90 rounded-3xl p-5 flex items-center gap-4 shadow-sm animate-pulse">
-          <div className="w-11 h-11 rounded-2xl bg-violet-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-violet-500/20">
-            <span className="material-symbols-outlined text-2xl animate-spin">smart_toy</span>
-          </div>
-          <div className="flex-1">
-            <h4 className="text-xs font-black text-violet-950 uppercase tracking-wider flex items-center gap-2">
-              AI Document Verification in Progress
-              <span className="inline-block w-2 h-2 rounded-full bg-violet-500 animate-ping" />
-            </h4>
-            <p className="text-xs text-violet-700 font-medium mt-0.5">
-              Verifying whether the uploaded document is an authentic Bank Statement (checking account details, financial ledger, and transaction integrity)...
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* AI Verification Failure Banner */}
-      {(aiVerificationResult?.isBankStatement === false || aiVerificationError) && (
-        <div className="bg-rose-50/95 border-2 border-rose-200 rounded-3xl p-5 space-y-3 shadow-md">
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/20">
-              <span className="material-symbols-outlined text-2xl">cancel</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h4 className="text-xs font-black text-rose-900 uppercase tracking-wider">
-                  AI Document Verification Failed
-                </h4>
-                {aiVerificationResult?.detectedType && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-200 text-rose-900 border border-rose-300">
-                    Detected: {aiVerificationResult.detectedType}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-rose-800 font-medium mt-1 leading-relaxed">
-                {aiVerificationError || aiVerificationResult?.reason || "The uploaded document is not an authentic bank statement."}
-              </p>
-              <div className="mt-2 text-[11px] text-rose-700 bg-white/80 p-2.5 rounded-xl border border-rose-200 font-semibold flex items-center gap-2">
-                <span className="material-symbols-outlined text-base text-rose-600 shrink-0">info</span>
-                <span>EVV requires an official Bank Account Statement with financial transactions. Please upload a genuine bank statement.</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setAiVerificationError(null);
-                setAiVerificationResult(null);
-                setPendingPdfFile(null);
-                setFileNameDisplay("");
-              }}
-              className="text-rose-400 hover:text-rose-700 font-black text-sm p-1 rounded-lg hover:bg-rose-100 transition-colors"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* AI Verification Success Badge */}
-      {aiVerificationResult?.isBankStatement === true && (
-        <div className="bg-emerald-50/90 border border-emerald-200 rounded-3xl p-4 flex items-center justify-between gap-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-500/20">
-              <span className="material-symbols-outlined text-xl">verified</span>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wide">
-                  AI Verified: Authentic Bank Statement
-                </h4>
-                <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
-                  {aiVerificationResult.confidence || 96}% Confidence
-                </span>
-              </div>
-              <p className="text-[11px] text-emerald-700 font-semibold">
-                {aiVerificationResult.bankName || "Official Bank Statement"}
-                {aiVerificationResult.accountNumberMasked ? ` • Account: ${aiVerificationResult.accountNumberMasked}` : ""}
-              </p>
-            </div>
-          </div>
-          <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-200/80 text-emerald-900 border border-emerald-300 shrink-0">
-            Verified
-          </span>
-        </div>
-      )}
-
-      {/* Inline Password Unlock Card — shown only when a protected PDF is detected */}
-      {showPasswordModal && (
-        <div className="bg-slate-50 border border-amber-200 rounded-3xl p-6 space-y-5 shadow-sm">
-          {/* Header */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
-              <span className="material-symbols-outlined text-xl">lock</span>
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-900 uppercase tracking-wide">Password-Protected PDF Detected</h3>
-              <p className="text-[11px] text-slate-500 font-medium">
-                {pwdBankName || "Detected Financial Institution"} — Account: {pwdMaskedAccount || "•••• •••• ••••"}
-              </p>
-            </div>
-            <span className={`ml-auto px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-              pwdAttemptsRemaining <= 1 ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-amber-50 text-amber-700 border-amber-200"
-            }`}>
-              {pwdAttemptsRemaining} / 5 attempts left
-            </span>
-          </div>
-
-          {/* Security notice */}
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 space-y-2">
-            <div className="flex items-center gap-2 font-bold text-amber-950">
-              <span className="material-symbols-outlined text-base text-amber-600">verified_user</span>
-              Enter your PDF document-open password (not your net-banking PIN)
-            </div>
-            <div className="flex items-center gap-2 p-2 rounded-xl bg-white/80 border border-amber-200 font-bold text-[11px] text-rose-800">
-              <span className="material-symbols-outlined text-base text-rose-600 shrink-0">block</span>
-              NEVER enter Net-Banking credentials, OTP, ATM PIN, UPI PIN, or CVV.
-            </div>
-          </div>
-
-          {/* Error */}
-          {pwdError && (
-            <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 font-semibold">
-              <span className="material-symbols-outlined text-rose-500 shrink-0 mt-0.5 text-base">error</span>
-              <span className="flex-1">{pwdError}</span>
-              <button onClick={() => setPwdError(null)} className="text-rose-400 hover:text-rose-600 font-bold text-xs">✕</button>
-            </div>
-          )}
-
-          {/* Password input */}
-          <div className="space-y-3">
-            <div className="relative">
-              <input
-                type={showPasswordText ? "text" : "password"}
-                value={ephemeralPassword}
-                onChange={(e) => setEphemeralPassword(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && pwdConsent && ephemeralPassword && pwdAttemptsRemaining > 0) handleUnlockStatement(pendingStatementId!, ephemeralPassword); }}
-                placeholder="e.g. DOB (DDMMYYYY) or PAN + DOB"
-                autoComplete="new-password"
-                data-lpignore="true"
-                disabled={isUnlocking || pwdAttemptsRemaining === 0}
-                className="w-full bg-white border border-slate-300 rounded-2xl px-4 py-3 text-sm font-mono text-slate-900 pr-12 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPasswordText(!showPasswordText)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <span className="material-symbols-outlined text-xl">{showPasswordText ? "visibility_off" : "visibility"}</span>
-              </button>
-            </div>
-
-            <label className="flex items-start gap-3 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={pwdConsent}
-                onChange={(e) => setPwdConsent(e.target.checked)}
-                disabled={isUnlocking || pwdAttemptsRemaining === 0}
-                className="w-4 h-4 rounded text-violet-600 focus:ring-violet-500 border-slate-300 mt-0.5 cursor-pointer"
-              />
-              <span className="text-xs text-slate-600 leading-normal">
-                I confirm this is strictly the <strong>document-open password</strong> for this bank statement. I authorize one-time ephemeral unlocking for eligibility verification.
-              </span>
-            </label>
-          </div>
-
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => { setShowPasswordModal(false); setEphemeralPassword(""); setPwdError(null); }}
-              disabled={isUnlocking}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => handleUnlockStatement(pendingStatementId!, ephemeralPassword)}
-              disabled={!pwdConsent || !ephemeralPassword || isUnlocking || pwdAttemptsRemaining === 0}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-xs font-bold shadow-md shadow-violet-500/20 hover:from-violet-700 hover:to-indigo-700 transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
-              <span className={`material-symbols-outlined text-sm ${isUnlocking ? "animate-spin" : ""}`}>
-                {isUnlocking ? "sync" : "lock_open"}
-              </span>
-              {isUnlocking ? "Unlocking & Verifying..." : "Unlock & Verify Statement"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Scanned or Image-only PDF Notice Banner (Matching Image 2) */}
-      <div className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-4 flex items-start gap-3 shadow-2xs">
-        <span className="material-symbols-outlined text-slate-500 text-xl mt-0.5 shrink-0">info</span>
-        <div className="text-xs text-slate-600 leading-relaxed font-normal">
-          <strong className="text-slate-800 font-semibold">Standard selectable-text PDF:</strong> You may also drag and drop standard unlocked PDFs or CSV files directly below.
-        </div>
-      </div>
-
-      {/* PDF / CSV Upload Box (Matching Image 2) */}
-      <div
-        className="border-2 border-dashed border-violet-200/80 hover:border-violet-400 bg-gradient-to-br from-violet-50/20 via-white to-purple-50/10 rounded-3xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 shadow-[inset_0_4px_12px_rgba(91,33,182,0.01)] hover:shadow-lg relative overflow-hidden group"
-        onClick={() => fileInputRef.current?.click()}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <div className="w-14 h-14 rounded-2xl bg-violet-50/80 border border-violet-100 flex items-center justify-center mb-3 transition-transform group-hover:-translate-y-1 duration-300 relative z-10 text-violet-600 shadow-sm">
-          <span className="material-symbols-outlined text-[28px]">cloud_upload</span>
-        </div>
-        <div className="text-slate-900 font-black text-xs uppercase tracking-wider relative z-10">
-          Upload Bank Statement (PDF or CSV)
-        </div>
-        <div className="text-[10px] text-slate-400 mt-1.5 font-bold uppercase tracking-wider relative z-10">
-          PDF or CSV format • Stored in AWS S3 and parsed via Gemini Vision AI
-        </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/pdf,text/csv,.csv,.txt"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) handleFileSelected(file);
-          }}
-        />
-        {fileNameDisplay && (
-          <div className="mt-3 text-[10px] font-black uppercase tracking-wider text-violet-700 bg-violet-50 px-4 py-2 rounded-full border border-violet-100 shadow-sm relative z-10 flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-sm">check_circle</span>
-            {fileNameDisplay}
-          </div>
-        )}
-      </div>
-
-      {/* 2 · Confirm the columns (Matching Image 2 - CSV Only) */}
-      {pendingPdfFile && (pendingPdfFile.name.toLowerCase().endsWith('.csv') || pendingPdfFile.type === 'text/csv') && (
-        <div className="bg-white/80 border border-slate-200/80 rounded-3xl p-6 shadow-xs space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">2 · Confirm the columns</h3>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal">
-            Best guesses are pre-selected from your CSV headers. Adjust anything that&apos;s wrong. Set a field to &apos;not present&apos; if your file doesn&apos;t have it.
-          </p>
-        </div>
-
-        {(() => {
-          const standardOpts = ["- not present -", "Date", "Description", "Debit", "Credit", "Balance"];
-          const allColumnOptions = Array.from(new Set([...standardOpts, ...detectedHeaders]));
-          return (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
-                {/* Date */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold text-slate-600">Date</label>
-                  <select
-                    value={columnMappings.date}
-                    onChange={(e) => setColumnMappings({ ...columnMappings, date: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-                  >
-                    {allColumnOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Description */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold text-slate-600">Description</label>
-                  <select
-                    value={columnMappings.description}
-                    onChange={(e) => setColumnMappings({ ...columnMappings, description: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-                  >
-                    {allColumnOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Debit/withdrawal */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold text-slate-600">Debit / withdrawal</label>
-                  <select
-                    value={columnMappings.debit}
-                    onChange={(e) => setColumnMappings({ ...columnMappings, debit: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-                  >
-                    {allColumnOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Credit / deposit */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold text-slate-600">Credit / deposit</label>
-                  <select
-                    value={columnMappings.credit}
-                    onChange={(e) => setColumnMappings({ ...columnMappings, credit: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-                  >
-                    {allColumnOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Balance */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold text-slate-600">Balance</label>
-                  <select
-                    value={columnMappings.balance}
-                    onChange={(e) => setColumnMappings({ ...columnMappings, balance: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-                  >
-                    {allColumnOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Opening balance field */}
-              <div className="pt-2 flex flex-wrap items-center gap-3">
-                <span className="text-xs text-slate-500 font-normal">
-                  Only enter opening balance if &apos;Balance&apos; is not present:
-                </span>
-                <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
-                  <input
-                    type="text"
-                    value={openingBalance}
-                    onChange={(e) => setOpeningBalance(e.target.value)}
-                    placeholder="0.00"
-                    className="pl-6 pr-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 w-36 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-                  />
-                </div>
-              </div>
-            </>
-          );
-        })()}
-      </div>
-      )}
-
-      {/* 3 · Choose your interval (Matching Image 2) */}
-      <div className="bg-white/80 border border-slate-200/80 rounded-3xl p-6 shadow-xs space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">3 · Choose your interval</h3>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal">
-            Pick how the balance should be sampled through the statement period (1 to 31).
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-6 pt-1">
-          <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-700">
-            <input
-              type="radio"
-              name="intervalModeSelect"
-              checked={intervalMode === "5day"}
-              onChange={() => handleIntervalChange("5day")}
-              className="w-4 h-4 text-violet-600 focus:ring-violet-500 border-slate-300 cursor-pointer"
-            />
-            <span>5-day interval ([1, 5, 10, 15, 20, 25])</span>
-          </label>
-
-          <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-700">
-            <input
-              type="radio"
-              name="intervalModeSelect"
-              checked={intervalMode === "custom"}
-              onChange={() => handleIntervalChange("custom")}
-              className="w-4 h-4 text-violet-600 focus:ring-violet-500 border-slate-300 cursor-pointer"
-            />
-            <span>Custom dates (1 to 31)</span>
-          </label>
-        </div>
-
-        {intervalMode === "custom" && (
-          <div className="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-4 space-y-3.5">
-            {/* Quick Presets */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">Presets:</span>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset("all")}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                  parseCustomDates(customDatesInput).length === 31
-                    ? "bg-violet-600 text-white border-violet-600 shadow-xs"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-violet-50 hover:border-violet-200"
-                }`}
-              >
-                1 to 31 (All Days)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset("5day")}
-                className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
-              >
-                1, 5, 10, 15, 20, 25 (Standard)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset("weekly")}
-                className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
-              >
-                7, 14, 21, 28 (Weekly)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset("biweekly")}
-                className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
-              >
-                15, 30 (Bi-Weekly)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset("boundaries")}
-                className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
-              >
-                1, 31 (Month Boundaries)
-              </button>
-            </div>
-
-            {/* Input field and Execute Button */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              <div className="flex-1">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                  Custom Sample Days (Supports comma/space separated or ranges like &quot;1 to 31&quot;):
-                </label>
-                <input
-                  type="text"
-                  value={customDatesInput}
-                  onChange={(e) => handleIntervalChange("custom", e.target.value)}
-                  placeholder="e.g. 1 to 31 or 1, 5, 10, 15, 20, 25"
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => handleExecuteCustomDates(customDatesInput)}
-                disabled={isExecutingCustomDates}
-                className={`sm:self-end px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${
-                  isExecutingCustomDates
-                    ? "bg-violet-500 text-white cursor-wait opacity-80"
-                    : customDatesExecutionStatus?.status === "success"
-                    ? "bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/30 shadow-xs"
-                    : "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-xs hover:shadow-md"
-                }`}
-              >
-                {isExecutingCustomDates ? (
-                  <>
-                    <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
-                    <span>Executing...</span>
-                  </>
-                ) : customDatesExecutionStatus?.status === "success" ? (
-                  <>
-                    <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                    <span>Executed ({customDatesExecutionStatus.score}/100)</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-[16px]">bolt</span>
-                    <span>Execute EVV Custom Dates</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* 1 to 31 Day Chips Grid */}
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                  Select Days of the Month (1 to 31):
-                </span>
-                <span className="text-[10px] font-bold text-violet-700 font-mono">
-                  {parseCustomDates(customDatesInput).length} Days Selected
-                </span>
-              </div>
-              <div className="grid grid-cols-7 sm:grid-cols-11 md:grid-cols-16 gap-1.5">
-                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-                  const isSelected = parseCustomDates(customDatesInput).includes(d);
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => handleToggleDay(d)}
-                      className={`py-1.5 px-1 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${
-                        isSelected
-                          ? "bg-violet-600 text-white shadow-2xs scale-102"
-                          : "bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200"
-                      }`}
-                      title={`Toggle Day ${d}`}
-                    >
-                      {d}
-                    </button>
                   );
                 })}
               </div>
-            </div>
-
-            {/* Live Active Sampling Status & Execution Confirmation */}
-            <div className="pt-2 border-t border-slate-200/60 space-y-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-                <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
-                  <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span>
-                  <span>Sampling <strong>{parseCustomDates(customDatesInput).length} days</strong> per calendar month</span>
-                </div>
-                <span className="text-[10px] font-mono text-slate-500 truncate max-w-md">
-                  [{parseCustomDates(customDatesInput).join(", ")}]
-                </span>
+            ) : (
+              <div className="bg-slate-50/60 border border-dashed border-slate-200 rounded-2xl p-6 text-center">
+                <p className="text-xs text-slate-500 font-semibold">
+                  No bank statement documents found. Upload a bank statement PDF below to get started.
+                </p>
               </div>
-              {customDatesExecutionStatus && (
-                <div
-                  className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all animate-in fade-in duration-200 ${
-                    customDatesExecutionStatus.status === "success"
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                      : "bg-amber-50 border-amber-200 text-amber-900"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm shrink-0">
-                      {customDatesExecutionStatus.status === "success" ? "verified" : "warning"}
-                    </span>
-                    <span className="font-semibold text-[11px]">{customDatesExecutionStatus.message}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {customDatesExecutionStatus.score !== undefined && (
-                      <span className="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-bold rounded-md font-mono">
-                        Score: {customDatesExecutionStatus.score}/100
+            )}
+          </div>
+
+          {/* AI Bank Statement Verification Progress */}
+          {isAiVerifying && (
+            <div className="bg-gradient-to-r from-violet-50/90 to-indigo-50/90 border border-violet-200/90 rounded-3xl p-5 flex items-center gap-4 shadow-sm animate-pulse">
+              <div className="w-11 h-11 rounded-2xl bg-violet-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-violet-500/20">
+                <span className="material-symbols-outlined text-2xl animate-spin">smart_toy</span>
+              </div>
+              <div className="flex-1">
+                <h4 className="text-xs font-black text-violet-950 uppercase tracking-wider flex items-center gap-2">
+                  AI Document Verification in Progress
+                  <span className="inline-block w-2 h-2 rounded-full bg-violet-500 animate-ping" />
+                </h4>
+                <p className="text-xs text-violet-700 font-medium mt-0.5">
+                  Verifying whether the uploaded document is an authentic Bank Statement (checking account details, financial ledger, and transaction integrity)...
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* AI Verification Failure Banner */}
+          {(aiVerificationResult?.isBankStatement === false || aiVerificationError) && (
+            <div className="bg-rose-50/95 border-2 border-rose-200 rounded-3xl p-5 space-y-3 shadow-md">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/20">
+                  <span className="material-symbols-outlined text-2xl">cancel</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-xs font-black text-rose-900 uppercase tracking-wider">
+                      AI Document Verification Failed
+                    </h4>
+                    {aiVerificationResult?.detectedType && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-200 text-rose-900 border border-rose-300">
+                        Detected: {aiVerificationResult.detectedType}
                       </span>
                     )}
-                    <span className="text-[10px] font-mono text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                      {customDatesExecutionStatus.timestamp}
-                    </span>
+                  </div>
+                  <p className="text-xs text-rose-800 font-medium mt-1 leading-relaxed">
+                    {aiVerificationError || aiVerificationResult?.reason || "The uploaded document is not an authentic bank statement."}
+                  </p>
+                  <div className="mt-2 text-[11px] text-rose-700 bg-white/80 p-2.5 rounded-xl border border-rose-200 font-semibold flex items-center gap-2">
+                    <span className="material-symbols-outlined text-base text-rose-600 shrink-0">info</span>
+                    <span>EVV requires an official Bank Account Statement with financial transactions. Please upload a genuine bank statement.</span>
                   </div>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAiVerificationError(null);
+                    setAiVerificationResult(null);
+                    setPendingPdfFile(null);
+                    setFileNameDisplay("");
+                  }}
+                  className="text-rose-400 hover:text-rose-700 font-black text-sm p-1 rounded-lg hover:bg-rose-100 transition-colors"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
 
-      {/* Upload & Verification Controls */}
-      <div className="flex items-center justify-between gap-4 flex-wrap pt-2">
-        <div className="flex items-center gap-4 flex-wrap">
-          <div className="flex items-center gap-2">
-            <label htmlFor="bankSelect" className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Target Bank:
-            </label>
-            <select
-              id="bankSelect"
-              value={selectedBankKey}
-              onChange={(e) => setSelectedBankKey(e.target.value)}
-              className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-            >
-              {Object.entries(DEFAULT_BANK_POLICIES).map(([k, p]) => (
-                <option key={k} value={k}>
-                  {p.bankName} (Benchmark M = ₹{p.minimumBalanceBenchmark.toLocaleString('en-IN')})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Active Sampling:
-            </label>
-            <span className="px-2.5 py-1 bg-violet-50 text-violet-700 rounded-lg border border-violet-100 text-[11px] font-bold font-mono">
-              {intervalMode === "5day" ? "[1, 5, 10, 15, 20, 25]" : customDatesInput}
-            </span>
-          </div>
-        </div>
-
-        <button
-          onClick={handleAnalyze}
-          disabled={uploading}
-          className={`px-6 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider text-white flex items-center gap-2 transition-all duration-300 ${uploading
-            ? "bg-slate-400 cursor-not-allowed"
-            : "bg-gradient-to-r from-violet-600 to-indigo-700 hover:shadow-lg hover:shadow-violet-600/20 active:scale-98 cursor-pointer"
-            }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">{uploading ? "sync" : "bolt"}</span>
-          {uploading ? "Processing PDF/CSV & AI..." : "Verify EVV"}
-        </button>
-      </div>
-    </div>
-  ) : (
-    <div className="space-y-6">
-      {/* Verified or Needs Manual Review Statement Top Bar */}
-      {evvResult.isScoreBlocked || evvResult.requiresManualReview || evvResult.sixComponent?.statusBand !== 'Green' ? (
-        <div className="bg-gradient-to-r from-amber-50 via-orange-50/50 to-white border-2 border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xs no-print">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs shrink-0">
-              <span className="material-symbols-outlined text-xl">warning</span>
+          {/* AI Verification Success Badge */}
+          {aiVerificationResult?.isBankStatement === true && (
+            <div className="bg-emerald-50/90 border border-emerald-200 rounded-3xl p-4 flex items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-emerald-500/20">
+                  <span className="material-symbols-outlined text-xl">verified</span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wide">
+                      AI Verified: Authentic Bank Statement
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      {aiVerificationResult.confidence || 96}% Confidence
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-700 font-semibold">
+                    {aiVerificationResult.bankName || "Official Bank Statement"}
+                    {aiVerificationResult.accountNumberMasked ? ` • Account: ${aiVerificationResult.accountNumberMasked}` : ""}
+                  </p>
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-200/80 text-emerald-900 border border-emerald-300 shrink-0">
+                Verified
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-black text-slate-900">Needs Manual Review</h3>
-                <span className="px-2 py-0.5 bg-amber-100 text-amber-900 text-[10px] font-black uppercase tracking-wider rounded-md border border-amber-300">
-                  {evvResult.sixComponent?.statusBand || 'Amber'} Band • Validation Flagged
+          )}
+
+          {/* Inline Password Unlock Card — shown only when a protected PDF is detected */}
+          {showPasswordModal && (
+            <div className="bg-slate-50 border border-amber-200 rounded-3xl p-6 space-y-5 shadow-sm">
+              {/* Header */}
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-xl">lock</span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-wide">Password-Protected PDF Detected</h3>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    {pwdBankName || "Detected Financial Institution"} — Account: {pwdMaskedAccount || "•••• •••• ••••"}
+                  </p>
+                </div>
+                <span className={`ml-auto px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${pwdAttemptsRemaining <= 1 ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}>
+                  {pwdAttemptsRemaining} / 5 attempts left
                 </span>
               </div>
-              <p className="text-xs text-slate-600 font-medium mt-0.5">
-                {fileNameDisplay || (activeDocId ? `Document: ${activeDocId}` : "Customer Bank Statement")} • EVV Score: <strong className="text-amber-800 font-black">Score Blocked ({evvResult.overallEVV}/100)</strong> ({evvResult.overallGrade})
-              </p>
+
+              {/* Security notice */}
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 space-y-2">
+                <div className="flex items-center gap-2 font-bold text-amber-950">
+                  <span className="material-symbols-outlined text-base text-amber-600">verified_user</span>
+                  Enter your PDF document-open password (not your net-banking PIN)
+                </div>
+                <div className="flex items-center gap-2 p-2 rounded-xl bg-white/80 border border-amber-200 font-bold text-[11px] text-rose-800">
+                  <span className="material-symbols-outlined text-base text-rose-600 shrink-0">block</span>
+                  NEVER enter Net-Banking credentials, OTP, ATM PIN, UPI PIN, or CVV.
+                </div>
+              </div>
+
+              {/* Error */}
+              {pwdError && (
+                <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 font-semibold">
+                  <span className="material-symbols-outlined text-rose-500 shrink-0 mt-0.5 text-base">error</span>
+                  <span className="flex-1">{pwdError}</span>
+                  <button onClick={() => setPwdError(null)} className="text-rose-400 hover:text-rose-600 font-bold text-xs">✕</button>
+                </div>
+              )}
+
+              {/* Password input */}
+              <div className="space-y-3">
+                <div className="relative">
+                  <input
+                    type={showPasswordText ? "text" : "password"}
+                    value={ephemeralPassword}
+                    onChange={(e) => setEphemeralPassword(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && pwdConsent && ephemeralPassword && pwdAttemptsRemaining > 0) handleUnlockStatement(pendingStatementId!, ephemeralPassword); }}
+                    placeholder="e.g. DOB (DDMMYYYY) or PAN + DOB"
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    disabled={isUnlocking || pwdAttemptsRemaining === 0}
+                    className="w-full bg-white border border-slate-300 rounded-2xl px-4 py-3 text-sm font-mono text-slate-900 pr-12 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordText(!showPasswordText)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <span className="material-symbols-outlined text-xl">{showPasswordText ? "visibility_off" : "visibility"}</span>
+                  </button>
+                </div>
+
+                <label className="flex items-start gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pwdConsent}
+                    onChange={(e) => setPwdConsent(e.target.checked)}
+                    disabled={isUnlocking || pwdAttemptsRemaining === 0}
+                    className="w-4 h-4 rounded text-violet-600 focus:ring-violet-500 border-slate-300 mt-0.5 cursor-pointer"
+                  />
+                  <span className="text-xs text-slate-600 leading-normal">
+                    I confirm this is strictly the <strong>document-open password</strong> for this bank statement. I authorize one-time ephemeral unlocking for eligibility verification.
+                  </span>
+                </label>
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setShowPasswordModal(false); setEphemeralPassword(""); setPwdError(null); }}
+                  disabled={isUnlocking}
+                  className="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUnlockStatement(pendingStatementId!, ephemeralPassword)}
+                  disabled={!pwdConsent || !ephemeralPassword || isUnlocking || pwdAttemptsRemaining === 0}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-xs font-bold shadow-md shadow-violet-500/20 hover:from-violet-700 hover:to-indigo-700 transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  <span className={`material-symbols-outlined text-sm ${isUnlocking ? "animate-spin" : ""}`}>
+                    {isUnlocking ? "sync" : "lock_open"}
+                  </span>
+                  {isUnlocking ? "Unlocking & Verifying..." : "Unlock & Verify Statement"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Scanned or Image-only PDF Notice Banner (Matching Image 2) */}
+          <div className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-4 flex items-start gap-3 shadow-2xs">
+            <span className="material-symbols-outlined text-slate-500 text-xl mt-0.5 shrink-0">info</span>
+            <div className="text-xs text-slate-600 leading-relaxed font-normal">
+              <strong className="text-slate-800 font-semibold">Standard selectable-text PDF:</strong> You may also drag and drop standard unlocked PDFs or CSV files directly below.
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+
+          {/* PDF / CSV Upload Box (Matching Image 2) */}
+          <div
+            className="border-2 border-dashed border-violet-200/80 hover:border-violet-400 bg-gradient-to-br from-violet-50/20 via-white to-purple-50/10 rounded-3xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 shadow-[inset_0_4px_12px_rgba(91,33,182,0.01)] hover:shadow-lg relative overflow-hidden group"
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            <div className="w-14 h-14 rounded-2xl bg-violet-50/80 border border-violet-100 flex items-center justify-center mb-3 transition-transform group-hover:-translate-y-1 duration-300 relative z-10 text-violet-600 shadow-sm">
+              <span className="material-symbols-outlined text-[28px]">cloud_upload</span>
+            </div>
+            <div className="text-slate-900 font-black text-xs uppercase tracking-wider relative z-10">
+              Upload Bank Statement (PDF or CSV)
+            </div>
+            <div className="text-[10px] text-slate-400 mt-1.5 font-bold uppercase tracking-wider relative z-10">
+              PDF or CSV format • Stored in AWS S3 and parsed via Gemini Vision AI
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/pdf,text/csv,.csv,.txt"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleFileSelected(file);
+              }}
+            />
+            {fileNameDisplay && (
+              <div className="mt-3 text-[10px] font-black uppercase tracking-wider text-violet-700 bg-violet-50 px-4 py-2 rounded-full border border-violet-100 shadow-sm relative z-10 flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-sm">check_circle</span>
+                {fileNameDisplay}
+              </div>
+            )}
+          </div>
+
+          {/* 2 · Confirm the columns (Matching Image 2 - CSV Only) */}
+          {pendingPdfFile && (pendingPdfFile.name.toLowerCase().endsWith('.csv') || pendingPdfFile.type === 'text/csv') && (
+            <div className="bg-white/80 border border-slate-200/80 rounded-3xl p-6 shadow-xs space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">2 · Confirm the columns</h3>
+                <p className="text-xs text-slate-500 mt-0.5 font-normal">
+                  Best guesses are pre-selected from your CSV headers. Adjust anything that&apos;s wrong. Set a field to &apos;not present&apos; if your file doesn&apos;t have it.
+                </p>
+              </div>
+
+              {(() => {
+                const standardOpts = ["- not present -", "Date", "Description", "Debit", "Credit", "Balance"];
+                const allColumnOptions = Array.from(new Set([...standardOpts, ...detectedHeaders]));
+                return (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
+                      {/* Date */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-600">Date</label>
+                        <select
+                          value={columnMappings.date}
+                          onChange={(e) => setColumnMappings({ ...columnMappings, date: e.target.value })}
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                        >
+                          {allColumnOptions.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Description */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-600">Description</label>
+                        <select
+                          value={columnMappings.description}
+                          onChange={(e) => setColumnMappings({ ...columnMappings, description: e.target.value })}
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                        >
+                          {allColumnOptions.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Debit/withdrawal */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-600">Debit / withdrawal</label>
+                        <select
+                          value={columnMappings.debit}
+                          onChange={(e) => setColumnMappings({ ...columnMappings, debit: e.target.value })}
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                        >
+                          {allColumnOptions.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Credit / deposit */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-600">Credit / deposit</label>
+                        <select
+                          value={columnMappings.credit}
+                          onChange={(e) => setColumnMappings({ ...columnMappings, credit: e.target.value })}
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                        >
+                          {allColumnOptions.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Balance */}
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-600">Balance</label>
+                        <select
+                          value={columnMappings.balance}
+                          onChange={(e) => setColumnMappings({ ...columnMappings, balance: e.target.value })}
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                        >
+                          {allColumnOptions.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Opening balance field */}
+                    <div className="pt-2 flex flex-wrap items-center gap-3">
+                      <span className="text-xs text-slate-500 font-normal">
+                        Only enter opening balance if &apos;Balance&apos; is not present:
+                      </span>
+                      <div className="relative">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
+                        <input
+                          type="text"
+                          value={openingBalance}
+                          onChange={(e) => setOpeningBalance(e.target.value)}
+                          placeholder="0.00"
+                          className="pl-6 pr-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 w-36 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                        />
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* 3 · Choose your interval (Matching Image 2) */}
+          <div className="bg-white/80 border border-slate-200/80 rounded-3xl p-6 shadow-xs space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">3 · Choose your interval</h3>
+              <p className="text-xs text-slate-500 mt-0.5 font-normal">
+                Pick how the balance should be sampled through the statement period (1 to 31).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6 pt-1">
+              <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-700">
+                <input
+                  type="radio"
+                  name="intervalModeSelect"
+                  checked={intervalMode === "5day"}
+                  onChange={() => handleIntervalChange("5day")}
+                  className="w-4 h-4 text-violet-600 focus:ring-violet-500 border-slate-300 cursor-pointer"
+                />
+                <span>5-day interval ([1, 5, 10, 15, 20, 25])</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-700">
+                <input
+                  type="radio"
+                  name="intervalModeSelect"
+                  checked={intervalMode === "custom"}
+                  onChange={() => handleIntervalChange("custom")}
+                  className="w-4 h-4 text-violet-600 focus:ring-violet-500 border-slate-300 cursor-pointer"
+                />
+                <span>Custom dates (1 to 31)</span>
+              </label>
+            </div>
+
+            {intervalMode === "custom" && (
+              <div className="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-4 space-y-3.5">
+                {/* Quick Presets */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">Presets:</span>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyPreset("all")}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${parseCustomDates(customDatesInput).length === 31
+                        ? "bg-violet-600 text-white border-violet-600 shadow-xs"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-violet-50 hover:border-violet-200"
+                      }`}
+                  >
+                    1 to 31 (All Days)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyPreset("5day")}
+                    className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                  >
+                    1, 5, 10, 15, 20, 25 (Standard)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyPreset("weekly")}
+                    className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                  >
+                    7, 14, 21, 28 (Weekly)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyPreset("biweekly")}
+                    className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                  >
+                    15, 30 (Bi-Weekly)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyPreset("boundaries")}
+                    className="px-2.5 py-1 bg-white hover:bg-violet-50 text-slate-700 hover:text-violet-700 border border-slate-200 hover:border-violet-200 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                  >
+                    1, 31 (Month Boundaries)
+                  </button>
+                </div>
+
+                {/* Input field and Execute Button */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <div className="flex-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                      Custom Sample Days (Supports comma/space separated or ranges like &quot;1 to 31&quot;):
+                    </label>
+                    <input
+                      type="text"
+                      value={customDatesInput}
+                      onChange={(e) => handleIntervalChange("custom", e.target.value)}
+                      placeholder="e.g. 1 to 31 or 1, 5, 10, 15, 20, 25"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleExecuteCustomDates(customDatesInput)}
+                    disabled={isExecutingCustomDates}
+                    className={`sm:self-end px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 ${isExecutingCustomDates
+                        ? "bg-violet-500 text-white cursor-wait opacity-80"
+                        : customDatesExecutionStatus?.status === "success"
+                          ? "bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/30 shadow-xs"
+                          : "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-xs hover:shadow-md"
+                      }`}
+                  >
+                    {isExecutingCustomDates ? (
+                      <>
+                        <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
+                        <span>Executing...</span>
+                      </>
+                    ) : customDatesExecutionStatus?.status === "success" ? (
+                      <>
+                        <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                        <span>Executed ({customDatesExecutionStatus.score}/100)</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-[16px]">bolt</span>
+                        <span>Execute EVV Custom Dates</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* 1 to 31 Day Chips Grid */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      Select Days of the Month (1 to 31):
+                    </span>
+                    <span className="text-[10px] font-bold text-violet-700 font-mono">
+                      {parseCustomDates(customDatesInput).length} Days Selected
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-7 sm:grid-cols-11 md:grid-cols-16 gap-1.5">
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+                      const isSelected = parseCustomDates(customDatesInput).includes(d);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => handleToggleDay(d)}
+                          className={`py-1.5 px-1 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${isSelected
+                              ? "bg-violet-600 text-white shadow-2xs scale-102"
+                              : "bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200"
+                            }`}
+                          title={`Toggle Day ${d}`}
+                        >
+                          {d}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Active Sampling Status & Execution Confirmation */}
+                <div className="pt-2 border-t border-slate-200/60 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                    <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
+                      <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span>
+                      <span>Sampling <strong>{parseCustomDates(customDatesInput).length} days</strong> per calendar month</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-500 truncate max-w-md">
+                      [{parseCustomDates(customDatesInput).join(", ")}]
+                    </span>
+                  </div>
+                  {customDatesExecutionStatus && (
+                    <div
+                      className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all animate-in fade-in duration-200 ${customDatesExecutionStatus.status === "success"
+                          ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                          : "bg-amber-50 border-amber-200 text-amber-900"
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-sm shrink-0">
+                          {customDatesExecutionStatus.status === "success" ? "verified" : "warning"}
+                        </span>
+                        <span className="font-semibold text-[11px]">{customDatesExecutionStatus.message}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {customDatesExecutionStatus.score !== undefined && (
+                          <span className="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-bold rounded-md font-mono">
+                            Score: {customDatesExecutionStatus.score}/100
+                          </span>
+                        )}
+                        <span className="text-[10px] font-mono text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                          {customDatesExecutionStatus.timestamp}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Upload & Verification Controls */}
+          <div className="flex items-center justify-between gap-4 flex-wrap pt-2">
+            <div className="flex items-center gap-4 flex-wrap">
+              <div className="flex items-center gap-2">
+                <label htmlFor="bankSelect" className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  Target Bank:
+                </label>
+                <select
+                  id="bankSelect"
+                  value={selectedBankKey}
+                  onChange={(e) => setSelectedBankKey(e.target.value)}
+                  className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                >
+                  {Object.entries(DEFAULT_BANK_POLICIES).map(([k, p]) => (
+                    <option key={k} value={k}>
+                      {p.bankName} (Benchmark M = ₹{p.minimumBalanceBenchmark.toLocaleString('en-IN')})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  Active Sampling:
+                </label>
+                <span className="px-2.5 py-1 bg-violet-50 text-violet-700 rounded-lg border border-violet-100 text-[11px] font-bold font-mono">
+                  {intervalMode === "5day" ? "[1, 5, 10, 15, 20, 25]" : customDatesInput}
+                </span>
+              </div>
+            </div>
+
             <button
-              type="button"
-              onClick={handleDownloadAuditSnapshot}
-              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-violet-700 border border-violet-200 hover:border-violet-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Download complete JSON audit snapshot (ledger, sample dates, intermediate deductions, and legal disclaimer)"
+              onClick={handleAnalyze}
+              disabled={uploading}
+              className={`px-6 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider text-white flex items-center gap-2 transition-all duration-300 ${uploading
+                ? "bg-slate-400 cursor-not-allowed"
+                : "bg-gradient-to-r from-violet-600 to-indigo-700 hover:shadow-lg hover:shadow-violet-600/20 active:scale-98 cursor-pointer"
+                }`}
             >
-              <span className="material-symbols-outlined text-base text-violet-600">data_object</span>
-              Download Audit Snapshot (JSON)
-            </button>
-            <button
-              type="button"
-              onClick={handleStartNewStatement}
-              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-base text-violet-600">upload_file</span>
-              Upload Another Statement
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintStatement}
-              className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-base">print</span>
-              Print Report
+              <span className="material-symbols-outlined text-[18px]">{uploading ? "sync" : "bolt"}</span>
+              {uploading ? "Processing PDF/CSV & AI..." : "Verify EVV"}
             </button>
           </div>
         </div>
       ) : (
-        <div className="bg-gradient-to-r from-emerald-50 via-teal-50/50 to-white border border-emerald-200/80 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xs no-print">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-xs shrink-0">
-              <span className="material-symbols-outlined text-xl">verified</span>
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-black text-slate-900">Bank Statement Verified</h3>
-                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider rounded-md border border-emerald-200">
-                  {evvResult.sixComponent?.statusBand || 'Green'} Band
-                </span>
+        <div className="space-y-6">
+          {/* Verified or Needs Manual Review Statement Top Bar */}
+          {evvResult.isScoreBlocked || evvResult.requiresManualReview || evvResult.sixComponent?.statusBand !== 'Green' ? (
+            <div className="bg-gradient-to-r from-amber-50 via-orange-50/50 to-white border-2 border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xs no-print">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs shrink-0">
+                  <span className="material-symbols-outlined text-xl">warning</span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-slate-900">Needs Manual Review</h3>
+                    <span className="px-2 py-0.5 bg-amber-100 text-amber-900 text-[10px] font-black uppercase tracking-wider rounded-md border border-amber-300">
+                      {evvResult.sixComponent?.statusBand || 'Amber'} Band • Validation Flagged
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 font-medium mt-0.5">
+                    {fileNameDisplay || (activeDocId ? `Document: ${activeDocId}` : "Customer Bank Statement")} • EVV Score: <strong className="text-amber-800 font-black">Score Blocked ({evvResult.overallEVV}/100)</strong> ({evvResult.overallGrade})
+                  </p>
+                </div>
               </div>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                {fileNameDisplay || (activeDocId ? `Document: ${activeDocId}` : "Customer Bank Statement")} • EVV Score: <strong className="text-emerald-700 font-black">{evvResult.overallEVV}/100</strong> ({evvResult.overallGrade} Grade)
-              </p>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleDownloadAuditSnapshot}
+                  className="px-3.5 py-2 bg-white hover:bg-slate-50 text-violet-700 border border-violet-200 hover:border-violet-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  title="Download complete JSON audit snapshot (ledger, sample dates, intermediate deductions, and legal disclaimer)"
+                >
+                  <span className="material-symbols-outlined text-base text-violet-600">data_object</span>
+                  Download Audit Snapshot (JSON)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartNewStatement}
+                  className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-base text-violet-600">upload_file</span>
+                  Upload Another Statement
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintStatement}
+                  className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-base">print</span>
+                  Print Report
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={handleDownloadAuditSnapshot}
-              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-violet-700 border border-violet-200 hover:border-violet-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Download complete JSON audit snapshot (ledger, sample dates, intermediate deductions, and legal disclaimer)"
-            >
-              <span className="material-symbols-outlined text-base text-violet-600">data_object</span>
-              Download Audit Snapshot (JSON)
-            </button>
-            <button
-              type="button"
-              onClick={handleStartNewStatement}
-              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-base text-violet-600">upload_file</span>
-              Upload Another Statement
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintStatement}
-              className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-base">print</span>
-              Print Report
-            </button>
-          </div>
-        </div>
-      )}
+          ) : (
+            <div className="bg-gradient-to-r from-emerald-50 via-teal-50/50 to-white border border-emerald-200/80 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xs no-print">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-xs shrink-0">
+                  <span className="material-symbols-outlined text-xl">verified</span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-slate-900">Bank Statement Verified</h3>
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider rounded-md border border-emerald-200">
+                      {evvResult.sixComponent?.statusBand || 'Green'} Band
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    {fileNameDisplay || (activeDocId ? `Document: ${activeDocId}` : "Customer Bank Statement")} • EVV Score: <strong className="text-emerald-700 font-black">{evvResult.overallEVV}/100</strong> ({evvResult.overallGrade} Grade)
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleDownloadAuditSnapshot}
+                  className="px-3.5 py-2 bg-white hover:bg-slate-50 text-violet-700 border border-violet-200 hover:border-violet-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  title="Download complete JSON audit snapshot (ledger, sample dates, intermediate deductions, and legal disclaimer)"
+                >
+                  <span className="material-symbols-outlined text-base text-violet-600">data_object</span>
+                  Download Audit Snapshot (JSON)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartNewStatement}
+                  className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-base text-violet-600">upload_file</span>
+                  Upload Another Statement
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintStatement}
+                  className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-base">print</span>
+                  Print Report
+                </button>
+              </div>
+            </div>
+          )}
 
-      {/* Prominent Warning Callout if Manual Review / Date Validation Failed */}
-      {(evvResult.isScoreBlocked || evvResult.requiresManualReview || (evvResult.manualReviewReasons && evvResult.manualReviewReasons.length > 0)) && (
-        <div className="bg-amber-50/95 border-2 border-amber-300 rounded-2xl p-5 shadow-xs space-y-3 no-print">
-          <div className="flex items-center gap-2.5 text-amber-900 font-black text-sm">
-            <span className="material-symbols-outlined text-amber-600 text-2xl">report_problem</span>
-            <span>Underwriting Review Required — Statement Date & Scan Validation Alert</span>
-          </div>
-          <p className="text-xs text-amber-800 leading-relaxed font-medium">
-            This statement cannot be verified automatically. Dates in the document are misread or span exceeds the allowable 6-month window (e.g. future dates or multi-year range). The balances behind the score are unreliable, and automated scoring has been blocked (0/100).
-          </p>
-          <div className="bg-white/90 rounded-xl p-3.5 border border-amber-200 space-y-1.5 text-xs">
-            <span className="font-bold text-amber-950 uppercase text-[10px] tracking-wider block">Identified Issues & Reasons:</span>
-            <ul className="list-disc list-inside space-y-1 text-amber-900 font-medium">
-              {(evvResult.manualReviewReasons || evvResult.validationIssues || []).map((reason, idx) => (
-                <li key={idx} className="leading-snug">{reason}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-900 pt-1">
-            <span className="material-symbols-outlined text-base text-amber-700">info</span>
-            <span>Recommended Action: Staff must request the customer upload the original computer-generated e-statement PDF directly from their netbanking portal.</span>
-          </div>
-        </div>
-      )}
+          {/* Prominent Warning Callout if Manual Review / Date Validation Failed */}
+          {(evvResult.isScoreBlocked || evvResult.requiresManualReview || (evvResult.manualReviewReasons && evvResult.manualReviewReasons.length > 0)) && (
+            <div className="bg-amber-50/95 border-2 border-amber-300 rounded-2xl p-5 shadow-xs space-y-3 no-print">
+              <div className="flex items-center gap-2.5 text-amber-900 font-black text-sm">
+                <span className="material-symbols-outlined text-amber-600 text-2xl">report_problem</span>
+                <span>Underwriting Review Required — Statement Date & Scan Validation Alert</span>
+              </div>
+              <p className="text-xs text-amber-800 leading-relaxed font-medium">
+                This statement cannot be verified automatically. Dates in the document are misread or span exceeds the allowable 6-month window (e.g. future dates or multi-year range). The balances behind the score are unreliable, and automated scoring has been blocked (0/100).
+              </p>
+              <div className="bg-white/90 rounded-xl p-3.5 border border-amber-200 space-y-1.5 text-xs">
+                <span className="font-bold text-amber-950 uppercase text-[10px] tracking-wider block">Identified Issues & Reasons:</span>
+                <ul className="list-disc list-inside space-y-1 text-amber-900 font-medium">
+                  {(evvResult.manualReviewReasons || evvResult.validationIssues || []).map((reason, idx) => (
+                    <li key={idx} className="leading-snug">{reason}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-900 pt-1">
+                <span className="material-symbols-outlined text-base text-amber-700">info</span>
+                <span>Recommended Action: Staff must request the customer upload the original computer-generated e-statement PDF directly from their netbanking portal.</span>
+              </div>
+            </div>
+          )}
 
-      {/* ── Official Bank Statement Health Report (Matching Executive Presentation Spec) ── */}
-      <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-xs space-y-8 print:p-0 print:border-none print:shadow-none print:space-y-6" id="bank-statement-health-report">
+          {/* ── Official Bank Statement Health Report (Matching Executive Presentation Spec) ── */}
+          <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-xs space-y-8 print:p-0 print:border-none print:shadow-none print:space-y-6" id="bank-statement-health-report">
             <style>{`
               @media print {
                 /* Hide all non-printable dashboard elements & interactive controls */
@@ -2644,11 +2635,10 @@ export const EVVTestAgent: React.FC<{
                 </p>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider border ${
-                  evvResult.sixComponent?.statusBand === 'Green' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                  evvResult.sixComponent?.statusBand === 'Amber' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                  'bg-rose-50 text-rose-700 border-rose-200'
-                }`}>
+                <span className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider border ${evvResult.sixComponent?.statusBand === 'Green' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                    evvResult.sixComponent?.statusBand === 'Amber' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                      'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}>
                   {evvResult.sixComponent?.statusBand || "Green"} Band • Score {evvResult.overallEVV}/100 ({evvResult.overallGrade})
                 </span>
               </div>
@@ -2667,11 +2657,10 @@ export const EVVTestAgent: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleMasterViewChange("executive")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
-                    masterViewMode === "executive"
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${masterViewMode === "executive"
                       ? "bg-violet-600 text-white shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
-                  }`}
+                    }`}
                 >
                   <span className="material-symbols-outlined text-sm">dashboard</span>
                   <span>Combined View</span>
@@ -2679,11 +2668,10 @@ export const EVVTestAgent: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleMasterViewChange("graphs")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
-                    masterViewMode === "graphs"
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${masterViewMode === "graphs"
                       ? "bg-violet-600 text-white shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
-                  }`}
+                    }`}
                 >
                   <span className="material-symbols-outlined text-sm">analytics</span>
                   <span>All Graphs View</span>
@@ -2691,11 +2679,10 @@ export const EVVTestAgent: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleMasterViewChange("tables")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${
-                    masterViewMode === "tables"
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5 ${masterViewMode === "tables"
                       ? "bg-violet-600 text-white shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
-                  }`}
+                    }`}
                 >
                   <span className="material-symbols-outlined text-sm">table_chart</span>
                   <span>Audit / Tabular View</span>
@@ -2874,18 +2861,16 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => handleIntervalChange("5day")}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        intervalMode === "5day" ? "bg-white text-violet-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${intervalMode === "5day" ? "bg-white text-violet-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                        }`}
                     >
                       5-Day Interval
                     </button>
                     <button
                       type="button"
                       onClick={() => handleIntervalChange("custom")}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        intervalMode === "custom" ? "bg-white text-violet-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${intervalMode === "custom" ? "bg-white text-violet-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                        }`}
                     >
                       Custom Dates (1 to 31)
                     </button>
@@ -2900,11 +2885,10 @@ export const EVVTestAgent: React.FC<{
                       <button
                         type="button"
                         onClick={() => handleApplyPreset("all")}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                          parseCustomDates(customDatesInput).length === 31
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${parseCustomDates(customDatesInput).length === 31
                             ? "bg-violet-600 text-white border-violet-600 shadow-xs"
                             : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-violet-50 hover:border-violet-200"
-                        }`}
+                          }`}
                       >
                         1 to 31 (All Days)
                       </button>
@@ -2956,13 +2940,12 @@ export const EVVTestAgent: React.FC<{
                         type="button"
                         onClick={() => handleExecuteCustomDates(customDatesInput)}
                         disabled={isExecutingCustomDates}
-                        className={`sm:self-end px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-xs ${
-                          isExecutingCustomDates
+                        className={`sm:self-end px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-xs ${isExecutingCustomDates
                             ? "bg-violet-500 text-white cursor-wait opacity-80"
                             : customDatesExecutionStatus?.status === "success"
-                            ? "bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/40 shadow-emerald-500/20"
-                            : "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white hover:shadow-md"
-                        }`}
+                              ? "bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/40 shadow-emerald-500/20"
+                              : "bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white hover:shadow-md"
+                          }`}
                       >
                         {isExecutingCustomDates ? (
                           <>
@@ -3001,11 +2984,10 @@ export const EVVTestAgent: React.FC<{
                               key={d}
                               type="button"
                               onClick={() => handleToggleDay(d)}
-                              className={`py-1.5 px-1 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${
-                                isSelected
+                              className={`py-1.5 px-1 rounded-lg text-xs font-bold transition-all text-center cursor-pointer ${isSelected
                                   ? "bg-violet-600 text-white shadow-2xs scale-102"
                                   : "bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200/60"
-                              }`}
+                                }`}
                               title={`Toggle Day ${d}`}
                             >
                               {d}
@@ -3029,11 +3011,10 @@ export const EVVTestAgent: React.FC<{
 
                       {customDatesExecutionStatus && (
                         <div
-                          className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all animate-in fade-in slide-in-from-top-1 duration-200 ${
-                            customDatesExecutionStatus.status === "success"
+                          className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all animate-in fade-in slide-in-from-top-1 duration-200 ${customDatesExecutionStatus.status === "success"
                               ? "bg-emerald-50/90 border-emerald-300 text-emerald-950 shadow-2xs"
                               : "bg-amber-50/90 border-amber-300 text-amber-950 shadow-2xs"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <span className="material-symbols-outlined text-lg shrink-0 text-emerald-600">
@@ -3085,9 +3066,8 @@ export const EVVTestAgent: React.FC<{
                   <button
                     type="button"
                     onClick={() => setMonthlyMetricsView("graph")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      monthlyMetricsView === "graph" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${monthlyMetricsView === "graph" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     <span className="material-symbols-outlined text-sm">show_chart</span>
                     <span>Graph View</span>
@@ -3095,9 +3075,8 @@ export const EVVTestAgent: React.FC<{
                   <button
                     type="button"
                     onClick={() => setMonthlyMetricsView("table")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      monthlyMetricsView === "table" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${monthlyMetricsView === "table" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     <span className="material-symbols-outlined text-sm">table_rows</span>
                     <span>Table View</span>
@@ -3105,9 +3084,8 @@ export const EVVTestAgent: React.FC<{
                   <button
                     type="button"
                     onClick={() => setMonthlyMetricsView("split")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      monthlyMetricsView === "split" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${monthlyMetricsView === "split" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     <span className="material-symbols-outlined text-sm">dashboard</span>
                     <span>Both</span>
@@ -3124,9 +3102,8 @@ export const EVVTestAgent: React.FC<{
               )}
 
               {/* Monthly Metrics Table View */}
-              <div className={`overflow-x-auto border border-slate-200 rounded-2xl bg-white shadow-2xs ${
-                (monthlyMetricsView === "table" || monthlyMetricsView === "split") ? "block" : "hidden print:block"
-              }`}>
+              <div className={`overflow-x-auto border border-slate-200 rounded-2xl bg-white shadow-2xs ${(monthlyMetricsView === "table" || monthlyMetricsView === "split") ? "block" : "hidden print:block"
+                }`}>
                 <table className="w-full text-xs font-medium text-slate-700 divide-y divide-slate-200">
                   <thead>
                     <tr className="bg-slate-50/80 text-slate-600 text-[11px] font-bold">
@@ -3181,9 +3158,8 @@ export const EVVTestAgent: React.FC<{
                   <button
                     type="button"
                     onClick={() => setSnapshotsView("graph")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      snapshotsView === "graph" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${snapshotsView === "graph" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     <span className="material-symbols-outlined text-sm">timeline</span>
                     <span>Timeline Graph</span>
@@ -3191,9 +3167,8 @@ export const EVVTestAgent: React.FC<{
                   <button
                     type="button"
                     onClick={() => setSnapshotsView("table")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      snapshotsView === "table" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${snapshotsView === "table" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     <span className="material-symbols-outlined text-sm">table_rows</span>
                     <span>Table View</span>
@@ -3201,9 +3176,8 @@ export const EVVTestAgent: React.FC<{
                   <button
                     type="button"
                     onClick={() => setSnapshotsView("split")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      snapshotsView === "split" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${snapshotsView === "split" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     <span className="material-symbols-outlined text-sm">dashboard</span>
                     <span>Both</span>
@@ -3221,9 +3195,8 @@ export const EVVTestAgent: React.FC<{
               )}
 
               {/* Snapshot Table View */}
-              <div className={`overflow-x-auto border border-slate-200 rounded-2xl bg-white print-full-table shadow-2xs ${
-                (snapshotsView === "table" || snapshotsView === "split") ? "max-h-[480px] overflow-y-auto" : "hidden print:block"
-              }`}>
+              <div className={`overflow-x-auto border border-slate-200 rounded-2xl bg-white print-full-table shadow-2xs ${(snapshotsView === "table" || snapshotsView === "split") ? "max-h-[480px] overflow-y-auto" : "hidden print:block"
+                }`}>
                 <table className="w-full text-xs font-medium text-slate-700 divide-y divide-slate-200">
                   <thead className="sticky top-0 bg-slate-50/95 backdrop-blur-xs z-10">
                     <tr className="text-slate-600 text-[11px] font-bold border-b border-slate-200">
@@ -3382,9 +3355,8 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setSixComponentView("bar")}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        sixComponentView === "bar" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${sixComponentView === "bar" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
+                        }`}
                     >
                       <span className="material-symbols-outlined text-sm">bar_chart</span>
                       <span>Bar Graph</span>
@@ -3392,9 +3364,8 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setSixComponentView("radar")}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        sixComponentView === "radar" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${sixComponentView === "radar" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
+                        }`}
                     >
                       <span className="material-symbols-outlined text-sm">radar</span>
                       <span>Radar Web</span>
@@ -3402,9 +3373,8 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setSixComponentView("cards")}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        sixComponentView === "cards" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${sixComponentView === "cards" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
+                        }`}
                     >
                       <span className="material-symbols-outlined text-sm">grid_view</span>
                       <span>Cards</span>
@@ -3412,21 +3382,19 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setSixComponentView("both")}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        sixComponentView === "both" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${sixComponentView === "both" ? "bg-[#EEF2FF] text-[#4F46E5] shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
+                        }`}
                     >
                       <span className="material-symbols-outlined text-sm">dashboard</span>
                       <span>Both</span>
                     </button>
                   </div>
-                  <span className={`px-3 py-1 text-xs font-black uppercase tracking-wider rounded-xl border ${
-                    evvResult.sixComponent.statusBand === 'Green'
+                  <span className={`px-3 py-1 text-xs font-black uppercase tracking-wider rounded-xl border ${evvResult.sixComponent.statusBand === 'Green'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : evvResult.sixComponent.statusBand === 'Amber'
-                      ? 'bg-amber-50 text-amber-700 border-amber-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}>
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}>
                     Status Band: {evvResult.sixComponent.statusBand} ({evvResult.sixComponent.finalTotalScore}/100)
                   </span>
                 </div>
@@ -3469,271 +3437,271 @@ export const EVVTestAgent: React.FC<{
               {/* 6 Components Grid */}
               {(sixComponentView === "cards" || sixComponentView === "both") && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {/* Component 1 */}
-                <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 1</span>
-                      <span className="text-xs font-black text-slate-800 font-mono">
-                        {evvResult.sixComponent.component1.score} <span className="text-[10px] text-slate-400">/ 25 pts</span>
-                      </span>
+                  {/* Component 1 */}
+                  <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 1</span>
+                        <span className="text-xs font-black text-slate-800 font-mono">
+                          {evvResult.sixComponent.component1.score} <span className="text-[10px] text-slate-400">/ 25 pts</span>
+                        </span>
+                      </div>
+                      {/* Visual Score Progress Bar */}
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
+                        <div
+                          className="h-full rounded-full bg-violet-600 transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component1.score / (evvResult.sixComponent.component1.maxScore || 25)) * 100))}%` }}
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-900">Average Balance Trend</h4>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        6M Sampled AMB: <strong className="text-slate-800">₹{Math.round(evvResult.sixComponent.component1.sixMonthSampledAMB).toLocaleString('en-IN')}</strong> (Target: ₹{evvResult.sixComponent.component1.strongBalanceTarget.toLocaleString('en-IN')})
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Trend: <strong className={evvResult.sixComponent.component1.trendPercent >= 0 ? "text-emerald-600" : "text-amber-600"}>{evvResult.sixComponent.component1.trendPercent >= 0 ? "+" : ""}{evvResult.sixComponent.component1.trendPercent}%</strong> • Consistency: {evvResult.sixComponent.component1.monthsMeetingBenchmark}/6 mos meeting M
+                      </p>
                     </div>
-                    {/* Visual Score Progress Bar */}
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
-                      <div
-                        className="h-full rounded-full bg-violet-600 transition-all duration-500"
-                        style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component1.score / (evvResult.sixComponent.component1.maxScore || 25)) * 100))}%` }}
-                      />
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleComponentExpand('c1')}
+                        className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
+                      >
+                        <span>{expandedComponents['c1'] ? "Hide Details" : "How Calculated"}</span>
+                        <span className="material-symbols-outlined text-xs">{expandedComponents['c1'] ? "expand_less" : "expand_more"}</span>
+                      </button>
+                      <span className="text-[9px] font-bold text-slate-400">Base: {evvResult.sixComponent.component1.baseScore} | Deductions: -{evvResult.sixComponent.component1.consistencyDeduction + evvResult.sixComponent.component1.trendDeduction}</span>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900">Average Balance Trend</h4>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      6M Sampled AMB: <strong className="text-slate-800">₹{Math.round(evvResult.sixComponent.component1.sixMonthSampledAMB).toLocaleString('en-IN')}</strong> (Target: ₹{evvResult.sixComponent.component1.strongBalanceTarget.toLocaleString('en-IN')})
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Trend: <strong className={evvResult.sixComponent.component1.trendPercent >= 0 ? "text-emerald-600" : "text-amber-600"}>{evvResult.sixComponent.component1.trendPercent >= 0 ? "+" : ""}{evvResult.sixComponent.component1.trendPercent}%</strong> • Consistency: {evvResult.sixComponent.component1.monthsMeetingBenchmark}/6 mos meeting M
-                    </p>
+                    {expandedComponents['c1'] && (
+                      <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
+                        <div>• Base = round(25 * min(AMB / StrongTarget, 1))</div>
+                        <div>• Consistency Deductions: -{evvResult.sixComponent.component1.consistencyDeduction} pts</div>
+                        <div>• Trend Deductions: -{evvResult.sixComponent.component1.trendDeduction} pts</div>
+                        <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component1.evidence}</div>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleComponentExpand('c1')}
-                      className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
-                    >
-                      <span>{expandedComponents['c1'] ? "Hide Details" : "How Calculated"}</span>
-                      <span className="material-symbols-outlined text-xs">{expandedComponents['c1'] ? "expand_less" : "expand_more"}</span>
-                    </button>
-                    <span className="text-[9px] font-bold text-slate-400">Base: {evvResult.sixComponent.component1.baseScore} | Deductions: -{evvResult.sixComponent.component1.consistencyDeduction + evvResult.sixComponent.component1.trendDeduction}</span>
-                  </div>
-                  {expandedComponents['c1'] && (
-                    <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
-                      <div>• Base = round(25 * min(AMB / StrongTarget, 1))</div>
-                      <div>• Consistency Deductions: -{evvResult.sixComponent.component1.consistencyDeduction} pts</div>
-                      <div>• Trend Deductions: -{evvResult.sixComponent.component1.trendDeduction} pts</div>
-                      <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component1.evidence}</div>
-                    </div>
-                  )}
-                </div>
 
-                {/* Component 2 */}
-                <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 2</span>
-                      <span className="text-xs font-black text-slate-800 font-mono">
-                        {evvResult.sixComponent.component2.score} <span className="text-[10px] text-slate-400">/ 20 pts</span>
-                      </span>
+                  {/* Component 2 */}
+                  <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 2</span>
+                        <span className="text-xs font-black text-slate-800 font-mono">
+                          {evvResult.sixComponent.component2.score} <span className="text-[10px] text-slate-400">/ 20 pts</span>
+                        </span>
+                      </div>
+                      {/* Visual Score Progress Bar */}
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
+                        <div
+                          className="h-full rounded-full bg-blue-600 transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component2.score / (evvResult.sixComponent.component2.maxScore || 20)) * 100))}%` }}
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-900">Minimum-Balance Safety</h4>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Safety Ratio: <strong className="text-slate-800">{evvResult.sixComponent.component2.finalSafetyRatio}%</strong> (Threshold M: ₹{evvResult.sixComponent.bankPolicy.minimumBalanceBenchmark.toLocaleString('en-IN')})
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Low Days: {evvResult.sixComponent.component2.lowBalanceDaysCount} days (Sampled: {evvResult.sixComponent.component2.sampledLowRatio}%, Daily: {evvResult.sixComponent.component2.dailyLowRatio}%)
+                      </p>
                     </div>
-                    {/* Visual Score Progress Bar */}
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
-                      <div
-                        className="h-full rounded-full bg-blue-600 transition-all duration-500"
-                        style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component2.score / (evvResult.sixComponent.component2.maxScore || 20)) * 100))}%` }}
-                      />
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleComponentExpand('c2')}
+                        className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
+                      >
+                        <span>{expandedComponents['c2'] ? "Hide Details" : "How Calculated"}</span>
+                        <span className="material-symbols-outlined text-xs">{expandedComponents['c2'] ? "expand_less" : "expand_more"}</span>
+                      </button>
+                      <span className="text-[9px] font-bold text-slate-400">Neg Bal: {evvResult.sixComponent.component2.negativeBalanceDetected ? "Yes (Alert)" : "None"}</span>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900">Minimum-Balance Safety</h4>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Safety Ratio: <strong className="text-slate-800">{evvResult.sixComponent.component2.finalSafetyRatio}%</strong> (Threshold M: ₹{evvResult.sixComponent.bankPolicy.minimumBalanceBenchmark.toLocaleString('en-IN')})
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Low Days: {evvResult.sixComponent.component2.lowBalanceDaysCount} days (Sampled: {evvResult.sixComponent.component2.sampledLowRatio}%, Daily: {evvResult.sixComponent.component2.dailyLowRatio}%)
-                    </p>
+                    {expandedComponents['c2'] && (
+                      <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
+                        <div>• Evaluates days balance falls below M = ₹{evvResult.sixComponent.bankPolicy.minimumBalanceBenchmark.toLocaleString('en-IN')}</div>
+                        <div>• Safety Ratio = max(sampledLowRatio, dailyLowRatio) = {evvResult.sixComponent.component2.finalSafetyRatio}%</div>
+                        <div>• Negative balance / OD: {evvResult.sixComponent.component2.negativeBalanceDetected ? "Score 0 + Manual Review" : "Clear"}</div>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleComponentExpand('c2')}
-                      className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
-                    >
-                      <span>{expandedComponents['c2'] ? "Hide Details" : "How Calculated"}</span>
-                      <span className="material-symbols-outlined text-xs">{expandedComponents['c2'] ? "expand_less" : "expand_more"}</span>
-                    </button>
-                    <span className="text-[9px] font-bold text-slate-400">Neg Bal: {evvResult.sixComponent.component2.negativeBalanceDetected ? "Yes (Alert)" : "None"}</span>
-                  </div>
-                  {expandedComponents['c2'] && (
-                    <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
-                      <div>• Evaluates days balance falls below M = ₹{evvResult.sixComponent.bankPolicy.minimumBalanceBenchmark.toLocaleString('en-IN')}</div>
-                      <div>• Safety Ratio = max(sampledLowRatio, dailyLowRatio) = {evvResult.sixComponent.component2.finalSafetyRatio}%</div>
-                      <div>• Negative balance / OD: {evvResult.sixComponent.component2.negativeBalanceDetected ? "Score 0 + Manual Review" : "Clear"}</div>
-                    </div>
-                  )}
-                </div>
 
-                {/* Component 3 */}
-                <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 3</span>
-                      <span className="text-xs font-black text-slate-800 font-mono">
-                        {evvResult.sixComponent.component3.score} <span className="text-[10px] text-slate-400">/ 20 pts</span>
-                      </span>
+                  {/* Component 3 */}
+                  <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 3</span>
+                        <span className="text-xs font-black text-slate-800 font-mono">
+                          {evvResult.sixComponent.component3.score} <span className="text-[10px] text-slate-400">/ 20 pts</span>
+                        </span>
+                      </div>
+                      {/* Visual Score Progress Bar */}
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
+                        <div
+                          className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component3.score / (evvResult.sixComponent.component3.maxScore || 20)) * 100))}%` }}
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-900">Bounce-Free Record</h4>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Inward Bounces: <strong className={evvResult.sixComponent.component3.confirmedBounces > 0 ? "text-rose-600" : "text-emerald-600"}>{evvResult.sixComponent.component3.confirmedBounces}</strong> • Candidates: {evvResult.sixComponent.component3.candidateCount}
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Recent (30d): {evvResult.sixComponent.component3.recentBounceWithin30Days ? "Flagged (Review)" : "None"} • 90d Count: {evvResult.sixComponent.component3.bouncesIn90Days}
+                      </p>
                     </div>
-                    {/* Visual Score Progress Bar */}
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
-                      <div
-                        className="h-full rounded-full bg-emerald-600 transition-all duration-500"
-                        style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component3.score / (evvResult.sixComponent.component3.maxScore || 20)) * 100))}%` }}
-                      />
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleComponentExpand('c3')}
+                        className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
+                      >
+                        <span>{expandedComponents['c3'] ? "Hide Details" : "How Calculated"}</span>
+                        <span className="material-symbols-outlined text-xs">{expandedComponents['c3'] ? "expand_less" : "expand_more"}</span>
+                      </button>
+                      <span className="text-[9px] font-bold text-slate-400">Scale: 0→20, 1→10, 2→5, 3+→0</span>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900">Bounce-Free Record</h4>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Inward Bounces: <strong className={evvResult.sixComponent.component3.confirmedBounces > 0 ? "text-rose-600" : "text-emerald-600"}>{evvResult.sixComponent.component3.confirmedBounces}</strong> • Candidates: {evvResult.sixComponent.component3.candidateCount}
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Recent (30d): {evvResult.sixComponent.component3.recentBounceWithin30Days ? "Flagged (Review)" : "None"} • 90d Count: {evvResult.sixComponent.component3.bouncesIn90Days}
-                    </p>
+                    {expandedComponents['c3'] && (
+                      <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
+                        <div>• Inward/Clearing bounces grouped with return charges within ±2 days</div>
+                        <div>• Non-financial reversals/technical errors excluded</div>
+                        <div>• Recent bounce in 30 days requires credit officer review</div>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleComponentExpand('c3')}
-                      className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
-                    >
-                      <span>{expandedComponents['c3'] ? "Hide Details" : "How Calculated"}</span>
-                      <span className="material-symbols-outlined text-xs">{expandedComponents['c3'] ? "expand_less" : "expand_more"}</span>
-                    </button>
-                    <span className="text-[9px] font-bold text-slate-400">Scale: 0→20, 1→10, 2→5, 3+→0</span>
-                  </div>
-                  {expandedComponents['c3'] && (
-                    <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
-                      <div>• Inward/Clearing bounces grouped with return charges within ±2 days</div>
-                      <div>• Non-financial reversals/technical errors excluded</div>
-                      <div>• Recent bounce in 30 days requires credit officer review</div>
-                    </div>
-                  )}
-                </div>
 
-                {/* Component 4 */}
-                <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 4</span>
-                      <span className="text-xs font-black text-slate-800 font-mono">
-                        {evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? "N/A" : `${evvResult.sixComponent.component4.score} / 15 pts`}
-                      </span>
+                  {/* Component 4 */}
+                  <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 4</span>
+                        <span className="text-xs font-black text-slate-800 font-mono">
+                          {evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? "N/A" : `${evvResult.sixComponent.component4.score} / 15 pts`}
+                        </span>
+                      </div>
+                      {/* Visual Score Progress Bar */}
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
+                        <div
+                          className="h-full rounded-full bg-amber-500 transition-all duration-500"
+                          style={{ width: `${evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? 100 : Math.min(100, Math.round(((typeof evvResult.sixComponent.component4.score === 'number' ? evvResult.sixComponent.component4.score : 0) / (evvResult.sixComponent.component4.maxScore || 15)) * 100))}%` }}
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-900">Verified Inflow Regularity</h4>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Role: <strong className="text-slate-800">{evvResult.sixComponent.component4.isRepaymentIncomeContributor}</strong> {evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? "(Scaled over 85)" : `• Source: ${evvResult.sixComponent.component4.profileType}`}
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Recurrence: {evvResult.sixComponent.component4.recurringMonthsCount}/6 months • Status: {evvResult.sixComponent.component4.verificationCondition}
+                      </p>
                     </div>
-                    {/* Visual Score Progress Bar */}
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
-                      <div
-                        className="h-full rounded-full bg-amber-500 transition-all duration-500"
-                        style={{ width: `${evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? 100 : Math.min(100, Math.round(((typeof evvResult.sixComponent.component4.score === 'number' ? evvResult.sixComponent.component4.score : 0) / (evvResult.sixComponent.component4.maxScore || 15)) * 100))}%` }}
-                      />
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleComponentExpand('c4')}
+                        className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
+                      >
+                        <span>{expandedComponents['c4'] ? "Hide Details" : "How Calculated"}</span>
+                        <span className="material-symbols-outlined text-xs">{expandedComponents['c4'] ? "expand_less" : "expand_more"}</span>
+                      </button>
+                      <span className="text-[9px] font-bold text-slate-400">{evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? "No Penalty" : "Scale: 6m=15, 5m=13, 4m=10"}</span>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900">Verified Inflow Regularity</h4>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Role: <strong className="text-slate-800">{evvResult.sixComponent.component4.isRepaymentIncomeContributor}</strong> {evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? "(Scaled over 85)" : `• Source: ${evvResult.sixComponent.component4.profileType}`}
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Recurrence: {evvResult.sixComponent.component4.recurringMonthsCount}/6 months • Status: {evvResult.sixComponent.component4.verificationCondition}
-                    </p>
+                    {expandedComponents['c4'] && (
+                      <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
+                        <div>• If non-income contributor, EVV is scaled over 85 to 100 (never penalized as 0)</div>
+                        <div>• Source verified against payslips, Form 16, or ITR</div>
+                        <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component4.evidence}</div>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleComponentExpand('c4')}
-                      className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
-                    >
-                      <span>{expandedComponents['c4'] ? "Hide Details" : "How Calculated"}</span>
-                      <span className="material-symbols-outlined text-xs">{expandedComponents['c4'] ? "expand_less" : "expand_more"}</span>
-                    </button>
-                    <span className="text-[9px] font-bold text-slate-400">{evvResult.sixComponent.component4.isRepaymentIncomeContributor === 'NO' ? "No Penalty" : "Scale: 6m=15, 5m=13, 4m=10"}</span>
-                  </div>
-                  {expandedComponents['c4'] && (
-                    <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
-                      <div>• If non-income contributor, EVV is scaled over 85 to 100 (never penalized as 0)</div>
-                      <div>• Source verified against payslips, Form 16, or ITR</div>
-                      <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component4.evidence}</div>
-                    </div>
-                  )}
-                </div>
 
-                {/* Component 5 */}
-                <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 5</span>
-                      <span className="text-xs font-black text-slate-800 font-mono">
-                        {evvResult.sixComponent.component5.score} <span className="text-[10px] text-slate-400">/ 10 pts</span>
-                      </span>
+                  {/* Component 5 */}
+                  <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 5</span>
+                        <span className="text-xs font-black text-slate-800 font-mono">
+                          {evvResult.sixComponent.component5.score} <span className="text-[10px] text-slate-400">/ 10 pts</span>
+                        </span>
+                      </div>
+                      {/* Visual Score Progress Bar */}
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
+                        <div
+                          className="h-full rounded-full bg-pink-500 transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component5.score / (evvResult.sixComponent.component5.maxScore || 10)) * 100))}%` }}
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-900">Cash-Deposit Ratio</h4>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Cash Ratio: <strong className={(evvResult.sixComponent.component5.cashRatio * 100) > 20 ? "text-amber-600" : "text-slate-800"}>{Math.round(evvResult.sixComponent.component5.cashRatio * 100)}%</strong> (₹{Math.round(evvResult.sixComponent.component5.totalCashDeposits).toLocaleString('en-IN')})
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Single Cash Spike ≥ ₹50k: {evvResult.sixComponent.component5.largeCashDeposits.length > 0 ? "Flagged (Audit Alert)" : "None"}
+                      </p>
                     </div>
-                    {/* Visual Score Progress Bar */}
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
-                      <div
-                        className="h-full rounded-full bg-pink-500 transition-all duration-500"
-                        style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component5.score / (evvResult.sixComponent.component5.maxScore || 10)) * 100))}%` }}
-                      />
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleComponentExpand('c5')}
+                        className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
+                      >
+                        <span>{expandedComponents['c5'] ? "Hide Details" : "How Calculated"}</span>
+                        <span className="material-symbols-outlined text-xs">{expandedComponents['c5'] ? "expand_less" : "expand_more"}</span>
+                      </button>
+                      <span className="text-[9px] font-bold text-slate-400">Scale: &lt;10%=10, 10-20%=7, &gt;35%=0</span>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900">Cash-Deposit Ratio</h4>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Cash Ratio: <strong className={(evvResult.sixComponent.component5.cashRatio * 100) > 20 ? "text-amber-600" : "text-slate-800"}>{Math.round(evvResult.sixComponent.component5.cashRatio * 100)}%</strong> (₹{Math.round(evvResult.sixComponent.component5.totalCashDeposits).toLocaleString('en-IN')})
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Single Cash Spike ≥ ₹50k: {evvResult.sixComponent.component5.largeCashDeposits.length > 0 ? "Flagged (Audit Alert)" : "None"}
-                    </p>
+                    {expandedComponents['c5'] && (
+                      <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
+                        <div>• Evaluates physical branch/CDM cash deposits vs total credits</div>
+                        <div>• Excludes digital credits (UPI, NEFT, RTGS, Salary)</div>
+                        <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component5.evidence}</div>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleComponentExpand('c5')}
-                      className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
-                    >
-                      <span>{expandedComponents['c5'] ? "Hide Details" : "How Calculated"}</span>
-                      <span className="material-symbols-outlined text-xs">{expandedComponents['c5'] ? "expand_less" : "expand_more"}</span>
-                    </button>
-                    <span className="text-[9px] font-bold text-slate-400">Scale: &lt;10%=10, 10-20%=7, &gt;35%=0</span>
-                  </div>
-                  {expandedComponents['c5'] && (
-                    <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
-                      <div>• Evaluates physical branch/CDM cash deposits vs total credits</div>
-                      <div>• Excludes digital credits (UPI, NEFT, RTGS, Salary)</div>
-                      <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component5.evidence}</div>
-                    </div>
-                  )}
-                </div>
 
-                {/* Component 6 */}
-                <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 6</span>
-                      <span className="text-xs font-black text-slate-800 font-mono">
-                        {evvResult.sixComponent.component6.score} <span className="text-[10px] text-slate-400">/ 10 pts</span>
-                      </span>
+                  {/* Component 6 */}
+                  <div className="bg-white border border-violet-100 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-[10px] font-black uppercase text-violet-600 tracking-wider">Component 6</span>
+                        <span className="text-xs font-black text-slate-800 font-mono">
+                          {evvResult.sixComponent.component6.score} <span className="text-[10px] text-slate-400">/ 10 pts</span>
+                        </span>
+                      </div>
+                      {/* Visual Score Progress Bar */}
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
+                        <div
+                          className="h-full rounded-full bg-cyan-500 transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component6.score / (evvResult.sixComponent.component6.maxScore || 10)) * 100))}%` }}
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-900">Withdrawal Discipline</h4>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Drops: <strong className="text-slate-800">{evvResult.sixComponent.component6.consecutiveDrops.length > 0 ? evvResult.sixComponent.component6.consecutiveDrops[0].severity : "None"}</strong> • Pass-Through: <strong className="text-slate-800">{evvResult.sixComponent.component6.passThroughEvents.length} events</strong>
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        Rapid debits (≤3d): {evvResult.sixComponent.component6.passThroughEvents.length} events
+                      </p>
                     </div>
-                    {/* Visual Score Progress Bar */}
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-1.5">
-                      <div
-                        className="h-full rounded-full bg-cyan-500 transition-all duration-500"
-                        style={{ width: `${Math.min(100, Math.round((evvResult.sixComponent.component6.score / (evvResult.sixComponent.component6.maxScore || 10)) * 100))}%` }}
-                      />
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleComponentExpand('c6')}
+                        className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
+                      >
+                        <span>{expandedComponents['c6'] ? "Hide Details" : "How Calculated"}</span>
+                        <span className="material-symbols-outlined text-xs">{expandedComponents['c6'] ? "expand_less" : "expand_more"}</span>
+                      </button>
+                      <span className="text-[9px] font-bold text-slate-400">Min(drops, pass-through)</span>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900">Withdrawal Discipline</h4>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Drops: <strong className="text-slate-800">{evvResult.sixComponent.component6.consecutiveDrops.length > 0 ? evvResult.sixComponent.component6.consecutiveDrops[0].severity : "None"}</strong> • Pass-Through: <strong className="text-slate-800">{evvResult.sixComponent.component6.passThroughEvents.length} events</strong>
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Rapid debits (≤3d): {evvResult.sixComponent.component6.passThroughEvents.length} events
-                    </p>
+                    {expandedComponents['c6'] && (
+                      <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
+                        <div>• Consecutive drops count: {evvResult.sixComponent.component6.consecutiveDrops.length}</div>
+                        <div>• Pass-through check (≥₹25k credited with ≥70% debited in 3 days)</div>
+                        <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component6.evidence}</div>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex justify-between items-center">
-                    <button
-                      type="button"
-                      onClick={() => toggleComponentExpand('c6')}
-                      className="text-[10px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"
-                    >
-                      <span>{expandedComponents['c6'] ? "Hide Details" : "How Calculated"}</span>
-                      <span className="material-symbols-outlined text-xs">{expandedComponents['c6'] ? "expand_less" : "expand_more"}</span>
-                    </button>
-                    <span className="text-[9px] font-bold text-slate-400">Min(drops, pass-through)</span>
-                  </div>
-                  {expandedComponents['c6'] && (
-                    <div className="mt-2 text-[10px] text-slate-600 bg-violet-50/50 p-2.5 rounded-xl space-y-1 font-mono">
-                      <div>• Consecutive drops count: {evvResult.sixComponent.component6.consecutiveDrops.length}</div>
-                      <div>• Pass-through check (≥₹25k credited with ≥70% debited in 3 days)</div>
-                      <div className="text-slate-500 font-sans mt-1">{evvResult.sixComponent.component6.evidence}</div>
-                    </div>
-                  )}
                 </div>
-              </div>
               )}
 
               {/* Mandatory Legal & Underwriting Disclaimer */}
@@ -3768,11 +3736,10 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setClassificationsView("donut")}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all duration-300 ease-in-out ${
-                        classificationsView === "donut"
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all duration-300 ease-in-out ${classificationsView === "donut"
                           ? "bg-white text-gray-900 shadow-sm"
                           : "text-gray-500 hover:text-gray-900"
-                      }`}
+                        }`}
                     >
                       <span className="material-symbols-outlined text-sm">donut_large</span>
                       <span>Donut Chart</span>
@@ -3780,11 +3747,10 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setClassificationsView("table")}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all duration-300 ease-in-out ${
-                        classificationsView === "table"
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all duration-300 ease-in-out ${classificationsView === "table"
                           ? "bg-white text-gray-900 shadow-sm"
                           : "text-gray-500 hover:text-gray-900"
-                      }`}
+                        }`}
                     >
                       <span className="material-symbols-outlined text-sm">table_rows</span>
                       <span>Candidates</span>
@@ -3792,11 +3758,10 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setClassificationsView("both")}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all duration-300 ease-in-out ${
-                        classificationsView === "both"
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition-all duration-300 ease-in-out ${classificationsView === "both"
                           ? "bg-white text-gray-900 shadow-sm"
                           : "text-gray-500 hover:text-gray-900"
-                      }`}
+                        }`}
                     >
                       <span className="material-symbols-outlined text-sm">dashboard</span>
                       <span>Both</span>
@@ -3809,33 +3774,30 @@ export const EVVTestAgent: React.FC<{
                       <button
                         type="button"
                         onClick={() => setActiveCandidateTab("bounces")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-300 ease-in-out ${
-                          activeCandidateTab === "bounces"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-300 ease-in-out ${activeCandidateTab === "bounces"
                             ? "bg-white text-gray-900 shadow-sm"
                             : "text-gray-500 hover:text-gray-900"
-                        }`}
+                          }`}
                       >
                         Bounces ({evvResult.deterministicEngineResult.component3.candidates.length})
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveCandidateTab("cash")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-300 ease-in-out ${
-                          activeCandidateTab === "cash"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-300 ease-in-out ${activeCandidateTab === "cash"
                             ? "bg-white text-gray-900 shadow-sm"
                             : "text-gray-500 hover:text-gray-900"
-                        }`}
+                          }`}
                       >
                         Cash Deposits ({evvResult.deterministicEngineResult.component5.candidates.length})
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveCandidateTab("passThrough")}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-300 ease-in-out ${
-                          activeCandidateTab === "passThrough"
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-300 ease-in-out ${activeCandidateTab === "passThrough"
                             ? "bg-white text-gray-900 shadow-sm"
                             : "text-gray-500 hover:text-gray-900"
-                        }`}
+                          }`}
                       >
                         Pass-Through ({evvResult.deterministicEngineResult.component6.passThroughCandidates.length})
                       </button>
@@ -3864,158 +3826,158 @@ export const EVVTestAgent: React.FC<{
               {(classificationsView === "table" || classificationsView === "both") && (
                 <div className="space-y-4">
 
-              {/* Candidate Tab Contents */}
-              {activeCandidateTab === "bounces" && (
-                <div className="space-y-3">
-                  {(!evvResult.deterministicEngineResult.component3.candidates || evvResult.deterministicEngineResult.component3.candidates.length === 0) ? (
-                    <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl text-xs text-emerald-800 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-emerald-600 text-base">check_circle</span>
-                      <span>No bounce candidates detected. Flawless mandate and clearing history across all completed months.</span>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                      <table className="w-full text-xs divide-y divide-slate-200">
-                        <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                          <tr>
-                            <th className="px-3 py-2.5 text-left">Date</th>
-                            <th className="px-3 py-2.5 text-left">Narration</th>
-                            <th className="px-3 py-2.5 text-right">Amount</th>
-                            <th className="px-3 py-2.5 text-left">Keywords</th>
-                            <th className="px-3 py-2.5 text-left">Staff Classification</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {evvResult.deterministicEngineResult.component3.candidates.map((cand) => (
-                            <tr key={cand.id} className="hover:bg-slate-50/50">
-                              <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{cand.date}</td>
-                              <td className="px-3 py-2.5 font-medium text-slate-900 max-w-xs truncate" title={cand.narration}>{cand.narration}</td>
-                              <td className="px-3 py-2.5 text-right font-bold text-slate-900 tabular-nums">₹{cand.amountRupees.toLocaleString('en-IN')}</td>
-                              <td className="px-3 py-2.5 text-[10px] text-slate-500 font-mono">{cand.matchedKeywords.join(", ")}</td>
-                              <td className="px-3 py-2.5">
-                                <select
-                                  value={candidateClassifications.bounces[cand.id] || cand.classification}
-                                  onChange={(e) => handleBounceOverride(cand.id, e.target.value as BounceClassification)}
-                                  className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-violet-500 cursor-pointer"
-                                >
-                                  <option value="CONFIRMED_BOUNCE">Confirmed Bounce (-10/ea)</option>
-                                  <option value="REVIEW_REQUIRED">Review Required</option>
-                                  <option value="NOT_A_BOUNCE">Not a Bounce (Technical Reversal)</option>
-                                </select>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  {/* Candidate Tab Contents */}
+                  {activeCandidateTab === "bounces" && (
+                    <div className="space-y-3">
+                      {(!evvResult.deterministicEngineResult.component3.candidates || evvResult.deterministicEngineResult.component3.candidates.length === 0) ? (
+                        <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl text-xs text-emerald-800 flex items-center gap-2">
+                          <span className="material-symbols-outlined text-emerald-600 text-base">check_circle</span>
+                          <span>No bounce candidates detected. Flawless mandate and clearing history across all completed months.</span>
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                          <table className="w-full text-xs divide-y divide-slate-200">
+                            <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                              <tr>
+                                <th className="px-3 py-2.5 text-left">Date</th>
+                                <th className="px-3 py-2.5 text-left">Narration</th>
+                                <th className="px-3 py-2.5 text-right">Amount</th>
+                                <th className="px-3 py-2.5 text-left">Keywords</th>
+                                <th className="px-3 py-2.5 text-left">Staff Classification</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {evvResult.deterministicEngineResult.component3.candidates.map((cand) => (
+                                <tr key={cand.id} className="hover:bg-slate-50/50">
+                                  <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{cand.date}</td>
+                                  <td className="px-3 py-2.5 font-medium text-slate-900 max-w-xs truncate" title={cand.narration}>{cand.narration}</td>
+                                  <td className="px-3 py-2.5 text-right font-bold text-slate-900 tabular-nums">₹{cand.amountRupees.toLocaleString('en-IN')}</td>
+                                  <td className="px-3 py-2.5 text-[10px] text-slate-500 font-mono">{cand.matchedKeywords.join(", ")}</td>
+                                  <td className="px-3 py-2.5">
+                                    <select
+                                      value={candidateClassifications.bounces[cand.id] || cand.classification}
+                                      onChange={(e) => handleBounceOverride(cand.id, e.target.value as BounceClassification)}
+                                      className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-violet-500 cursor-pointer"
+                                    >
+                                      <option value="CONFIRMED_BOUNCE">Confirmed Bounce (-10/ea)</option>
+                                      <option value="REVIEW_REQUIRED">Review Required</option>
+                                      <option value="NOT_A_BOUNCE">Not a Bounce (Technical Reversal)</option>
+                                    </select>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              )}
 
-              {activeCandidateTab === "cash" && (
-                <div className="space-y-3">
-                  {(!evvResult.deterministicEngineResult.component5.candidates || evvResult.deterministicEngineResult.component5.candidates.length === 0) ? (
-                    <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-600 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-violet-600 text-base">info</span>
-                      <span>No physical cash deposit candidates detected. All credits came from digital/electronic sources.</span>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                      <table className="w-full text-xs divide-y divide-slate-200">
-                        <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                          <tr>
-                            <th className="px-3 py-2.5 text-left">Date</th>
-                            <th className="px-3 py-2.5 text-left">Narration</th>
-                            <th className="px-3 py-2.5 text-right">Amount</th>
-                            <th className="px-3 py-2.5 text-center">Audit Alert (≥₹50k)</th>
-                            <th className="px-3 py-2.5 text-left">Staff Classification</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {evvResult.deterministicEngineResult.component5.candidates.map((cand) => (
-                            <tr key={cand.id} className="hover:bg-slate-50/50">
-                              <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{cand.date}</td>
-                              <td className="px-3 py-2.5 font-medium text-slate-900 max-w-xs truncate" title={cand.narration}>{cand.narration}</td>
-                              <td className="px-3 py-2.5 text-right font-bold text-slate-900 tabular-nums">₹{cand.amountRupees.toLocaleString('en-IN')}</td>
-                              <td className="px-3 py-2.5 text-center">
-                                {cand.isLargeDepositAlert ? (
-                                  <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-amber-50 text-amber-700 border border-amber-200">
-                                    Audit Alert
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-400">—</span>
-                                )}
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <select
-                                  value={candidateClassifications.cash[cand.id] || cand.classification}
-                                  onChange={(e) => handleCashOverride(cand.id, e.target.value as CashClassification)}
-                                  className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-violet-500 cursor-pointer"
-                                >
-                                  <option value="CONFIRMED_CASH_DEPOSIT">Confirmed Cash Deposit</option>
-                                  <option value="REVIEW_REQUIRED">Review Required</option>
-                                  <option value="NOT_CASH_DEPOSIT">Not Cash (Digital / Mapping Error)</option>
-                                </select>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  {activeCandidateTab === "cash" && (
+                    <div className="space-y-3">
+                      {(!evvResult.deterministicEngineResult.component5.candidates || evvResult.deterministicEngineResult.component5.candidates.length === 0) ? (
+                        <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-600 flex items-center gap-2">
+                          <span className="material-symbols-outlined text-violet-600 text-base">info</span>
+                          <span>No physical cash deposit candidates detected. All credits came from digital/electronic sources.</span>
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                          <table className="w-full text-xs divide-y divide-slate-200">
+                            <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                              <tr>
+                                <th className="px-3 py-2.5 text-left">Date</th>
+                                <th className="px-3 py-2.5 text-left">Narration</th>
+                                <th className="px-3 py-2.5 text-right">Amount</th>
+                                <th className="px-3 py-2.5 text-center">Audit Alert (≥₹50k)</th>
+                                <th className="px-3 py-2.5 text-left">Staff Classification</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {evvResult.deterministicEngineResult.component5.candidates.map((cand) => (
+                                <tr key={cand.id} className="hover:bg-slate-50/50">
+                                  <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{cand.date}</td>
+                                  <td className="px-3 py-2.5 font-medium text-slate-900 max-w-xs truncate" title={cand.narration}>{cand.narration}</td>
+                                  <td className="px-3 py-2.5 text-right font-bold text-slate-900 tabular-nums">₹{cand.amountRupees.toLocaleString('en-IN')}</td>
+                                  <td className="px-3 py-2.5 text-center">
+                                    {cand.isLargeDepositAlert ? (
+                                      <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-amber-50 text-amber-700 border border-amber-200">
+                                        Audit Alert
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5">
+                                    <select
+                                      value={candidateClassifications.cash[cand.id] || cand.classification}
+                                      onChange={(e) => handleCashOverride(cand.id, e.target.value as CashClassification)}
+                                      className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-violet-500 cursor-pointer"
+                                    >
+                                      <option value="CONFIRMED_CASH_DEPOSIT">Confirmed Cash Deposit</option>
+                                      <option value="REVIEW_REQUIRED">Review Required</option>
+                                      <option value="NOT_CASH_DEPOSIT">Not Cash (Digital / Mapping Error)</option>
+                                    </select>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              )}
 
-              {activeCandidateTab === "passThrough" && (
-                <div className="space-y-3">
-                  {(!evvResult.deterministicEngineResult.component6.passThroughCandidates || evvResult.deterministicEngineResult.component6.passThroughCandidates.length === 0) ? (
-                    <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl text-xs text-emerald-800 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-emerald-600 text-base">check_circle</span>
-                      <span>No rapid pass-through outflows detected. Account shows genuine balance retention.</span>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                      <table className="w-full text-xs divide-y divide-slate-200">
-                        <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                          <tr>
-                            <th className="px-3 py-2.5 text-left">Credit Date</th>
-                            <th className="px-3 py-2.5 text-right">Credit Amount</th>
-                            <th className="px-3 py-2.5 text-right">3d Debit Sum</th>
-                            <th className="px-3 py-2.5 text-right">Outflow Ratio</th>
-                            <th className="px-3 py-2.5 text-left">Narration</th>
-                            <th className="px-3 py-2.5 text-left">Staff Classification</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {evvResult.deterministicEngineResult.component6.passThroughCandidates.map((cand) => (
-                            <tr key={cand.id} className="hover:bg-slate-50/50">
-                              <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{cand.creditDate}</td>
-                              <td className="px-3 py-2.5 text-right font-bold text-slate-900 tabular-nums">₹{cand.creditAmountRupees.toLocaleString('en-IN')}</td>
-                              <td className="px-3 py-2.5 text-right font-bold text-rose-700 tabular-nums">₹{cand.debitWindowSumRupees.toLocaleString('en-IN')}</td>
-                              <td className="px-3 py-2.5 text-right font-mono font-bold text-rose-600 tabular-nums">{cand.outflowRatio}%</td>
-                              <td className="px-3 py-2.5 font-medium text-slate-900 max-w-xs truncate" title={cand.narration}>{cand.narration}</td>
-                              <td className="px-3 py-2.5">
-                                <select
-                                  value={candidateClassifications.passThrough[cand.id] || cand.classification}
-                                  onChange={(e) => handlePassThroughOverride(cand.id, e.target.value as PassThroughClassification)}
-                                  className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-violet-500 cursor-pointer"
-                                >
-                                  <option value="UNEXPLAINED">Unexplained Adverse Outflow</option>
-                                  <option value="SUSPECTED_TEMPORARY_FUNDING">Suspected Temporary Funding</option>
-                                  <option value="EXPLAINED_ELIGIBLE">Explained Eligible</option>
-                                  <option value="DOCUMENTED_TUITION_OR_HOUSEHOLD_EXPENSE">Documented Tuition / Household Expense</option>
-                                  <option value="DOCUMENTED_BUSINESS_EXPENSE">Documented Business Expense</option>
-                                  <option value="OWN_ACCOUNT_TRANSFER">Own Account Transfer</option>
-                                  <option value="MEDICAL_OR_EXCEPTIONAL">Medical / Exceptional</option>
-                                </select>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  {activeCandidateTab === "passThrough" && (
+                    <div className="space-y-3">
+                      {(!evvResult.deterministicEngineResult.component6.passThroughCandidates || evvResult.deterministicEngineResult.component6.passThroughCandidates.length === 0) ? (
+                        <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl text-xs text-emerald-800 flex items-center gap-2">
+                          <span className="material-symbols-outlined text-emerald-600 text-base">check_circle</span>
+                          <span>No rapid pass-through outflows detected. Account shows genuine balance retention.</span>
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                          <table className="w-full text-xs divide-y divide-slate-200">
+                            <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                              <tr>
+                                <th className="px-3 py-2.5 text-left">Credit Date</th>
+                                <th className="px-3 py-2.5 text-right">Credit Amount</th>
+                                <th className="px-3 py-2.5 text-right">3d Debit Sum</th>
+                                <th className="px-3 py-2.5 text-right">Outflow Ratio</th>
+                                <th className="px-3 py-2.5 text-left">Narration</th>
+                                <th className="px-3 py-2.5 text-left">Staff Classification</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {evvResult.deterministicEngineResult.component6.passThroughCandidates.map((cand) => (
+                                <tr key={cand.id} className="hover:bg-slate-50/50">
+                                  <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{cand.creditDate}</td>
+                                  <td className="px-3 py-2.5 text-right font-bold text-slate-900 tabular-nums">₹{cand.creditAmountRupees.toLocaleString('en-IN')}</td>
+                                  <td className="px-3 py-2.5 text-right font-bold text-rose-700 tabular-nums">₹{cand.debitWindowSumRupees.toLocaleString('en-IN')}</td>
+                                  <td className="px-3 py-2.5 text-right font-mono font-bold text-rose-600 tabular-nums">{cand.outflowRatio}%</td>
+                                  <td className="px-3 py-2.5 font-medium text-slate-900 max-w-xs truncate" title={cand.narration}>{cand.narration}</td>
+                                  <td className="px-3 py-2.5">
+                                    <select
+                                      value={candidateClassifications.passThrough[cand.id] || cand.classification}
+                                      onChange={(e) => handlePassThroughOverride(cand.id, e.target.value as PassThroughClassification)}
+                                      className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-violet-500 cursor-pointer"
+                                    >
+                                      <option value="UNEXPLAINED">Unexplained Adverse Outflow</option>
+                                      <option value="SUSPECTED_TEMPORARY_FUNDING">Suspected Temporary Funding</option>
+                                      <option value="EXPLAINED_ELIGIBLE">Explained Eligible</option>
+                                      <option value="DOCUMENTED_TUITION_OR_HOUSEHOLD_EXPENSE">Documented Tuition / Household Expense</option>
+                                      <option value="DOCUMENTED_BUSINESS_EXPENSE">Documented Business Expense</option>
+                                      <option value="OWN_ACCOUNT_TRANSFER">Own Account Transfer</option>
+                                      <option value="MEDICAL_OR_EXCEPTIONAL">Medical / Exceptional</option>
+                                    </select>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              )}
                 </div>
               )}
             </div>
@@ -4036,7 +3998,7 @@ export const EVVTestAgent: React.FC<{
             const totalCreditsVal = evvResult.monthlyMetrics?.reduce((s, m) => s + (m.credits || 0), 0) || 0;
             const totalDebitsVal = evvResult.monthlyMetrics?.reduce((s, m) => s + (m.debits || 0), 0) || 0;
             const dynamicNetDiff = (evvResult.overallAverageCredits || (totalCreditsVal / (evvResult.totalMonths || 1))) -
-                                   (evvResult.overallAverageDebits || (totalDebitsVal / (evvResult.totalMonths || 1)));
+              (evvResult.overallAverageDebits || (totalDebitsVal / (evvResult.totalMonths || 1)));
 
             const actualTxCount = application?.evvTotalTransactions || evvResult.totalTransactions || evvResult.transactions.length || (evvResult.monthlyMetrics.reduce((s, m) => s + (m.transactions || 0), 0)) || (evvResult.totalMonths * 14);
 
@@ -4082,13 +4044,12 @@ export const EVVTestAgent: React.FC<{
                       </div>
                       <div className="text-base font-black text-slate-900 flex items-center gap-1.5">
                         <span>{evvResult.salaryStability}%</span>
-                        <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider ${
-                          evvResult.salaryStability >= 80
+                        <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider ${evvResult.salaryStability >= 80
                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                             : evvResult.salaryStability >= 50
-                            ? "bg-amber-50 text-amber-700 border border-amber-200"
-                            : "bg-rose-50 text-rose-700 border border-rose-200"
-                        }`}>
+                              ? "bg-amber-50 text-amber-700 border border-amber-200"
+                              : "bg-rose-50 text-rose-700 border border-rose-200"
+                          }`}>
                           {evvResult.salaryStability >= 80 ? "Consistent" : evvResult.salaryStability >= 50 ? "Moderate" : "Irregular"}
                         </span>
                       </div>
@@ -4164,71 +4125,71 @@ export const EVVTestAgent: React.FC<{
                     </div>
                   </div>
 
-              {/* SVG Trend Line Chart */}
-              <EVVGradientAreaChart metrics={evvResult.monthlyMetrics} />
-            </div>
-
-            {/* Right Column: Premium EVV Grade Benchmarks Scale matching VidyaLoans design */}
-            <div className="lg:col-span-5">
-              <div className="premium-table-container my-0 shadow-sm border border-slate-200/80">
-                <div className="table-header">
-                  <h3><span className="icon text-base">🏆</span> EVV Grade Scale &amp; Benchmarks</h3>
+                  {/* SVG Trend Line Chart */}
+                  <EVVGradientAreaChart metrics={evvResult.monthlyMetrics} />
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="premium-table">
-                    <thead>
-                      <tr>
-                        <th>Grade</th>
-                        <th>Score</th>
-                        <th>Risk</th>
-                        <th>Assessment</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className={evvResult?.overallEVV >= 90 ? "active-row" : ""}>
-                        <td><span className="badge badge-success">A+</span></td>
-                        <td><strong>90–100</strong></td>
-                        <td><span className="text-success">LOW</span></td>
-                        <td>Excellent liquidity &amp; balance stability</td>
-                      </tr>
-                      <tr className={(evvResult?.overallEVV >= 80 && evvResult?.overallEVV < 90) ? "active-row" : ""}>
-                        <td><span className="badge badge-success">A</span></td>
-                        <td><strong>80–89</strong></td>
-                        <td><span className="text-success">LOW</span></td>
-                        <td>Prime credit worthiness &amp; high deposits</td>
-                      </tr>
-                      <tr className={(evvResult?.overallEVV >= 70 && evvResult?.overallEVV < 80) ? "active-row" : ""}>
-                        <td><span className="badge badge-warning">B</span></td>
-                        <td><strong>70–79</strong></td>
-                        <td><span className="text-warning">LOW/MED</span></td>
-                        <td>Good liquidity, suitable for approval</td>
-                      </tr>
-                      <tr className={(evvResult?.overallEVV >= 55 && evvResult?.overallEVV < 70) ? "active-row" : ""}>
-                        <td><span className="badge badge-alert">C</span></td>
-                        <td><strong>55–69</strong></td>
-                        <td><span className="text-alert">MEDIUM</span></td>
-                        <td>Moderate balance variance; co-app recommended</td>
-                      </tr>
-                      <tr className={(evvResult?.overallEVV >= 40 && evvResult?.overallEVV < 55) ? "active-row" : ""}>
-                        <td><span className="badge badge-danger">D</span></td>
-                        <td><strong>40–54</strong></td>
-                        <td><span className="text-danger">HIGH</span></td>
-                        <td>High risk warning; fluctuating cash flows</td>
-                      </tr>
-                      <tr className={(evvResult && evvResult.overallEVV < 40) ? "active-row" : ""}>
-                        <td><span className="badge badge-critical">F</span></td>
-                        <td><strong>0–39</strong></td>
-                        <td><span className="text-critical">CRITICAL</span></td>
-                        <td>Critical risk profile &amp; statement anomalies</td>
-                      </tr>
-                    </tbody>
-                  </table>
+
+                {/* Right Column: Premium EVV Grade Benchmarks Scale matching VidyaLoans design */}
+                <div className="lg:col-span-5">
+                  <div className="premium-table-container my-0 shadow-sm border border-slate-200/80">
+                    <div className="table-header">
+                      <h3><span className="icon text-base">🏆</span> EVV Grade Scale &amp; Benchmarks</h3>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="premium-table">
+                        <thead>
+                          <tr>
+                            <th>Grade</th>
+                            <th>Score</th>
+                            <th>Risk</th>
+                            <th>Assessment</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className={evvResult?.overallEVV >= 90 ? "active-row" : ""}>
+                            <td><span className="badge badge-success">A+</span></td>
+                            <td><strong>90–100</strong></td>
+                            <td><span className="text-success">LOW</span></td>
+                            <td>Excellent liquidity &amp; balance stability</td>
+                          </tr>
+                          <tr className={(evvResult?.overallEVV >= 80 && evvResult?.overallEVV < 90) ? "active-row" : ""}>
+                            <td><span className="badge badge-success">A</span></td>
+                            <td><strong>80–89</strong></td>
+                            <td><span className="text-success">LOW</span></td>
+                            <td>Prime credit worthiness &amp; high deposits</td>
+                          </tr>
+                          <tr className={(evvResult?.overallEVV >= 70 && evvResult?.overallEVV < 80) ? "active-row" : ""}>
+                            <td><span className="badge badge-warning">B</span></td>
+                            <td><strong>70–79</strong></td>
+                            <td><span className="text-warning">LOW/MED</span></td>
+                            <td>Good liquidity, suitable for approval</td>
+                          </tr>
+                          <tr className={(evvResult?.overallEVV >= 55 && evvResult?.overallEVV < 70) ? "active-row" : ""}>
+                            <td><span className="badge badge-alert">C</span></td>
+                            <td><strong>55–69</strong></td>
+                            <td><span className="text-alert">MEDIUM</span></td>
+                            <td>Moderate balance variance; co-app recommended</td>
+                          </tr>
+                          <tr className={(evvResult?.overallEVV >= 40 && evvResult?.overallEVV < 55) ? "active-row" : ""}>
+                            <td><span className="badge badge-danger">D</span></td>
+                            <td><strong>40–54</strong></td>
+                            <td><span className="text-danger">HIGH</span></td>
+                            <td>High risk warning; fluctuating cash flows</td>
+                          </tr>
+                          <tr className={(evvResult && evvResult.overallEVV < 40) ? "active-row" : ""}>
+                            <td><span className="badge badge-critical">F</span></td>
+                            <td><strong>0–39</strong></td>
+                            <td><span className="text-critical">CRITICAL</span></td>
+                            <td>Critical risk profile &amp; statement anomalies</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-        );
-      })()}
+            );
+          })()}
 
           {/* Sampled Interval Balances & Audit Points Breakdown */}
           <div
@@ -4316,11 +4277,10 @@ export const EVVTestAgent: React.FC<{
                     <button
                       type="button"
                       onClick={() => setSelectedIntervalMonth("ALL")}
-                      className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                        selectedIntervalMonth === "ALL"
+                      className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${selectedIntervalMonth === "ALL"
                           ? "bg-[#EEF2FF] text-[#4F46E5] border border-indigo-200 shadow-2xs font-bold"
                           : "bg-[#F1F5F9] text-slate-600 hover:bg-slate-200"
-                      }`}
+                        }`}
                     >
                       All Months ({evvResult.snapshots.length})
                     </button>
@@ -4329,11 +4289,10 @@ export const EVVTestAgent: React.FC<{
                         key={idx}
                         type="button"
                         onClick={() => setSelectedIntervalMonth(m.month || m.label)}
-                        className={`px-3.5 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all cursor-pointer ${
-                          selectedIntervalMonth === (m.month || m.label)
+                        className={`px-3.5 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all cursor-pointer ${selectedIntervalMonth === (m.month || m.label)
                             ? "bg-[#EEF2FF] text-[#4F46E5] border border-indigo-200 shadow-2xs font-bold"
                             : "bg-[#F1F5F9] text-slate-600 hover:bg-slate-200"
-                        }`}
+                          }`}
                       >
                         {m.label}
                       </button>
@@ -4347,11 +4306,11 @@ export const EVVTestAgent: React.FC<{
                     selectedIntervalMonth === "ALL"
                       ? evvResult.snapshots
                       : evvResult.snapshots.filter((snap) => {
-                          const d = snap.date instanceof Date ? snap.date : new Date(snap.date);
-                          const mKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-                          const mLabel = d.toLocaleString("en-US", { month: "short", year: "numeric" });
-                          return selectedIntervalMonth === mKey || selectedIntervalMonth.toLowerCase() === mLabel.toLowerCase();
-                        })
+                        const d = snap.date instanceof Date ? snap.date : new Date(snap.date);
+                        const mKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+                        const mLabel = d.toLocaleString("en-US", { month: "short", year: "numeric" });
+                        return selectedIntervalMonth === mKey || selectedIntervalMonth.toLowerCase() === mLabel.toLowerCase();
+                      })
                   }
                   benchmarkM={evvResult.sixComponent?.bankPolicy?.minimumBalanceBenchmark || 5000}
                   targetT={evvResult.sixComponent?.bankPolicy?.strongBalanceTarget || 50000}
@@ -4413,13 +4372,12 @@ export const EVVTestAgent: React.FC<{
                                 )}
                               </td>
                               <td className="px-4 py-2 text-center whitespace-nowrap">
-                                <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${
-                                  snap.balance >= 5000
+                                <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${snap.balance >= 5000
                                     ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                     : snap.balance >= 2000
-                                    ? "bg-amber-50 text-amber-700 border border-amber-200"
-                                    : "bg-rose-50 text-rose-700 border border-rose-200"
-                                }`}>
+                                      ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                      : "bg-rose-50 text-rose-700 border border-rose-200"
+                                  }`}>
                                   {snap.balance >= 5000 ? "Safe" : snap.balance >= 2000 ? "Low" : "Critical Low"}
                                 </span>
                               </td>

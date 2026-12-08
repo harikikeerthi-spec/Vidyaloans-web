@@ -33,21 +33,20 @@ export default function EmiCalculatorPage() {
         }
     }, []);
 
-    const { emi, totalInterest, totalPayable, amortization } = useMemo(() => {
+    const { emi, totalInterest, totalPayable, amortization, fullAmortization } = useMemo(() => {
         const monthlyRate = rate / 12 / 100;
         const months = tenure * 12;
         const emiValue = principal * monthlyRate * Math.pow(1 + monthlyRate, months) / (Math.pow(1 + monthlyRate, months) - 1);
         const totalPayableValue = emiValue * months;
         const totalInterestValue = totalPayableValue - principal;
 
-        const schedule = [];
+        const fullSchedule = [];
         let balance = principal;
-        const targetMonths = Math.min(12, months);
-        for (let i = 1; i <= targetMonths; i++) {
+        for (let i = 1; i <= months; i++) {
             const interest = balance * monthlyRate;
             const subPrincipal = emiValue - interest;
             balance = balance - subPrincipal;
-            schedule.push({
+            fullSchedule.push({
                 month: i,
                 principal: subPrincipal,
                 interest: interest,
@@ -59,7 +58,8 @@ export default function EmiCalculatorPage() {
             emi: emiValue,
             totalInterest: totalInterestValue,
             totalPayable: totalPayableValue,
-            amortization: schedule
+            amortization: fullSchedule.slice(0, 12),
+            fullAmortization: fullSchedule,
         };
     }, [principal, rate, tenure]);
 
@@ -101,7 +101,7 @@ export default function EmiCalculatorPage() {
             return;
         }
         const headers = ["Month", "Principal Payment (INR)", "Interest Payment (INR)", "Remaining Balance (INR)"];
-        const rows = amortization.map((row) => [
+        const rows = fullAmortization.map((row) => [
             row.month,
             Math.round(row.principal),
             Math.round(row.interest),
@@ -125,10 +125,10 @@ export default function EmiCalculatorPage() {
                 <div className="max-w-6xl mx-auto">
                     {/* Header Section */}
                     <div className="mb-12">
-                        <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#6605c7]/[0.05] rounded-xl text-[10px] font-bold text-[#6605c7] uppercase tracking-widest mb-4 border border-[#6605c7]/[0.1]">
+                        {/* <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#6605c7]/[0.05] rounded-xl text-[10px] font-bold text-[#6605c7] uppercase tracking-widest mb-4 border border-[#6605c7]/[0.1]">
                             <span className="material-symbols-outlined text-[14px]">calculate</span>
                             Financial Tools
-                        </div>
+                        </div> */}
                         <h1 className="text-3xl font-bold text-gray-900 mb-4">
                             EMI Calculator
                         </h1>
@@ -173,9 +173,16 @@ export default function EmiCalculatorPage() {
                             </div>
 
                             <div className="bg-white rounded-xl p-8 shadow-sm border border-gray-100 overflow-hidden">
-                                <h3 className="font-bold text-gray-900 text-[13px] mb-6 flex items-center gap-2 uppercase tracking-wider">
-                                    <span className="material-symbols-outlined text-[#6605c7] text-[18px]">calendar_month</span>
-                                    Amortization Schedule
+                                <h3 className="font-bold text-gray-900 text-[13px] mb-6 flex items-center justify-between gap-2 uppercase tracking-wider flex-wrap">
+                                    <span className="flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-[#6605c7] text-[18px]">calendar_month</span>
+                                        Amortization Schedule
+                                    </span>
+                                    {fullAmortization.length > 12 && (
+                                        <span className="text-[10px] font-semibold normal-case tracking-normal text-gray-400">
+                                            Showing first 12 of {fullAmortization.length} months
+                                        </span>
+                                    )}
                                 </h3>
                                 <div className="overflow-x-auto relative">
                                     <table className={`w-full text-left ${!isAuthenticated ? 'blur-sm select-none pointer-events-none' : ''}`}>
@@ -205,7 +212,7 @@ export default function EmiCalculatorPage() {
                                                 <span className="material-symbols-outlined text-[#6605c7] text-xl">lock</span>
                                             </div>
                                             <p className="text-gray-900 font-bold text-sm mb-3">Login to unlock the full-tenure schedule</p>
-                                            <button 
+                                            <button
                                                 onClick={() => {
                                                     localStorage.setItem("pending_emi_data", JSON.stringify({ principal, rate, tenure }));
                                                     router.push(`/login?redirect=${encodeURIComponent(pathname)}`);

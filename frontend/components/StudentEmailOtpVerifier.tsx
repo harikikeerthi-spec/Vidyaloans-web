@@ -8,6 +8,9 @@ interface StudentEmailOtpVerifierProps {
     verificationToken: string;
     onVerified: (token: string, verifiedEmail: string) => void;
     onReset: () => void;
+    createUserOnVerify?: boolean;
+    name?: string;
+    phone?: string;
     className?: string;
 }
 
@@ -20,19 +23,25 @@ export default function StudentEmailOtpVerifier({
     verificationToken,
     onVerified,
     onReset,
+    createUserOnVerify = false,
+    name,
+    phone,
     className = "",
 }: StudentEmailOtpVerifierProps) {
+    const cleanEmail = (email || "").trim().toLowerCase();
+    const isEmailValid = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(cleanEmail);
+
     const [otpSent, setOtpSent] = useState(false);
     const [otp, setOtp] = useState("");
     const [sending, setSending] = useState(false);
     const [verifying, setVerifying] = useState(false);
     const [cooldown, setCooldown] = useState(0);
     const [error, setError] = useState<string | null>(null);
-    const [verifiedEmail, setVerifiedEmail] = useState<string>("");
+    const [verifiedEmail, setVerifiedEmail] = useState<string>(() =>
+        verificationToken && isEmailValid ? cleanEmail : ""
+    );
 
-    const cleanEmail = (email || "").trim().toLowerCase();
-    const isEmailValid = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(cleanEmail);
-    const isVerified = Boolean(verificationToken) && verifiedEmail === cleanEmail;
+    const isVerified = Boolean(verificationToken) && isEmailValid && verifiedEmail === cleanEmail;
 
     // Reset verification if the email address changes
     useEffect(() => {
@@ -44,6 +53,16 @@ export default function StudentEmailOtpVerifier({
             onReset();
         }
     }, [cleanEmail, verifiedEmail, onReset]);
+
+    // Sync local state if verificationToken is cleared externally
+    useEffect(() => {
+        if (!verificationToken && verifiedEmail) {
+            setVerifiedEmail("");
+            setOtpSent(false);
+            setOtp("");
+            setError(null);
+        }
+    }, [verificationToken, verifiedEmail]);
 
     useEffect(() => {
         if (cooldown <= 0) return;
@@ -82,7 +101,11 @@ export default function StudentEmailOtpVerifier({
         setVerifying(true);
         setError(null);
         try {
-            const res = await authApi.verifyStudentEmailOtp(cleanEmail, cleanOtp);
+            const res = await authApi.verifyStudentEmailOtp(
+                cleanEmail,
+                cleanOtp,
+                createUserOnVerify ? { createUser: true, name, phone } : undefined,
+            );
             if (res?.success && res?.emailVerificationToken) {
                 setVerifiedEmail(cleanEmail);
                 onVerified(res.emailVerificationToken, cleanEmail);
