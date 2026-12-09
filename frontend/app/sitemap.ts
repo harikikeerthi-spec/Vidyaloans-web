@@ -1,5 +1,32 @@
 import { MetadataRoute } from 'next';
 
+function formatLastModified(value: unknown, fallback: string): string {
+  if (!value) return fallback;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? fallback : value.toISOString();
+  }
+  if (typeof value !== 'string') return fallback;
+
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+
+  // Date-only (YYYY-MM-DD) is already valid for <lastmod>
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parsed = new Date(`${trimmed}T00:00:00.000Z`);
+    return Number.isNaN(parsed.getTime()) ? fallback : trimmed;
+  }
+
+  // Normalize space separator to 'T' and append 'Z' if timezone offset is missing
+  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = trimmed.includes(' ') && !trimmed.includes('T')
+    ? trimmed.replace(' ', 'T')
+    : trimmed;
+  const isoCandidate = hasTimezone ? normalized : `${normalized}Z`;
+
+  const parsed = new Date(isoCandidate);
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed.toISOString();
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://vidyaloans.in').replace(/\/$/, '');
   const staticLastModified = '2026-11-28T00:00:00.000Z';
@@ -32,6 +59,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: '/faq', priority: 0.6, changeFrequency: 'monthly' as const },
     { url: '/contact', priority: 0.6, changeFrequency: 'monthly' as const },
     { url: '/community', priority: 0.6, changeFrequency: 'weekly' as const },
+    { url: '/community/discussions', priority: 0.6, changeFrequency: 'daily' as const },
+    { url: '/community/events', priority: 0.6, changeFrequency: 'weekly' as const },
+    { url: '/community/mentors', priority: 0.6, changeFrequency: 'weekly' as const },
+    { url: '/community/engage', priority: 0.6, changeFrequency: 'weekly' as const },
     { url: '/community-events', priority: 0.6, changeFrequency: 'weekly' as const },
     { url: '/privacy-policy', priority: 0.3, changeFrequency: 'yearly' as const },
     { url: '/terms-conditions', priority: 0.3, changeFrequency: 'yearly' as const },
@@ -61,7 +92,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           if (slug && b.isPublished !== false) {
             sitemapEntries.push({
               url: `${baseUrl}/blog/${slug}`,
-              lastModified: b.updatedAt || b.publishedAt || b.createdAt || staticLastModified,
+              lastModified: formatLastModified(
+                b.updatedAt || b.publishedAt || b.createdAt,
+                staticLastModified,
+              ),
               changeFrequency: 'weekly',
               priority: 0.8,
             });

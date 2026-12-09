@@ -915,8 +915,50 @@ export class ReferenceService {
     };
   }
 
+  private bankRuleTableReady = false;
+
+  private async ensureBankRuleVersionTable() {
+    if (this.bankRuleTableReady) return;
+    await this.prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "public"."BankRuleVersion" (
+        "id" TEXT NOT NULL,
+        "bankId" TEXT NOT NULL,
+        "version" INTEGER NOT NULL DEFAULT 1,
+        "effectiveFrom" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "effectiveTo" TIMESTAMP(3),
+        "isActive" BOOLEAN NOT NULL DEFAULT true,
+        "interestRateMin" DOUBLE PRECISION NOT NULL,
+        "interestRateMax" DOUBLE PRECISION NOT NULL,
+        "moratoriumInterestType" TEXT NOT NULL DEFAULT 'SIMPLE',
+        "moratoriumPeriodMonths" INTEGER NOT NULL DEFAULT 6,
+        "processingFeePercent" DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+        "processingFeeFlat" DOUBLE PRECISION NOT NULL DEFAULT 0,
+        "gstPercent" DOUBLE PRECISION NOT NULL DEFAULT 18.0,
+        "maxFoirPercent" DOUBLE PRECISION NOT NULL DEFAULT 55.0,
+        "maxLtvPercent" DOUBLE PRECISION NOT NULL DEFAULT 100.0,
+        "roundingMode" TEXT NOT NULL DEFAULT 'NEAREST',
+        "roundingPrecision" INTEGER NOT NULL DEFAULT 0,
+        "approvedBy" TEXT,
+        "approvedAt" TIMESTAMP(3),
+        "notes" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "BankRuleVersion_pkey" PRIMARY KEY ("id"),
+        CONSTRAINT "BankRuleVersion_bankId_fkey" FOREIGN KEY ("bankId") REFERENCES "public"."Bank"("id") ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+    await this.prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "BankRuleVersion_bankId_version_key" ON "public"."BankRuleVersion"("bankId", "version");
+    `);
+    await this.prisma.$executeRawUnsafe(`
+      CREATE INDEX IF NOT EXISTS "BankRuleVersion_bankId_isActive_effectiveFrom_idx" ON "public"."BankRuleVersion"("bankId", "isActive", "effectiveFrom");
+    `);
+    this.bankRuleTableReady = true;
+  }
+
   async getLenderRules(bankFilter?: string, asOf?: string) {
-    const targetIso = asOf && !isNaN(Date.parse(asOf)) ? new Date(asOf).toISOString() : new Date().toISOString();
+    const targetDate = asOf && !isNaN(Date.parse(asOf)) ? new Date(asOf) : new Date();
+    const targetIso = targetDate.toISOString();
     const banksRes = await this.getAllBanks();
     const banks: any[] = banksRes?.data || [];
     const normalizedFilter = bankFilter ? bankFilter.trim().toLowerCase() : '';
@@ -932,18 +974,17 @@ export class ReferenceService {
 
     let ruleRows: any[] = [];
     try {
-      const { data, error } = await this.db
-        .from('BankRuleVersion')
-        .select('*')
-        .eq('isActive', true)
-        .lte('effectiveFrom', targetIso)
-        .order('version', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        ruleRows = data.filter((r) => !r.effectiveTo || new Date(r.effectiveTo).toISOString() >= targetIso);
-      }
+      await this.ensureBankRuleVersionTable();
+      const data = await this.prisma.bankRuleVersion.findMany({
+        where: {
+          isActive: true,
+          effectiveFrom: { lte: targetDate },
+        },
+        orderBy: { version: 'desc' },
+      });
+      ruleRows = data.filter((r) => !r.effectiveTo || new Date(r.effectiveTo).toISOString() >= targetIso);
     } catch {
-      // Fall back cleanly to Bank Partner baseline if BankRuleVersion table is not yet migrated
+      // Fall back cleanly to Bank Partner baseline if BankRuleVersion table is unavailable
     }
 
     const rules = filteredBanks.map((bank) => {
@@ -968,13 +1009,13 @@ export class ReferenceService {
 
   async getBankRuleVersions(bankId: string) {
     try {
-      const { data, error } = await this.db
-        .from('BankRuleVersion')
-        .select('*')
-        .eq('bankId', bankId)
-        .order('version', { ascending: false });
+      await this.ensureBankRuleVersionTable();
+      const data = await this.prisma.bankRuleVersion.findMany({
+        where: { bankId },
+        orderBy: { version: 'desc' },
+      });
 
-      if (!error && Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data) && data.length > 0) {
         return { success: true, data };
       }
     } catch {
@@ -1009,58 +1050,52 @@ export class ReferenceService {
       notes?: string;
     },
   ) {
-    const nowIso = new Date().toISOString();
-    const { data: latest } = await this.db
-      .from('BankRuleVersion')
-      .select('version')
-      .eq('bankId', bankId)
-      .order('version', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    await this.ensureBankRuleVersionTable();
+    const now = new Date();
+    const effectiveFromDate = payload.effectiveFrom && !isNaN(Date.parse(payload.effectiveFrom))
+      ? new Date(payload.effectiveFrom)
+      : now;
+    const effectiveToDate = payload.effectiveTo && !isNaN(Date.parse(payload.effectiveTo))
+      ? new Date(payload.effectiveTo)
+      : null;
+
+    const latest = await this.prisma.bankRuleVersion.findFirst({
+      where: { bankId },
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    });
 
     const nextVersion = (latest?.version || 0) + 1;
 
-    await this.db
-      .from('BankRuleVersion')
-      .update({ isActive: false, effectiveTo: payload.effectiveFrom || nowIso, updatedAt: nowIso })
-      .eq('bankId', bankId)
-      .eq('isActive', true);
+    await this.prisma.bankRuleVersion.updateMany({
+      where: { bankId, isActive: true },
+      data: { isActive: false, effectiveTo: effectiveFromDate, updatedAt: now },
+    });
 
-    const record = {
-      id: randomUUID(),
-      bankId,
-      version: nextVersion,
-      effectiveFrom: payload.effectiveFrom || nowIso,
-      effectiveTo: payload.effectiveTo ?? null,
-      isActive: true,
-      interestRateMin: Number(payload.interestRateMin),
-      interestRateMax: Number(payload.interestRateMax),
-      moratoriumInterestType: payload.moratoriumInterestType || 'SIMPLE',
-      moratoriumPeriodMonths: payload.moratoriumPeriodMonths ?? 6,
-      processingFeePercent: payload.processingFeePercent ?? 1.0,
-      processingFeeFlat: payload.processingFeeFlat ?? 0,
-      gstPercent: payload.gstPercent ?? 18.0,
-      maxFoirPercent: payload.maxFoirPercent ?? 55.0,
-      maxLtvPercent: payload.maxLtvPercent ?? 100.0,
-      roundingMode: payload.roundingMode || 'NEAREST',
-      roundingPrecision: payload.roundingPrecision ?? 0,
-      approvedBy: payload.approvedBy || null,
-      approvedAt: payload.approvedBy ? nowIso : null,
-      notes: payload.notes || null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    const { data, error } = await this.db
-      .from('BankRuleVersion')
-      .insert(record)
-      .select('*')
-      .single();
-
-    if (error) {
-      console.error('[ReferenceService.createBankRuleVersion] Error:', error);
-      throw error;
-    }
+    const data = await this.prisma.bankRuleVersion.create({
+      data: {
+        id: randomUUID(),
+        bankId,
+        version: nextVersion,
+        effectiveFrom: effectiveFromDate,
+        effectiveTo: effectiveToDate,
+        isActive: true,
+        interestRateMin: Number(payload.interestRateMin),
+        interestRateMax: Number(payload.interestRateMax),
+        moratoriumInterestType: payload.moratoriumInterestType || 'SIMPLE',
+        moratoriumPeriodMonths: payload.moratoriumPeriodMonths ?? 6,
+        processingFeePercent: payload.processingFeePercent ?? 1.0,
+        processingFeeFlat: payload.processingFeeFlat ?? 0,
+        gstPercent: payload.gstPercent ?? 18.0,
+        maxFoirPercent: payload.maxFoirPercent ?? 55.0,
+        maxLtvPercent: payload.maxLtvPercent ?? 100.0,
+        roundingMode: payload.roundingMode || 'NEAREST',
+        roundingPrecision: payload.roundingPrecision ?? 0,
+        approvedBy: payload.approvedBy || null,
+        approvedAt: payload.approvedBy ? now : null,
+        notes: payload.notes || null,
+      },
+    });
 
     return { success: true, data };
   }

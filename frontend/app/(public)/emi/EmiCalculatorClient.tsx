@@ -5,6 +5,7 @@ import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
 import { Doughnut } from "react-chartjs-2";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter, usePathname } from "next/navigation";
+import { referenceApi } from "@/lib/api";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -15,6 +16,7 @@ export default function EmiCalculatorPage() {
     const [principal, setPrincipal] = useState(2500000);
     const [rate, setRate] = useState(10.5);
     const [tenure, setTenure] = useState(10); // in years
+    const [isDownloading, setIsDownloading] = useState(false);
 
     useEffect(() => {
         if (typeof window !== "undefined") {
@@ -93,30 +95,31 @@ export default function EmiCalculatorPage() {
         maintainAspectRatio: false,
     };
 
-    const downloadSchedule = () => {
+    const downloadSchedule = async () => {
         if (!isAuthenticated) {
             localStorage.setItem("pending_emi_data", JSON.stringify({ principal, rate, tenure }));
             alert("Please login to download your amortization schedule. You will be redirected to the login page.");
             router.push(`/login?redirect=${encodeURIComponent(pathname)}`);
             return;
         }
-        const headers = ["Month", "Principal Payment (INR)", "Interest Payment (INR)", "Remaining Balance (INR)"];
-        const rows = fullAmortization.map((row) => [
-            row.month,
-            Math.round(row.principal),
-            Math.round(row.interest),
-            Math.round(row.balance)
-        ]);
-        const csvContent = [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", `EMI_Amortization_Schedule_${principal}_INR.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        if (isDownloading) return;
+        setIsDownloading(true);
+        try {
+            const blob = await referenceApi.downloadEmiSchedulePdf(principal, rate, tenure);
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `EMI_Amortization_Schedule_${principal}_INR.pdf`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Failed to download EMI schedule PDF", err);
+            alert("Unable to generate PDF schedule right now. Please try again.");
+        } finally {
+            setIsDownloading(false);
+        }
     };
 
     return (
@@ -264,9 +267,10 @@ export default function EmiCalculatorPage() {
                             <div className="space-y-3">
                                 <button
                                     onClick={downloadSchedule}
-                                    className="w-full py-3.5 bg-[#6605c7] text-white rounded-xl font-bold uppercase tracking-widest text-[11px] hover:bg-[#5504a6] shadow-lg shadow-purple-500/20 transition-all"
+                                    disabled={isDownloading}
+                                    className="w-full py-3.5 bg-[#6605c7] text-white rounded-xl font-bold uppercase tracking-widest text-[11px] hover:bg-[#5504a6] shadow-lg shadow-purple-500/20 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                                 >
-                                    Download Schedule
+                                    {isDownloading ? "Generating PDF..." : "Download Schedule "}
                                 </button>
                                 <button className="w-full py-3.5 bg-white border border-gray-100 text-gray-900 rounded-xl font-bold uppercase tracking-widest text-[11px] hover:bg-gray-50 transition-all">
                                     <a href="/loan-eligibility">Check Eligibility</a>

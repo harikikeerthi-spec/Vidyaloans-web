@@ -311,7 +311,7 @@ export default function Navbar({ hideMegaMenu = false }: { hideMegaMenu?: boolea
                                             <div>
                                                 <div className="text-[11px] font-bold uppercase tracking-widest text-gray-600 mb-4 pl-3">Calculators</div>
                                                 <NavItem href="/emi" icon="calculate" title="EMI Calculator" desc="Plan your monthly repayments" />
-                                                <NavItem href="/loan-eligibility" icon="smart_toy" title="Eligibility Checker" desc="Check your approval chances" color="text-blue-500" />
+                                                <NavItem href="/loan-eligibility" icon="smart_toy" title="Eligibility Checker" desc="Check your approval chances" color="text-blue-500" comingSoon />
                                             </div>
 
                                             {/* Column 2: Compare & Apply */}
@@ -622,9 +622,32 @@ export default function Navbar({ hideMegaMenu = false }: { hideMegaMenu?: boolea
     );
 }
 
-function NavItem({ href, icon, title, desc, color = "text-[#6605c7]" }: {
-    href: string; icon: string; title: string; desc: string; color?: string;
+function NavItem({ href, icon, title, desc, color = "text-[#6605c7]", comingSoon }: {
+    href: string; icon: string; title: string; desc: string; color?: string; comingSoon?: boolean;
 }) {
+    if (comingSoon) {
+        return (
+            <div
+                aria-disabled="true"
+                title="Feature Coming Soon"
+                className="flex items-start gap-3 p-3 rounded-xl opacity-60 cursor-not-allowed select-none"
+            >
+                <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 shrink-0">
+                    <span className="material-symbols-outlined text-lg" aria-hidden="true">{icon}</span>
+                </div>
+                <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-gray-700 text-[13px]">{title}</span>
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200/90 px-1.5 py-0.5 rounded-full shrink-0">
+                            Coming Soon
+                        </span>
+                    </div>
+                    <div className="text-[11px] text-gray-500 leading-tight mt-0.5">{desc}</div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <Link href={href} className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 transition-all group/item focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6605c7]">
             <div className={`w-9 h-9 rounded-lg bg-current/5 flex items-center justify-center ${color} transition-all`}>

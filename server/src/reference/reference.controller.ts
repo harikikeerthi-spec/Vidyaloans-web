@@ -1,10 +1,16 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { ReferenceService } from './reference.service';
+import { EmiPdfService } from './emi-pdf.service';
 import { AdminGuard } from '../auth/admin.guard';
+import { UserGuard } from '../auth/user.guard';
 
 @Controller('reference')
 export class ReferenceController {
-    constructor(private referenceService: ReferenceService) { }
+    constructor(
+        private referenceService: ReferenceService,
+        private emiPdfService: EmiPdfService,
+    ) { }
 
     // ==================== LOAN TYPES ====================
 
@@ -495,5 +501,34 @@ export class ReferenceController {
     @Delete('audit-verdicts/:id')
     async deleteAuditVerdict(@Param('id') id: string) {
         return this.referenceService.deleteAuditVerdict(id);
+    }
+
+    // ==================== EMI SCHEDULE PDF ====================
+
+    @UseGuards(UserGuard)
+    @Get('emi-schedule-pdf')
+    async downloadEmiSchedulePdf(
+        @Query('principal') principal: string,
+        @Query('rate') rate: string,
+        @Query('tenure') tenure: string,
+        @Req() req: Request & { user?: any },
+        @Res() res: Response,
+    ) {
+        const pdfBuffer = await this.emiPdfService.generateSchedulePdf(
+            {
+                principal: Number(principal),
+                rate: Number(rate),
+                tenure: Number(tenure),
+            },
+            req.user,
+        );
+
+        const safePrincipal = Math.round(Number(principal) || 0);
+        res.set({
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="EMI_Amortization_Schedule_${safePrincipal}_INR.pdf"`,
+            'Content-Length': pdfBuffer.length,
+        });
+        res.send(pdfBuffer);
     }
 }

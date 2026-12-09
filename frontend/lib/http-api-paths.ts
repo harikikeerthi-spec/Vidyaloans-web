@@ -55,6 +55,8 @@ export const HttpApiPaths = {
         universities: () => `${HTTP_API_PREFIX}/reference/universities`,
         offices: () => `${HTTP_API_PREFIX}/reference/offices`,
         officeById: (id: string) => `${HTTP_API_PREFIX}/reference/offices/${enc(id)}`,
+        emiSchedulePdf: (principal: number, rate: number, tenure: number) =>
+            `${HTTP_API_PREFIX}/reference/emi-schedule-pdf${httpApiQuery({ principal, rate, tenure })}`,
     },
 
     onboarding: {

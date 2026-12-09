@@ -1189,6 +1189,8 @@ export const aiApi = {
 // ─── Reference Data ───────────────────────────────────────────────────
 export const referenceApi = {
     getBanks: () => apiFetch(HttpApiPaths.reference.banks()),
+    downloadEmiSchedulePdf: (principal: number, rate: number, tenure: number) =>
+        fetchBlob(HttpApiPaths.reference.emiSchedulePdf(principal, rate, tenure)),
     getLenderRules: (bank?: string, asOf?: string) =>
         apiFetch(HttpApiPaths.reference.lenderRules(bank, asOf)),
     getBankRuleVersions: (id: string) =>
