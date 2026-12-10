@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { authApi } from "@/lib/api";
-import { auth, googleProvider, RecaptchaVerifier, signInWithPhoneNumber } from "@/lib/firebase";
-import { signInWithPopup, type ConfirmationResult } from "firebase/auth";
+import { auth, googleProvider } from "@/lib/firebase";
+import { signInWithPopup } from "firebase/auth";
 
 interface LoginResponse {
     success?: boolean;
@@ -29,21 +29,14 @@ function LoginContent() {
     const searchParams = useSearchParams();
     const { login, isAuthenticated, isLoading, user } = useAuth();
 
-    const [authMode, setAuthMode] = useState<"email" | "phone">("email");
     const [email, setEmail] = useState("");
     const [emailError, setEmailError] = useState("");
-    const [countryCode, setCountryCode] = useState("+91");
-    const [phone, setPhone] = useState("");
-    const [useVisibleCaptcha, setUseVisibleCaptcha] = useState(false);
     const [otp, setOtp] = useState(["", "", "", "", "", ""]);
     const [step, setStep] = useState<"email" | "otp">("email");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [resendDisabled, setResendDisabled] = useState(false);
     const [countdown, setCountdown] = useState(0);
-
-    const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
-    const confirmationResultRef = useRef<ConfirmationResult | null>(null);
 
     const handleEmailChange = (raw: string) => {
         // Auto-lowercase the entire email
@@ -139,134 +132,6 @@ function LoginContent() {
         }
     }, [countdown]);
 
-    const clearRecaptcha = () => {
-        if (recaptchaVerifierRef.current) {
-            try {
-                recaptchaVerifierRef.current.clear();
-            } catch { }
-            recaptchaVerifierRef.current = null;
-        }
-        if (typeof document !== "undefined") {
-            const container = document.getElementById("firebase-recaptcha-container");
-            if (container) container.innerHTML = "";
-        }
-    };
-
-    useEffect(() => {
-        return () => {
-            clearRecaptcha();
-        };
-    }, []);
-
-    const getNormalizedPhoneE164 = () => {
-        const digits = phone.replace(/\D/g, "");
-        return `${countryCode}${digits}`;
-    };
-
-    const sendPhoneOtp = async () => {
-        if (!auth) {
-            setError("Phone OTP is not configured. Please add your Firebase API keys to .env.local");
-            return;
-        }
-        const digits = phone.replace(/\D/g, "");
-        if (digits.length < 7 || digits.length > 15) {
-            setError("Please enter a valid mobile number");
-            return;
-        }
-
-        const fullPhone = getNormalizedPhoneE164();
-        setLoading(true);
-        setError("");
-        try {
-            clearRecaptcha();
-            const verifier = new RecaptchaVerifier(auth, "firebase-recaptcha-container", {
-                size: useVisibleCaptcha ? "normal" : "invisible",
-            });
-            recaptchaVerifierRef.current = verifier;
-
-            const confirmation = await signInWithPhoneNumber(auth, fullPhone, verifier);
-            confirmationResultRef.current = confirmation;
-            setStep("otp");
-            setResendDisabled(true);
-            setCountdown(60);
-            setTimeout(() => otpRefs.current[0]?.focus(), 100);
-        } catch (e: any) {
-            console.warn("Firebase Phone OTP Send Error:", e?.code || e?.message || e);
-            clearRecaptcha();
-            const code = e?.code || "";
-            let msg = e instanceof Error ? e.message : "Failed to send SMS OTP";
-            if (code === "auth/invalid-phone-number") {
-                msg = "Invalid phone number format. Please check the country code and digits.";
-            } else if (code === "auth/too-many-requests") {
-                msg = "Too many OTP requests. Please wait a bit before trying again.";
-            } else if (code === "auth/quota-exceeded") {
-                msg = "SMS quota exceeded. Please try Email OTP or Google sign-in.";
-            } else if (code === "auth/captcha-check-failed") {
-                msg = "reCAPTCHA verification failed. Please refresh and try again.";
-            } else if (code === "auth/operation-not-allowed") {
-                msg = "Phone Authentication is not enabled in Firebase Console (Authentication > Sign-in method > Phone).";
-            } else if (code === "auth/unauthorized-domain") {
-                msg = "This domain is not authorized in Firebase Console > Authentication > Settings > Authorized Domains.";
-            } else if (code === "auth/invalid-app-credential") {
-                setUseVisibleCaptcha(true);
-                msg = "Firebase Phone Auth reCAPTCHA/App verification failed (auth/invalid-app-credential). Switched to visible reCAPTCHA below — also verify in Google Cloud Console that Identity Toolkit API & reCAPTCHA Enterprise API are enabled and your API key allows localhost.";
-            } else if (code === "auth/billing-not-enabled") {
-                msg = "Firebase Phone Auth requires the Blaze plan for live SMS (or use a Test Phone Number configured in Firebase Console).";
-            }
-            setError(msg);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const verifyPhoneOtp = async (forcedCode?: string) => {
-        const code = forcedCode || otp.join("");
-        if (code.length !== 6) {
-            setError("Please enter the 6-digit OTP");
-            return;
-        }
-        if (!confirmationResultRef.current) {
-            setError("OTP session expired. Please request a new code.");
-            return;
-        }
-        setLoading(true);
-        setError("");
-        try {
-            const cred = await confirmationResultRef.current.confirm(code);
-            const idToken = await cred.user.getIdToken();
-            const data = await authApi.firebaseLogin(idToken) as LoginResponse;
-
-            if (!data.access_token) {
-                throw new Error("Phone verification succeeded, but login failed.");
-            }
-
-            if (data.role && ["staff", "admin", "super_admin", "bank", "partner_bank", "agent", "partner_agent"].includes(data.role)) {
-                let portalName = "";
-                if (data.role === "staff") portalName = "Staff Portal (/staff/login)";
-                else if (data.role === "admin" || data.role === "super_admin") portalName = "Admin Portal (/admin/login)";
-                else if (data.role === "bank" || data.role === "partner_bank") portalName = "Bank Portal (/bank/login)";
-                else if (data.role === "agent" || data.role === "partner_agent") portalName = "Agent Portal (/agent/login)";
-
-                throw new Error(`Access Denied: Please use the ${portalName} to login.`);
-            }
-
-            isLoginInitiated.current = true;
-            triggerSuccessAndRedirect(data, data.email || "");
-        } catch (e: any) {
-            console.warn("Firebase Phone OTP Verify Error:", e?.code || e?.message || e);
-            const errCode = e?.code || "";
-            let msg = e instanceof Error ? e.message : "Invalid OTP";
-            if (errCode === "auth/invalid-verification-code") {
-                msg = "Invalid OTP code. Please check the SMS and try again.";
-            } else if (errCode === "auth/code-expired") {
-                msg = "OTP has expired. Please click Resend Now.";
-            }
-            setError(msg);
-        } finally {
-            setLoading(false);
-        }
-    };
-
     const sendOtp = async () => {
         const emailVal = email.trim();
         if (!emailVal) {
@@ -307,8 +172,7 @@ function LoginContent() {
             otpRefs.current[index + 1]?.focus();
         }
         if (newOtp.join("").length === 6) {
-            if (authMode === "phone") verifyPhoneOtp(newOtp.join(""));
-            else verifyOtp(newOtp.join(""));
+            verifyOtp(newOtp.join(""));
         }
     };
 
@@ -326,8 +190,7 @@ function LoginContent() {
         setOtp(newOtp);
         otpRefs.current[Math.min(pasted.length, 5)]?.focus();
         if (newOtp.join("").length === 6) {
-            if (authMode === "phone") verifyPhoneOtp(newOtp.join(""));
-            else verifyOtp(newOtp.join(""));
+            verifyOtp(newOtp.join(""));
         }
     };
 
@@ -461,11 +324,9 @@ function LoginContent() {
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (step === "email") {
-            if (authMode === "phone") sendPhoneOtp();
-            else sendOtp();
+            sendOtp();
         } else {
-            if (authMode === "phone") verifyPhoneOtp();
-            else verifyOtp();
+            verifyOtp();
         }
     };
 
@@ -485,10 +346,8 @@ function LoginContent() {
                     </h1>
                     <p className="text-gray-600 text-sm">
                         {step === "email"
-                            ? authMode === "phone"
-                                ? "Please enter your mobile number to continue"
-                                : "Please enter your email to continue"
-                            : `A secure code has been sent to ${authMode === "phone" ? getNormalizedPhoneE164() : email}`}
+                            ? "Please enter your email to continue"
+                            : `A secure code has been sent to ${email}`}
                     </p>
                 </div>
 
@@ -540,130 +399,46 @@ function LoginContent() {
                                 <div className="relative flex items-center gap-4 py-2">
                                     <div className="flex-1 h-px bg-gray-100"></div>
                                     <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                                        {authMode === "phone" ? "Or enter mobile" : "Or enter email"}
+                                        Or enter email
                                     </span>
                                     <div className="flex-1 h-px bg-gray-100"></div>
                                 </div>
-
-                                {/* Email / Phone OTP Mode Switcher */}
-                                <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100/80 rounded-2xl">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setAuthMode("email");
-                                            setError("");
-                                            clearRecaptcha();
-                                        }}
-                                        className={`py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                            authMode === "email"
-                                                ? "bg-white text-[#6605c7] shadow-sm"
-                                                : "text-gray-500 hover:text-gray-800"
-                                        }`}
-                                    >
-                                        <span className="material-symbols-outlined text-sm">mail</span>
-                                        Email OTP
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setAuthMode("phone");
-                                            setError("");
-                                            setEmailError("");
-                                        }}
-                                        className={`py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                            authMode === "phone"
-                                                ? "bg-white text-[#6605c7] shadow-sm"
-                                                : "text-gray-500 hover:text-gray-800"
-                                        }`}
-                                    >
-                                        <span className="material-symbols-outlined text-sm">sms</span>
-                                        Phone OTP
-                                    </button>
-                                </div>
                             </div>
                         )}
 
-                        {authMode === "email" ? (
-                            <div>
-                                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-3 ml-1">Student Email</label>
-                                <div className="relative">
-                                    <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-xl pointer-events-none">person</span>
-                                    <input
-                                        type="email"
-                                        value={email}
-                                        onChange={(e) => handleEmailChange(e.target.value)}
-                                        disabled={step === "otp" || loading}
-                                        placeholder="you@example.com"
-                                        className={`w-full pl-12 pr-4 py-4 bg-gray-50 border rounded-2xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-4 focus:bg-white transition-all disabled:opacity-60 disabled:cursor-not-allowed font-medium ${emailError
-                                                ? "border-amber-400 focus:ring-amber-500/10"
-                                                : "border-gray-100 focus:ring-[#6605c7]/5"
-                                            }`}
-                                        required
-                                    />
-                                    {emailError && step === "email" && (
-                                        <div className="flex items-center gap-1.5 mt-2 px-1">
-                                            <span className="material-symbols-outlined text-amber-500 text-sm">warning</span>
-                                            <span className="text-[11px] font-semibold text-amber-600">{emailError}</span>
-                                        </div>
-                                    )}
-                                    {step === "otp" && (
-                                        <button
-                                            type="button"
-                                            onClick={() => { setStep("email"); setOtp(["", "", "", "", "", ""]); setError(""); }}
-                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6605c7] hover:underline cursor-pointer"
-                                        >
-                                            Edit
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        ) : (
-                            <div>
-                                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-3 ml-1">Student Mobile Number</label>
-                                <div className="relative flex gap-2">
-                                    <select
-                                        value={countryCode}
-                                        onChange={(e) => setCountryCode(e.target.value)}
-                                        disabled={step === "otp" || loading}
-                                        className="px-3 py-4 bg-gray-50 border border-gray-100 rounded-2xl text-gray-900 font-semibold text-sm focus:outline-none focus:ring-4 focus:ring-[#6605c7]/5 focus:bg-white transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-                                    >
-                                        <option value="+91">+91 (IN)</option>
-                                        <option value="+1">+1 (US/CA)</option>
-                                        <option value="+44">+44 (UK)</option>
-                                        <option value="+61">+61 (AU)</option>
-                                        <option value="+971">+971 (UAE)</option>
-                                    </select>
-                                    <div className="relative flex-1">
-                                        <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-xl pointer-events-none">call</span>
-                                        <input
-                                            type="tel"
-                                            inputMode="numeric"
-                                            value={phone}
-                                            onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 15))}
-                                            disabled={step === "otp" || loading}
-                                            placeholder="9876543210"
-                                            className="w-full pl-12 pr-14 py-4 bg-gray-50 border border-gray-100 rounded-2xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-[#6605c7]/5 focus:bg-white transition-all disabled:opacity-60 disabled:cursor-not-allowed font-medium"
-                                            required
-                                        />
-                                        {step === "otp" && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setStep("email");
-                                                    setOtp(["", "", "", "", "", ""]);
-                                                    setError("");
-                                                    confirmationResultRef.current = null;
-                                                    clearRecaptcha();
-                                                }}
-                                                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6605c7] hover:underline cursor-pointer"
-                                            >
-                                                Edit
-                                            </button>
-                                        )}
+                        <div>
+                            <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-3 ml-1">Student Email</label>
+                            <div className="relative">
+                                <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-xl pointer-events-none">person</span>
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={(e) => handleEmailChange(e.target.value)}
+                                    disabled={step === "otp" || loading}
+                                    placeholder="you@example.com"
+                                    className={`w-full pl-12 pr-4 py-4 bg-gray-50 border rounded-2xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-4 focus:bg-white transition-all disabled:opacity-60 disabled:cursor-not-allowed font-medium ${emailError
+                                            ? "border-amber-400 focus:ring-amber-500/10"
+                                            : "border-gray-100 focus:ring-[#6605c7]/5"
+                                        }`}
+                                    required
+                                />
+                                {emailError && step === "email" && (
+                                    <div className="flex items-center gap-1.5 mt-2 px-1">
+                                        <span className="material-symbols-outlined text-amber-500 text-sm">warning</span>
+                                        <span className="text-[11px] font-semibold text-amber-600">{emailError}</span>
                                     </div>
-                                </div>
+                                )}
+                                {step === "otp" && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { setStep("email"); setOtp(["", "", "", "", "", ""]); setError(""); }}
+                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6605c7] hover:underline cursor-pointer"
+                                    >
+                                        Edit
+                                    </button>
+                                )}
                             </div>
-                        )}
+                        </div>
 
                         {step === "otp" && (
                             <div className="animate-fade-in">
@@ -710,7 +485,7 @@ function LoginContent() {
                                     ) : (
                                         <button
                                             type="button"
-                                            onClick={authMode === "phone" ? sendPhoneOtp : sendOtp}
+                                            onClick={sendOtp}
                                             className="text-xs text-[#6605c7] hover:underline font-black uppercase tracking-wider cursor-pointer"
                                         >
                                             Resend Now
@@ -726,12 +501,6 @@ function LoginContent() {
                                 <span>{error}</span>
                             </div>
                         )}
-
-                        {/* Firebase reCAPTCHA container (invisible by default, visible fallback on captcha error) */}
-                        <div
-                            id="firebase-recaptcha-container"
-                            className={useVisibleCaptcha && authMode === "phone" && step === "email" ? "flex justify-center" : ""}
-                        />
 
                         <button
                             type="submit"

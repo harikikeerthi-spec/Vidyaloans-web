@@ -74,6 +74,19 @@ function isRoleAllowedForPortal(role: string, allowedRoles: string[], prefix: st
 export function proxy(request: NextRequest) {
   const url = new URL(request.url);
   const { pathname } = url;
+  const host = (request.headers.get('host') || url.hostname || '').split(':')[0].toLowerCase();
+  const isNonProdHost =
+    host === 'developer.vidyaloans.in' ||
+    host.startsWith('developer.') ||
+    host.startsWith('staging.') ||
+    host.startsWith('dev.');
+
+  const withHostHeaders = (response: NextResponse) => {
+    if (isNonProdHost) {
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    }
+    return response;
+  };
 
   // 1. Server-side protection for back-office portal routes
   const matchedPortal = PORTAL_CONFIGS.find(
@@ -98,7 +111,7 @@ export function proxy(request: NextRequest) {
     if (!authorized) {
       const loginUrl = new URL(matchedPortal.loginPath, request.url);
       loginUrl.searchParams.set('redirect', pathname + url.search);
-      return NextResponse.redirect(loginUrl);
+      return withHostHeaders(NextResponse.redirect(loginUrl));
     }
   }
 
@@ -116,25 +129,16 @@ export function proxy(request: NextRequest) {
           httpOnly: true,
           sameSite: 'lax',
         });
-        return response;
+        return withHostHeaders(response);
       }
     }
   }
 
-  return NextResponse.next();
+  return withHostHeaders(NextResponse.next());
 }
 
 export const config = {
   matcher: [
-    '/',
-    '/apply-loan',
-    '/loan-eligibility',
-    '/admin/:path*',
-    '/staff/:path*',
-    '/bank/:path*',
-    '/it/:path*',
-    '/agent/:path*',
-    '/analyst/:path*',
-    '/marketing/:path*',
+    '/((?!_next/static|_next/image|favicon.ico).*)',
   ],
 };
