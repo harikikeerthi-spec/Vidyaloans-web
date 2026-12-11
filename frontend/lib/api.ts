@@ -699,6 +699,24 @@ export const authApi = {
             body: JSON.stringify({ email, otp, referralCode }),
         }),
 
+    sendPhoneOtp: (phoneNumber: string) =>
+        apiFetch<{ success: boolean; message?: string; status?: string; phoneNumber?: string }>(
+            HttpApiPaths.auth.sendPhoneOtp(),
+            {
+                method: "POST",
+                body: JSON.stringify({ phoneNumber }),
+            },
+        ),
+
+    verifyPhoneOtp: (phoneNumber: string, otp: string) =>
+        apiFetch<{ success: boolean; message?: string; phoneNumber?: string }>(
+            HttpApiPaths.auth.verifyPhoneOtp(),
+            {
+                method: "POST",
+                body: JSON.stringify({ phoneNumber, otp }),
+            },
+        ),
+
     sendStudentEmailOtp: (email: string) =>
         apiFetch<{ success: boolean; message?: string }>(`${API_URL}/auth/student-email/send-otp`, {
             method: "POST",

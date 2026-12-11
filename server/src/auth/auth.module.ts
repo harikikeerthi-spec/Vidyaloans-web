@@ -21,6 +21,7 @@ import { FirebaseAuthService } from './firebase-auth.service';
 import { CsrfService } from './csrf.service';
 
 import { SiteSettingsModule } from '../site-settings/site-settings.module';
+import { AwsSnsService } from '../chat/aws-sns.service';
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { SiteSettingsModule } from '../site-settings/site-settings.module';
     OwnershipOrStaffGuard,
     FirebaseAuthService,
     CsrfService,
+    AwsSnsService,
   ],
   exports: [
     AuthService,
@@ -72,6 +74,7 @@ import { SiteSettingsModule } from '../site-settings/site-settings.module';
     EmailService,
     FirebaseAuthService,
     CsrfService,
+    AwsSnsService,
   ],
 })
 export class AuthModule { }

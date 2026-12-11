@@ -1161,6 +1161,42 @@ export class AuthController {
   }
 
   /**
+   * Send mobile verification OTP via AWS SNS
+   * POST /auth/send-phone-otp
+   */
+  @UseGuards(UserGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('send-phone-otp')
+  async sendPhoneOtp(@Req() req: any, @Body() body: { phoneNumber?: string }) {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    if (!body?.phoneNumber) {
+      throw new BadRequestException('Phone number is required');
+    }
+    return this.authService.sendPhoneOtp(userId, body.phoneNumber);
+  }
+
+  /**
+   * Verify mobile OTP sent via AWS SNS
+   * POST /auth/verify-phone-otp
+   */
+  @UseGuards(UserGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('verify-phone-otp')
+  async verifyPhoneOtp(@Req() req: any, @Body() body: { phoneNumber?: string; otp?: string }) {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    if (!body?.phoneNumber || !body?.otp) {
+      throw new BadRequestException('Phone number and OTP are required');
+    }
+    return this.authService.verifyPhoneOtp(userId, body.phoneNumber, body.otp);
+  }
+
+  /**
    * Public Account Deletion Request (Play Store Data Safety & DPDP Act compliance)
    * POST /auth/request-account-deletion
    */

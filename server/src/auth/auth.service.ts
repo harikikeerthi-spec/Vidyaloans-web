@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, Logger, Optional } from '@nestjs/common';
 import { randomInt } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { FirebaseAuthService } from './firebase-auth.service';
@@ -9,6 +9,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PhoneNumberUtil } from 'google-libphonenumber';
 import { SiteSettingsService } from '../site-settings/site-settings.service';
 import { AuditLogService } from './audit-log.service';
+import { AwsSnsService } from '../chat/aws-sns.service';
 
 const phoneUtil = PhoneNumberUtil.getInstance();
 
@@ -34,8 +35,10 @@ interface EmailChangeEntry {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private otps = new Map<string, OtpEntry>();
+  private phoneOtps = new Map<string, OtpEntry>();
   private emailChangeRequests = new Map<string, EmailChangeEntry>();
   private sendRateLimits = new Map<string, { lastSentAt: number; count: number; windowStart: number }>();
+  private phoneSendRateLimits = new Map<string, { lastSentAt: number; count: number; windowStart: number }>();
 
   private checkSendRateLimit(email: string): { allowed: boolean; message?: string } {
     const cleanEmail = email.toLowerCase().trim();
@@ -197,6 +200,7 @@ export class AuthService {
     private firebaseAuthService: FirebaseAuthService,
     private siteSettingsService: SiteSettingsService,
     private auditLogService: AuditLogService,
+    @Optional() private awsSnsService?: AwsSnsService,
   ) { }
 
   public async checkDisposableEmail(email: string) {
@@ -1814,6 +1818,126 @@ export class AuthService {
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException('Student email verification has expired. Please verify the OTP again.');
     }
+  }
+
+  private normalizeAndValidatePhone(rawPhone: string): string {
+    const validation = this.validatePhoneNumberStructurally(rawPhone);
+    if (!validation.isValid) {
+      throw new BadRequestException(validation.message || 'Please enter a valid mobile number with country code.');
+    }
+    if (this.awsSnsService) {
+      return this.awsSnsService.formatE164(rawPhone);
+    }
+    const clean = rawPhone.trim().replace(/\D/g, '');
+    return clean.length === 10 ? `+91${clean}` : `+${clean}`;
+  }
+
+  /**
+   * Send a 6-digit mobile verification OTP via AWS SNS.
+   */
+  async sendPhoneOtp(userId: string, rawPhone: string) {
+    if (!this.awsSnsService) {
+      throw new BadRequestException('SMS service is not configured.');
+    }
+
+    const normalizedPhone = this.normalizeAndValidatePhone(rawPhone);
+    const key = `${userId}:${normalizedPhone}`;
+    const existing = this.phoneOtps.get(key);
+    const now = Date.now();
+
+    if (existing?.lockedUntil && now < existing.lockedUntil) {
+      const remainingMins = Math.ceil((existing.lockedUntil - now) / 60000);
+      return {
+        success: false,
+        message: `Too many failed OTP attempts. Please try again in ${remainingMins} minute(s).`,
+      };
+    }
+
+    const rate = this.phoneSendRateLimits.get(key);
+    if (rate) {
+      if (now - rate.lastSentAt < 30000) {
+        const waitSecs = Math.ceil((30000 - (now - rate.lastSentAt)) / 1000);
+        return {
+          success: false,
+          message: `Please wait ${waitSecs} second(s) before requesting another OTP.`,
+        };
+      }
+      if (now - rate.windowStart < 600000) {
+        if (rate.count >= 5) {
+          return {
+            success: false,
+            message: 'Too many OTP requests. Please wait 10 minutes before requesting again.',
+          };
+        }
+        rate.count += 1;
+        rate.lastSentAt = now;
+      } else {
+        this.phoneSendRateLimits.set(key, { windowStart: now, count: 1, lastSentAt: now });
+      }
+    } else {
+      this.phoneSendRateLimits.set(key, { windowStart: now, count: 1, lastSentAt: now });
+    }
+
+    const otp = randomInt(100000, 1000000).toString();
+    this.phoneOtps.set(key, {
+      otp,
+      expiresAt: now + 10 * 60 * 1000,
+      attempts: 0,
+    });
+
+    const smsMessage = `Your VidyaLoans verification OTP is ${otp}. Valid for 10 minutes. Do not share this code with anyone.`;
+    const result = await this.awsSnsService.sendSMS(normalizedPhone, smsMessage);
+
+    return {
+      success: true,
+      phoneNumber: normalizedPhone,
+      status: result.status,
+      message: result.status === 'mocked'
+        ? 'OTP generated (SMS mock mode active in dev).'
+        : 'OTP sent to your mobile number.',
+    };
+  }
+
+  /**
+   * Verify a 6-digit mobile OTP sent via AWS SNS.
+   */
+  verifyPhoneOtp(userId: string, rawPhone: string, inputOtp: string) {
+    const normalizedPhone = this.normalizeAndValidatePhone(rawPhone);
+    const key = `${userId}:${normalizedPhone}`;
+    const stored = this.phoneOtps.get(key);
+
+    if (!stored) {
+      throw new BadRequestException('No active OTP found. Please request a new OTP.');
+    }
+
+    const now = Date.now();
+    if (stored.lockedUntil && now < stored.lockedUntil) {
+      const remainingMins = Math.ceil((stored.lockedUntil - now) / 60000);
+      throw new UnauthorizedException(
+        `Too many failed OTP attempts. Please try again in ${remainingMins} minute(s).`
+      );
+    }
+
+    if (now > stored.expiresAt) {
+      this.phoneOtps.delete(key);
+      throw new BadRequestException('OTP has expired. Please request a new OTP.');
+    }
+
+    if (stored.otp !== (inputOtp || '').trim()) {
+      stored.attempts = (stored.attempts || 0) + 1;
+      if (stored.attempts >= 5) {
+        stored.lockedUntil = now + 15 * 60 * 1000;
+        throw new UnauthorizedException('Too many failed attempts. Please try again in 15 minutes.');
+      }
+      throw new BadRequestException('Invalid OTP code. Please check the SMS and try again.');
+    }
+
+    this.phoneOtps.delete(key);
+    return {
+      success: true,
+      phoneNumber: normalizedPhone,
+      message: 'Mobile number verified successfully.',
+    };
   }
 }
 

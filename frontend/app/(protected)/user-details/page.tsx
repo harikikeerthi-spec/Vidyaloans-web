@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import Navbar from "@/components/Navbar";
 import { authApi } from "@/lib/api";
 import { isPhoneValid } from "@/lib/validation";
-import { auth, RecaptchaVerifier, signInWithPhoneNumber } from "@/lib/firebase";
-import type { ConfirmationResult } from "firebase/auth";
 
 
 import DatePicker from "@/components/DatePicker";
@@ -66,9 +64,6 @@ export default function UserDetailsPage() {
     const [otpError, setOtpError] = useState<string | null>(null);
     const [countdown, setCountdown] = useState(0);
 
-    const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
-    const confirmationResultRef = useRef<ConfirmationResult | null>(null);
-
     const formatDateToDdMmYyyy = (dateStr?: string): string => {
         if (!dateStr) return "";
         try {
@@ -117,30 +112,6 @@ export default function UserDetailsPage() {
         return () => clearTimeout(timer);
     }, [countdown]);
 
-    const clearRecaptcha = () => {
-        if (recaptchaVerifierRef.current) {
-            try {
-                recaptchaVerifierRef.current.clear();
-            } catch { }
-            recaptchaVerifierRef.current = null;
-        }
-    };
-
-    const createRecaptchaMountNode = (): HTMLElement | string => {
-        if (typeof document === "undefined") return "user-details-recaptcha-container";
-        const container = document.getElementById("user-details-recaptcha-container");
-        if (!container) return "user-details-recaptcha-container";
-        const mountNode = document.createElement("div");
-        container.replaceChildren(mountNode);
-        return mountNode;
-    };
-
-    useEffect(() => {
-        return () => {
-            clearRecaptcha();
-        };
-    }, []);
-
     const isLocalPhoneValid = (cc: string, localNum: string): boolean => {
         if (!localNum) return false;
         if (cc === "+91") return isPhoneValid(localNum);
@@ -158,42 +129,20 @@ export default function UserDetailsPage() {
             );
             return;
         }
-        if (!auth) {
-            setOtpError("Phone OTP is not configured. Please add your Firebase API keys to .env.local");
-            return;
-        }
 
         const fullPhone = `${countryCode}${form.phoneNumber}`;
         setSendingOtp(true);
         try {
-            clearRecaptcha();
-            const mountNode = createRecaptchaMountNode();
-            const verifier = new RecaptchaVerifier(auth, mountNode, {
-                size: "invisible",
-            });
-            recaptchaVerifierRef.current = verifier;
-
-            const confirmation = await signInWithPhoneNumber(auth, fullPhone, verifier);
-            confirmationResultRef.current = confirmation;
+            const res = await authApi.sendPhoneOtp(fullPhone);
+            if (!res?.success) {
+                setOtpError(res?.message || "Failed to send OTP");
+                return;
+            }
             setOtpSent(true);
             setOtpCode("");
             setCountdown(60);
-        } catch (e: any) {
-            clearRecaptcha();
-            const code = e?.code || "";
-            let msg = e instanceof Error ? e.message : "Failed to send OTP";
-            if (code === "auth/invalid-phone-number") {
-                msg = "Invalid phone number format. Please check the country code and digits.";
-            } else if (code === "auth/too-many-requests") {
-                msg = "Too many OTP requests. Please wait a bit before trying again.";
-            } else if (code === "auth/quota-exceeded") {
-                msg = "SMS quota exceeded. Please try again later.";
-            } else if (code === "auth/captcha-check-failed") {
-                msg = "reCAPTCHA verification failed. Please refresh and try again.";
-            } else if (code === "auth/invalid-app-credential") {
-                msg = "Firebase Phone Auth verification failed (auth/invalid-app-credential). Verify Identity Toolkit API, reCAPTCHA Enterprise API, and API key domain restrictions.";
-            }
-            setOtpError(msg);
+        } catch (e: unknown) {
+            setOtpError(e instanceof Error ? e.message : "Failed to send OTP");
         } finally {
             setSendingOtp(false);
         }
@@ -205,27 +154,20 @@ export default function UserDetailsPage() {
             setOtpError("Please enter the 6-digit OTP");
             return;
         }
-        if (!confirmationResultRef.current) {
-            setOtpError("OTP session expired. Please request a new OTP.");
-            return;
-        }
+        const fullPhone = `${countryCode}${form.phoneNumber}`;
         setVerifyingOtp(true);
         setOtpError(null);
         try {
-            await confirmationResultRef.current.confirm(cleanCode);
+            const res = await authApi.verifyPhoneOtp(fullPhone, cleanCode);
+            if (!res?.success) {
+                setOtpError(res?.message || "Invalid OTP");
+                return;
+            }
             setPhoneVerified(true);
             setOtpSent(false);
             setOtpCode("");
-            clearRecaptcha();
-        } catch (e: any) {
-            const errCode = e?.code || "";
-            let msg = e instanceof Error ? e.message : "Invalid OTP";
-            if (errCode === "auth/invalid-verification-code") {
-                msg = "Invalid OTP code. Please check the SMS and try again.";
-            } else if (errCode === "auth/code-expired") {
-                msg = "OTP has expired. Please click Resend.";
-            }
-            setOtpError(msg);
+        } catch (e: unknown) {
+            setOtpError(e instanceof Error ? e.message : "Invalid OTP");
         } finally {
             setVerifyingOtp(false);
         }
@@ -529,7 +471,6 @@ export default function UserDetailsPage() {
                                         <span className="text-rose-600 text-xs font-medium">{otpError}</span>
                                     </div>
                                 )}
-                                <div id="user-details-recaptcha-container" />
                             </div>
 
                             <DatePicker

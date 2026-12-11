@@ -27,6 +27,8 @@ export const HttpApiPaths = {
     auth: {
         sendOtp: () => `${HTTP_API_PREFIX}/auth/send-otp`,
         verifyOtp: () => `${HTTP_API_PREFIX}/auth/verify-otp`,
+        sendPhoneOtp: () => `${HTTP_API_PREFIX}/auth/send-phone-otp`,
+        verifyPhoneOtp: () => `${HTTP_API_PREFIX}/auth/verify-phone-otp`,
         itLogin: () => `${HTTP_API_PREFIX}/auth/it/login`,
         firebase: () => `${HTTP_API_PREFIX}/auth/firebase`,
         refresh: () => `${HTTP_API_PREFIX}/auth/refresh`,
