@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
@@ -10,7 +10,6 @@ import { parseUTCDate } from "@/lib/utils";
 import type { BlogPost } from "@/types";
 
 const BLOGS_PER_PAGE = 10;
-const categories = ["All", "Tips & Guides", "Success Stories", "News & Updates", "USA", "UK", "Canada", "Australia"];
 
 const pageTransitionVariants = {
     enter: (direction: number) => ({
@@ -29,6 +28,7 @@ const pageTransitionVariants = {
 
 export default function BlogClient() {
     const [blogs, setBlogs] = useState<BlogPost[]>([]);
+    const [allCategories, setAllCategories] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
     const [activeCategory, setActiveCategory] = useState("All");
@@ -69,6 +69,48 @@ export default function BlogClient() {
         loadBlogs();
     }, [page]);
 
+    useEffect(() => {
+        const loadCategories = async () => {
+            try {
+                const data = await blogApi.getAll(1, 100) as {
+                    blogs?: BlogPost[];
+                    data?: BlogPost[];
+                };
+                const list = data?.blogs || data?.data || [];
+                const seen = new Set<string>();
+                const extracted: string[] = [];
+                for (const post of list) {
+                    const cat = typeof post.category === "string" ? post.category.trim() : "";
+                    if (cat && !seen.has(cat.toLowerCase())) {
+                        seen.add(cat.toLowerCase());
+                        extracted.push(cat);
+                    }
+                }
+                setAllCategories(extracted);
+            } catch {
+                // Fallback to categories derived from the current page
+            }
+        };
+        loadCategories();
+    }, []);
+
+    const categories = useMemo(() => {
+        const seen = new Set<string>(["all"]);
+        const dynamicCats: string[] = ["All"];
+        const sourceCats = allCategories.length > 0
+            ? allCategories
+            : blogs.map((b) => (typeof b.category === "string" ? b.category.trim() : "")).filter(Boolean);
+
+        for (const cat of sourceCats) {
+            const key = cat.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                dynamicCats.push(cat);
+            }
+        }
+        return dynamicCats;
+    }, [allCategories, blogs]);
+
     const handlePageChange = (nextPage: number) => {
         if (nextPage === page || nextPage < 1) return;
         setDirection(nextPage > page ? 1 : -1);
@@ -81,7 +123,10 @@ export default function BlogClient() {
         : (hasMore ? page + 1 : page);
 
     const filtered = blogs.filter((b) => {
-        const matchesCategory = activeCategory === "All" || b.category === activeCategory || (b.tags && b.tags.includes(activeCategory));
+        const matchesCategory =
+            activeCategory === "All" ||
+            b.category?.trim().toLowerCase() === activeCategory.toLowerCase() ||
+            (b.tags && b.tags.some((t) => t.toLowerCase() === activeCategory.toLowerCase()));
         const matchesSearch = !search || b.title.toLowerCase().includes(search.toLowerCase());
         return matchesCategory && matchesSearch;
     });
@@ -187,12 +232,12 @@ export default function BlogClient() {
 
             <div className="max-w-6xl mx-auto px-6">
                 {/* Categories */}
-                <div className="flex gap-2 overflow-x-auto no-scrollbar mb-10 pb-2 border-b border-gray-50">
+                <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar mb-10 pb-2 border-b border-gray-50">
                     {categories.map((cat) => (
                         <button
                             key={cat}
                             onClick={() => { setActiveCategory(cat); setPage(1); }}
-                            className={`min-h-[44px] px-5 py-2.5 rounded-xl text-[11px] font-bold uppercase tracking-widest whitespace-nowrap transition-all border inline-flex items-center justify-center cursor-pointer ${activeCategory === cat
+                            className={`shrink-0 min-h-[40px] px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-widest whitespace-nowrap transition-all border inline-flex items-center justify-center cursor-pointer ${activeCategory === cat
                                 ? "bg-[#6605c7] text-white border-[#6605c7] shadow-lg shadow-purple-500/20"
                                 : "bg-white text-gray-400 border-transparent hover:text-gray-900 hover:bg-gray-50"
                                 }`}

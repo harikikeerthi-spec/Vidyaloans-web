@@ -252,6 +252,12 @@ function cleanSettingsData(data: Partial<SiteSettings>): Partial<SiteSettings> {
   if (cleaned.enableAppBanner !== undefined) {
     cleaned.enableAppBanner = Boolean(cleaned.enableAppBanner);
   }
+  if (cleaned.aiTemperature !== undefined) {
+    const parsedTemp = Number(cleaned.aiTemperature);
+    cleaned.aiTemperature = Number.isFinite(parsedTemp)
+      ? Math.min(1, Math.max(0, parsedTemp))
+      : 0.7;
+  }
   return cleaned;
 }
 
@@ -706,7 +712,7 @@ export default function SiteSettingsSection() {
                     <div className="flex items-center justify-between mb-2">
                       <label className="block text-xs font-semibold text-slate-600">AI Temperature</label>
                       <span className="text-xs font-bold font-mono text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
-                        {form.aiTemperature.toFixed(2)}
+                        {Number(form.aiTemperature ?? 0.7).toFixed(2)}
                       </span>
                     </div>
                     <div className="relative pt-1 flex items-center gap-3">
@@ -716,9 +722,14 @@ export default function SiteSettingsSection() {
                         min="0"
                         max="1"
                         step="0.05"
-                        value={form.aiTemperature}
+                        value={Number(form.aiTemperature ?? 0.7)}
                         onChange={(e) => handleChange("aiTemperature", parseFloat(e.target.value))}
-                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600 hover:accent-indigo-700 transition-all"
+                        style={{
+                          "--range-progress": `${Math.round(Number(form.aiTemperature ?? 0.7) * 100)}%`,
+                          "--range-color": "#4f46e5",
+                          "--range-thumb": "#4f46e5",
+                        } as React.CSSProperties}
+                        className="w-full h-1.5 rounded-lg cursor-pointer transition-all"
                       />
                     </div>
                     <div className="flex justify-between mt-1.5 px-7 text-[10px] text-slate-400 font-medium">

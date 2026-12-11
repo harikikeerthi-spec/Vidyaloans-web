@@ -31,7 +31,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
             rejectUnauthorized: false,
             servername: hostname, // Provide TLS SNI to prevent intermediate TLS handshake aborts
           },
-      max: process.env.PG_MAX_POOL ? parseInt(process.env.PG_MAX_POOL) : 5, // Keep at 5 to avoid exceeding remote Supabase pooler connection/TLS handshake limits
+      max: (() => {
+        const parsed = process.env.PG_MAX_POOL ? parseInt(process.env.PG_MAX_POOL, 10) : NaN;
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
+      })(), // Default 10 (fits within Supabase Nano pool_size=15 while supporting higher concurrency)
       idleTimeoutMillis: 15000, // Recycle idle sockets
       connectionTimeoutMillis: 20000,
       keepAlive: true,
