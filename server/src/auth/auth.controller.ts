@@ -743,6 +743,7 @@ export class AuthController {
       }
 
       // Auto-create student user account for new lead
+      const otpVerifiedOnCreate = isStaffOrAdmin && Boolean(body.emailVerificationToken);
       targetUser = await this.usersService.create({
         email: cleanEmail,
         firstName: body.firstName?.trim() || undefined,
@@ -751,9 +752,27 @@ export class AuthController {
         mobile: body.phone?.trim() || undefined,
         dateOfBirth: body.dateOfBirth?.trim() || undefined,
         role: 'user',
+        emailVerified: otpVerifiedOnCreate,
+        phoneVerified: false,
+        isRegistered: otpVerifiedOnCreate,
+        registrationSource: isStaffOrAdmin ? 'staff_onboarding' : 'bulk_import',
       });
       console.log(`[AuthController.createApplication] Auto-created new user for lead: ${cleanEmail} (ID: ${targetUser.id})`);
     } else {
+      // User already exists: mark verified if staff/admin supplied a valid OTP token
+      if (isStaffOrAdmin && body.emailVerificationToken && (!targetUser.emailVerified || !targetUser.isRegistered)) {
+        try {
+          this.authService.verifyStudentEmailToken(body.emailVerificationToken, cleanEmail || targetUser.email);
+          const verifiedUser = await this.usersService.markVerificationStatus(targetUser.id, {
+            emailVerified: true,
+            registrationSource: 'staff_onboarding',
+          });
+          if (verifiedUser) targetUser = verifiedUser;
+        } catch {
+          // Non-fatal for existing users
+        }
+      }
+
       // User already exists: update any missing basic profile fields
       const needsUpdate =
         (!targetUser.firstName && body.firstName?.trim()) ||

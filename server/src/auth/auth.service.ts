@@ -800,8 +800,14 @@ export class AuthService {
       const isNewUser = !user;
 
       if (!user) {
-        // Create new user with only email; optional fields omitted
-        user = await this.usersService.create({ email });
+        // Create new user with email verified via OTP — mark registered immediately
+        user = await this.usersService.create({
+          email,
+          emailVerified: true,
+          phoneVerified: false,
+          isRegistered: true,
+          registrationSource: 'otp_registration',
+        });
         console.log(`[AuthService] New user created: ${email}`);
 
         // NOTE: Welcome email is sent AFTER the user fills /user-details (updateUserDetails),
@@ -817,6 +823,12 @@ export class AuthService {
           dateOfBirth: user.dateOfBirth,
           createdAt: new Date().toISOString()
         });
+      } else if (!user.emailVerified || !user.isRegistered) {
+        const updatedUser = await this.usersService.markVerificationStatus(user.id, {
+          emailVerified: true,
+          registrationSource: 'otp_registration',
+        });
+        if (updatedUser) user = updatedUser;
       }
 
       // Check if user has complete details
@@ -974,6 +986,10 @@ export class AuthService {
             email,
             firstName,
             lastName,
+            emailVerified: true,
+            phoneVerified: false,
+            isRegistered: true,
+            registrationSource: 'google_signin',
           });
           console.log(`[AuthService] New Firebase user created: ${email}`);
         } else if (phone_number) {
@@ -986,12 +1002,21 @@ export class AuthService {
             lastName: '',
             phoneNumber: phone_number,
             mobile: localMobile || digits,
+            phoneVerified: true,
+            isRegistered: true,
+            registrationSource: 'firebase_phone',
           });
           console.log(`[AuthService] New Firebase phone user created: ${phone_number}`);
         }
 
         // NOTE: Welcome email fires from updateUserDetails (after /user-details form),
         // so it contains their real name. Skip it here for Firebase users too.
+      } else if (email && (!user.emailVerified || !user.isRegistered)) {
+        const verified = await this.usersService.markVerificationStatus(user.id, {
+          emailVerified: true,
+          registrationSource: 'google_signin',
+        });
+        if (verified) user = verified;
       }
 
       const hasUserDetails = !!(user.firstName && user.lastName && user.phoneNumber && user.dateOfBirth);
@@ -1371,6 +1396,10 @@ export class AuthService {
         lastName: lastName.trim(),
         phoneNumber: phoneNumber.trim(),
         dateOfBirth: dateOfBirth ? dateOfBirth.trim() : undefined,
+        emailVerified: true,
+        phoneVerified: false,
+        isRegistered: true,
+        registrationSource: 'landing_page',
       });
       console.log(`[AuthService] Landing page: New user created: ${cleanEmail}`);
     } else {
@@ -1388,6 +1417,13 @@ export class AuthService {
         body.country
       );
       user = await this.usersService.findOne(cleanEmail);
+      if (user && (!user.emailVerified || !user.isRegistered)) {
+        const verified = await this.usersService.markVerificationStatus(user.id, {
+          emailVerified: true,
+          registrationSource: 'landing_page',
+        });
+        if (verified) user = verified;
+      }
     }
 
     // Emit candidate registered event for staff tracking
@@ -1771,6 +1807,12 @@ export class AuthService {
       const existingUser = await this.usersService.findOne(cleanEmail);
       if (existingUser) {
         createdUserId = existingUser.id;
+        if (!existingUser.emailVerified || !existingUser.isRegistered) {
+          await this.usersService.markVerificationStatus(existingUser.id, {
+            emailVerified: true,
+            registrationSource: 'otp_registration',
+          });
+        }
       } else {
         const nameParts = (options.name || '').trim().split(/\s+/).filter(Boolean);
         const firstName = nameParts[0] || 'Student';
@@ -1786,6 +1828,10 @@ export class AuthService {
           mobile: cleanPhone || undefined,
           phoneNumber: cleanPhone || undefined,
           role: 'student',
+          emailVerified: true,
+          phoneVerified: false,
+          isRegistered: true,
+          registrationSource: 'otp_registration',
         });
         createdUserId = newUser?.id;
         userCreated = true;
@@ -1900,6 +1946,12 @@ export class AuthService {
       attempts: 0,
     });
 
+    if (process.env.NODE_ENV !== 'production') {
+      console.log('====================================================');
+      console.log(`🔑 [DEV MODE] Mobile OTP for ${normalizedPhone}: >>> ${otp} <<<`);
+      console.log('====================================================');
+    }
+
     const smsMessage = `Your VidyaLoans verification OTP is ${otp}. Valid for 10 minutes. Do not share this code with anyone.`;
     const result = await this.awsSnsService.sendSMS(normalizedPhone, smsMessage);
 
@@ -1910,13 +1962,15 @@ export class AuthService {
       message: result.status === 'mocked'
         ? 'OTP generated (SMS mock mode active in dev).'
         : 'OTP sent to your mobile number.',
+      ...(process.env.NODE_ENV === 'development' ? { otp } : {}),
     };
   }
 
   /**
-   * Verify a 6-digit mobile OTP sent via AWS SNS.
+   * Verify a 6-digit mobile OTP sent via AWS SNS and dynamically update
+   * phoneVerified / isRegistered status on the user record.
    */
-  verifyPhoneOtp(userId: string, rawPhone: string, inputOtp: string) {
+  async verifyPhoneOtp(userId: string, rawPhone: string, inputOtp: string) {
     const normalizedPhone = this.normalizeAndValidatePhone(rawPhone);
     const key = `${userId}:${normalizedPhone}`;
     const stored = this.phoneOtps.get(key);
@@ -1948,9 +2002,17 @@ export class AuthService {
     }
 
     this.phoneOtps.delete(key);
+
+    const updatedUser = await this.usersService.markVerificationStatus(userId, {
+      phoneVerified: true,
+    });
+
     return {
       success: true,
       phoneNumber: normalizedPhone,
+      phoneVerified: true,
+      emailVerified: Boolean(updatedUser?.emailVerified),
+      isRegistered: Boolean(updatedUser?.isRegistered ?? (updatedUser?.emailVerified && true)),
       message: 'Mobile number verified successfully.',
     };
   }

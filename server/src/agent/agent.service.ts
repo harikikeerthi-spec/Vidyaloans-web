@@ -265,10 +265,25 @@ export class AgentService {
         lastName: data.lastName,
         phoneNumber: data.phoneNumber,
         role: 'user',
+        emailVerified: true,
+        phoneVerified: false,
+        isRegistered: true,
+        registrationSource: 'agent_portal',
       });
       void this.emailService
         .sendDashboardWelcomeEmail(email, data.firstName, data.lastName)
         .catch((err) => this.logger.warn(`Welcome email failed for ${email}: ${err?.message}`));
+    } else if (data?.emailVerificationToken && (!user.emailVerified || !user.isRegistered)) {
+      try {
+        this.authService.verifyStudentEmailToken(data.emailVerificationToken, email);
+        const verified = await this.usersService.markVerificationStatus(user.id, {
+          emailVerified: true,
+          registrationSource: 'agent_portal',
+        });
+        if (verified) user = verified;
+      } catch {
+        // Non-fatal for existing users
+      }
     }
 
     // 2. Record referral map

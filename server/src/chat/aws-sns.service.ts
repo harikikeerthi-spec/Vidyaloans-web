@@ -94,6 +94,16 @@ export class AwsSnsService {
         };
       } catch (err: any) {
         this.logger.error(`[AWS SNS SMS Error] Failed to send SMS to ${formattedPhone}: ${err?.message}`);
+        if (process.env.NODE_ENV !== 'production') {
+          this.logger.warn(
+            `[MOCK AWS SNS SMS FALLBACK] Dev mode active — falling back to mock SMS for ${formattedPhone}: "${message}"`,
+          );
+          return {
+            messageId: `mock_sns_${Date.now()}`,
+            status: 'mocked',
+            error: err?.message,
+          };
+        }
         throw err;
       }
     }

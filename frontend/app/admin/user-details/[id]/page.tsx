@@ -97,6 +97,10 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
 
                 if (foundUser) {
                     setUserData(foundUser);
+                    const rLower = (foundUser.role || "user").toLowerCase();
+                    if (rLower !== "user" && rLower !== "student") {
+                        setActiveTab("profile");
+                    }
 
                     // Fetch unified 360° activity timeline
                     setActivityLoading(true);
@@ -582,15 +586,15 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
 
     const isStaffUser = (userData.role || "").toLowerCase().includes("staff");
     const isBankUser = (userData.role || "").toLowerCase().includes("bank");
+    const isStudentOrUser = ["user", "student", ""].includes((userData.role || "").toLowerCase());
 
     // Unified tabs structure across Vidyaloans
     const tabs = isStaffUser ? [
-        { id: "activity", label: "360° Activity", icon: "history", count: activityData?.counts?.timeline },
         { id: "profile", label: "Staff Identity & Profile", icon: "badge" },
         { id: "applications", label: "Assigned Applications & Leads", icon: "assignment_ind", count: userApplications.length },
         { id: "branch", label: "Branch & Station", icon: "apartment" },
     ] : [
-        { id: "activity", label: "360° Activity", icon: "history", count: activityData?.counts?.timeline },
+        ...(isStudentOrUser ? [{ id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline }] : []),
         { id: "profile", label: "Profile Information", icon: "badge" },
         { id: "applications", label: "Applications", icon: "description", count: userApplications.length },
         { id: "documents", label: "Documents", icon: "folder", count: userDocuments.length },
@@ -598,168 +602,182 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
     ];
 
     return (
-        <div className="min-h-screen bg-slate-50 font-sans text-slate-800 relative selection:bg-indigo-500 selection:text-white">
-            {/* ── Top Header Matching Older UI & Vidyaloans Website ────────────────── */}
-            <div className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-                <div className="max-w-6xl mx-auto px-6 py-4">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-center gap-6">
-                            {/* <button
-                                onClick={handleBack}
-                                className="w-10 h-10 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-colors cursor-pointer"
-                                title="Go Back"
+        <div className="min-h-screen bg-[#F8FAFC] font-sans text-[#0F172A] relative selection:bg-[#4F46E5] selection:text-white">
+            {/* ── Top Profile Header (Action-Ready) ────────────────── */}
+            <div className="bg-white border-b border-[#E2E8F0] sticky top-0 z-30 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                <div className="max-w-7xl mx-auto px-6 py-4">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="flex items-center gap-4 min-w-0">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (typeof window !== "undefined" && window.history.length > 1) {
+                                        router.back();
+                                    } else {
+                                        router.push("/admin/users/students");
+                                    }
+                                }}
+                                className="w-9 h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#EEF2FF] hover:border-[#C7D2FE] text-[#475569] hover:text-[#4F46E5] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                title="Back to User Management"
+                                aria-label="Back to User Management"
                             >
-                                <span className="material-symbols-outlined">arrow_back</span>
-                            </button> */}
-                            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-2xl font-black shadow-md border-4 border-white flex-shrink-0">
+                                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                            </button>
+                            <div className="w-12 h-12 rounded-full bg-[#EEF2FF] text-[#4F46E5] border-2 border-[#E0E7FF] flex items-center justify-center text-base font-bold shrink-0">
                                 {(userData.firstName?.[0] || "U").toUpperCase()}{(userData.lastName?.[0] || "").toUpperCase()}
                             </div>
-                            <div className="flex-1">
-                                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3 flex-wrap">
-                                    <span>{userData.firstName || "—"} {userData.lastName || ""}</span>
-                                    {userData.staffId && (
-                                        <span className="font-mono text-xs px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-bold">
-                                            {userData.staffId}
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h1 className="text-lg sm:text-xl font-bold text-[#0F172A] tracking-tight truncate">
+                                        {userData.firstName || "—"} {userData.lastName || ""}
+                                    </h1>
+                                    <button
+                                        type="button"
+                                        onClick={() => copyToClipboard(userData.staffId || userData.studentId || userId, "ID")}
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#F8FAFC] hover:bg-[#EEF2FF] border border-[#E2E8F0] hover:border-[#C7D2FE] text-[11px] font-mono font-semibold text-[#475569] hover:text-[#4F46E5] transition-colors cursor-pointer"
+                                        title="Copy User ID"
+                                    >
+                                        <span>{userData.staffId || userData.studentId || userId}</span>
+                                        <span className="material-symbols-outlined text-[13px]">
+                                            {copiedSnippet === (userData.staffId || userData.studentId || userId) ? "check" : "content_copy"}
                                         </span>
-                                    )}
-                                </h1>
-                                <div className="flex items-center gap-3 mt-2 flex-wrap">
-                                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                        ID: {userId}
-                                    </span>
-                                    <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${userData.role?.includes("admin")
-                                            ? "bg-slate-900 text-white border-slate-900"
-                                            : userData.role?.includes("staff")
-                                                ? "bg-blue-50 text-blue-700 border-blue-200"
-                                                : userData.role?.includes("bank")
-                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                    : "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                        }`}>
+                                    </button>
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">
                                         {userData.role?.replace("_", " ") || "USER"}
                                     </span>
+                                </div>
+
+                                <div className="flex items-center gap-3 mt-1.5 flex-wrap text-[11px] text-[#64748B]">
+                                    {(userData.createdAt || userData.created_at) && (
+                                        <span>
+                                            Joined {new Date(userData.createdAt || userData.created_at).toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })} IST
+                                        </span>
+                                    )}
                                     {isStaffUser && (
                                         <>
-                                            <span className={`inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded border ${userData.isResigned
-                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
-                                                    : userData.isOnLeave
-                                                        ? "bg-amber-50 text-amber-700 border-amber-200"
-                                                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                }`}>
-                                                <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${userData.isResigned ? "bg-rose-500" : userData.isOnLeave ? "bg-amber-500 animate-pulse" : "bg-emerald-500 animate-pulse"
-                                                    }`} />
-                                                {userData.isResigned ? "Resigned (Invalid)" : userData.isOnLeave ? "On Leave" : "Active & Ready"}
+                                            <span className="text-[#CBD5E1]">•</span>
+                                            <span className="font-semibold text-[#4338CA]">
+                                                {userData.isResigned ? "Resigned" : userData.isOnLeave ? "On Leave" : "Active & Ready"}
                                             </span>
-                                            <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded border transition-all ${userData.mailboxEmail
-                                                    ? "bg-violet-50 text-violet-700 border-violet-200"
-                                                    : "bg-slate-100 text-slate-500 border-slate-200"
-                                                }`}>
-                                                <span className="material-symbols-outlined text-[13px] text-violet-600">outgoing_mail</span>
-                                                <span>{userData.mailboxEmail ? `SES: ${userData.mailboxEmail}` : "SES: Unassigned"}</span>
-                                                {userData.mailboxPrefix && (
-                                                    <code className="text-[9px] bg-white/90 px-1 py-0.2 rounded text-violet-800 font-mono border border-violet-100">
-                                                        {userData.mailboxPrefix}
-                                                    </code>
-                                                )}
-                                            </span>
+                                            {userData.mailboxEmail && (
+                                                <>
+                                                    <span className="text-[#CBD5E1]">•</span>
+                                                    <span className="font-mono text-[#475569]">SES: {userData.mailboxEmail}</span>
+                                                </>
+                                            )}
                                         </>
                                     )}
                                     {comparedBankPartner && (userData.role?.includes("bank") || userData.bank) && (
-                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded text-xs font-black shadow-xs">
-                                            {comparedBankPartner.logoUrl ? (
-                                                <img src={comparedBankPartner.logoUrl} alt="" className="w-4 h-4 object-contain" />
-                                            ) : (
-                                                <span className="material-symbols-outlined text-[15px] text-emerald-600">account_balance</span>
-                                            )}
-                                            <span>Assigned Bank: {comparedBankPartner.name} ({comparedBankPartner.shortName})</span>
-                                        </span>
-                                    )}
-                                    {(userData.createdAt || userData.created_at) && (
-                                        <span className="text-[11px] font-medium text-slate-500">
-                                            Joined: {new Date(userData.createdAt || userData.created_at).toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })} IST
-                                        </span>
+                                        <>
+                                            <span className="text-[#CBD5E1]">•</span>
+                                            <span className="font-semibold text-[#475569]">
+                                                Bank: {comparedBankPartner.name} ({comparedBankPartner.shortName})
+                                            </span>
+                                        </>
                                     )}
                                 </div>
                             </div>
                         </div>
 
-                        {/* Top Right Header Action Toolbar */}
-                        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-                            {isStaffUser && (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsCommandPaletteOpen(true)}
-                                        className="hidden sm:flex items-center gap-2 px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-xs text-slate-700 font-semibold transition-all cursor-pointer shadow-2xs"
-                                        title="Command Palette (Ctrl + K)"
-                                    >
-                                        <span className="material-symbols-outlined text-[16px] text-indigo-600">terminal</span>
-                                        <span>Quick Actions</span>
-                                        <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-mono text-slate-500">
-                                            Ctrl K
-                                        </kbd>
-                                    </button>
+                        {/* Top Right: Micro-KPIs + Quick Actions */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#475569]">
+                                    <span className="text-[#64748B]">Loans</span>
+                                    <span className="font-bold text-[#0F172A] tabular-nums">{userApplications.length}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#475569]">
+                                    <span className="text-[#64748B]">Verified Docs</span>
+                                    <span className="font-bold text-[#0F172A] tabular-nums">
+                                        {userDocuments.filter((d: any) => (d.status || "").toLowerCase() === "verified").length}/{userDocuments.length}
+                                    </span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF2FF] border border-[#E0E7FF] text-[11px] font-bold text-[#4338CA]">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5]" />
+                                    {userData.isResigned ? "Inactive" : "Active"}
+                                </span>
+                            </div>
 
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowEditStaffModal(true)}
-                                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm flex items-center gap-1.5 active:scale-95"
-                                    >
-                                        <span className="material-symbols-outlined text-[16px]">manage_accounts</span>
-                                        Edit Staff Profile
-                                    </button>
-                                </>
-                            )}
-
-                            {!isStaffUser && isBankUser && !comparedBankPartner && (
-                                <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                                    <select
-                                        disabled={updatingBank}
-                                        onChange={(e) => {
-                                            if (e.target.value) handleUpdateBankAssignment(e.target.value);
-                                        }}
-                                        defaultValue=""
-                                        className="w-full sm:w-auto px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer shadow-sm transition-all focus:outline-none"
-                                    >
-                                        <option value="" disabled>+ Assign Bank Partner Institution</option>
-                                        {bankPartners.map((bp: any) => (
-                                            <option key={bp.id || bp.shortName} value={bp.shortName} className="bg-white text-slate-900">
-                                                {bp.name} ({bp.shortName})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            )}
+                            <div className="flex items-center gap-2">
+                                {isStaffUser ? (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsCommandPaletteOpen(true)}
+                                            className="px-3 py-2 bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-xs text-[#475569] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                                            title="Command Palette (Ctrl + K)"
+                                        >
+                                            <span className="material-symbols-outlined text-[15px] text-[#4F46E5]">terminal</span>
+                                            <span>Quick Actions</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowEditStaffModal(true)}
+                                            className="px-3.5 py-2 bg-[#4F46E5] hover:bg-[#4338CA] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                                        >
+                                            <span className="material-symbols-outlined text-[15px]">edit</span>
+                                            Edit Profile
+                                        </button>
+                                    </>
+                                ) : (
+                                    <>
+                                        {userData.email && (
+                                            <a
+                                                href={`mailto:${userData.email}`}
+                                                className="px-3 py-2 bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-xs text-[#475569] font-semibold transition-colors inline-flex items-center gap-1.5"
+                                            >
+                                                <span className="material-symbols-outlined text-[15px]">mail</span>
+                                                Send Message
+                                            </a>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab("profile")}
+                                            className="px-3.5 py-2 bg-[#4F46E5] hover:bg-[#4338CA] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                                        >
+                                            <span className="material-symbols-outlined text-[15px]">person</span>
+                                            Edit Profile
+                                        </button>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Tab Navigation attached right underneath header (Older UI Signature) */}
-                <div className="max-w-6xl mx-auto px-6 flex gap-8 border-t border-slate-200 overflow-x-auto">
-                    {tabs.map((tab) => (
-                        <button
-                            key={tab.id}
-                            onClick={() => setActiveTab(tab.id as any)}
-                            className={`py-4 font-bold text-[13px] uppercase tracking-wide border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${activeTab === tab.id
-                                    ? tab.id === "bank_compare"
-                                        ? "border-emerald-600 text-emerald-600"
-                                        : "border-indigo-600 text-indigo-600"
-                                    : "border-transparent text-slate-500 hover:text-slate-700"
+                {/* Sticky Tab Navigation Bar */}
+                <div className="max-w-7xl mx-auto px-6 flex gap-7 border-t border-[#E2E8F0] overflow-x-auto">
+                    {tabs.map((tab) => {
+                        const isActive = activeTab === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                onClick={() => setActiveTab(tab.id as any)}
+                                className={`py-3.5 font-semibold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+                                    isActive
+                                        ? "border-[#4F46E5] text-[#4F46E5]"
+                                        : "border-transparent text-[#64748B] hover:text-[#0F172A]"
                                 }`}
-                        >
-                            <span className="material-symbols-outlined text-[18px]">{tab.icon}</span>
-                            {tab.label}
-                            {tab.count !== undefined && (
-                                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
-                                    {tab.count}
-                                </span>
-                            )}
-                        </button>
-                    ))}
+                            >
+                                <span className="material-symbols-outlined text-[17px]">{tab.icon}</span>
+                                <span>{tab.label}</span>
+                                {tab.count !== undefined && (
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                                        isActive
+                                            ? "bg-[#EEF2FF] text-[#4F46E5]"
+                                            : "bg-[#F1F5F9] text-[#64748B]"
+                                    }`}>
+                                        {tab.count}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
 
-            {/* ── Main Content Area: max-w-6xl mx-auto px-6 py-8 ──────────────────── */}
-            <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
+            {/* ── Main Content Area: max-w-7xl mx-auto px-6 py-5 ──────────────────── */}
+            <div className="max-w-7xl mx-auto px-6 py-5 space-y-6">
                 {activeTab === "activity" && (() => {
                     const counts = activityData?.counts || {};
                     const rawTimeline: any[] = Array.isArray(activityData?.timeline) ? activityData.timeline : [];
@@ -852,11 +870,10 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                                 key={key}
                                                 type="button"
                                                 onClick={() => setActivityCategoryFilter(key)}
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
-                                                    active
+                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${active
                                                         ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
                                                         : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                                                }`}
+                                                    }`}
                                             >
                                                 <span className="material-symbols-outlined text-[14px]">{meta.icon}</span>
                                                 <span>{meta.label}</span>
@@ -1073,8 +1090,8 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                             type="button"
                                             onClick={handleToggleLeaveQuick}
                                             className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border cursor-pointer transition-all ${userData.isOnLeave
-                                                    ? "bg-amber-600 text-white border-amber-600"
-                                                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                                                ? "bg-amber-600 text-white border-amber-600"
+                                                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                                                 }`}
                                         >
                                             {userData.isOnLeave ? "On Leave" : "Set Leave"}
@@ -1083,8 +1100,8 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                             type="button"
                                             onClick={handleToggleResignedQuick}
                                             className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border cursor-pointer transition-all ${userData.isResigned
-                                                    ? "bg-rose-600 text-white border-rose-600"
-                                                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                                                ? "bg-rose-600 text-white border-rose-600"
+                                                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                                                 }`}
                                         >
                                             {userData.isResigned ? "Resigned" : "Resign"}
@@ -1153,8 +1170,8 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
 
                                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                                     <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${userData.mailboxEmail
-                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                            : "bg-amber-50 text-amber-700 border-amber-200"
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : "bg-amber-50 text-amber-700 border-amber-200"
                                         }`}>
                                         <span className={`w-2 h-2 rounded-full ${userData.mailboxEmail ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
                                         {userData.mailboxEmail ? "Active SES Mailbox" : "SES Setup Incomplete"}
@@ -1470,8 +1487,8 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                     type="button"
                                     onClick={() => setCaseTypeFilter("all")}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "all"
-                                            ? "bg-indigo-600 text-white shadow-xs"
-                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                        ? "bg-indigo-600 text-white shadow-xs"
+                                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                         }`}
                                 >
                                     <span>All Cases</span>
@@ -1483,8 +1500,8 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                     type="button"
                                     onClick={() => setCaseTypeFilter("application")}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "application"
-                                            ? "bg-indigo-600 text-white shadow-xs"
-                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                        ? "bg-indigo-600 text-white shadow-xs"
+                                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                         }`}
                                 >
                                     <span>Loan Applications</span>
@@ -1496,8 +1513,8 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                     type="button"
                                     onClick={() => setCaseTypeFilter("lead")}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "lead"
-                                            ? "bg-indigo-600 text-white shadow-xs"
-                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                        ? "bg-indigo-600 text-white shadow-xs"
+                                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                         }`}
                                 >
                                     <span>Intake Leads</span>
@@ -1615,18 +1632,18 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                                         </td>
                                                         <td className="px-6 py-4">
                                                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider border ${app.status === "approved" || app.status === "disbursed"
-                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                                    : app.status === "rejected"
-                                                                        ? "bg-rose-50 text-rose-700 border-rose-200"
-                                                                        : app.status === "processing" || app.status === "under_bank_review"
-                                                                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                                                            : "bg-amber-50 text-amber-700 border-amber-200"
+                                                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                : app.status === "rejected"
+                                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                    : app.status === "processing" || app.status === "under_bank_review"
+                                                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                                        : "bg-amber-50 text-amber-700 border-amber-200"
                                                                 }`}>
                                                                 <span className={`w-1.5 h-1.5 rounded-full ${app.status === "approved" || app.status === "disbursed"
-                                                                        ? "bg-emerald-500"
-                                                                        : app.status === "rejected"
-                                                                            ? "bg-rose-500"
-                                                                            : "bg-indigo-500 animate-pulse"
+                                                                    ? "bg-emerald-500"
+                                                                    : app.status === "rejected"
+                                                                        ? "bg-rose-500"
+                                                                        : "bg-indigo-500 animate-pulse"
                                                                     }`} />
                                                                 {app.status || "Pending"}
                                                             </span>
@@ -1716,40 +1733,284 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                 {/* ═══════════════════════════════════════════════════════════════════════ */}
                 {/* NON-STAFF USER VIEWS (Students, Bank Officers — Original Vidyaloans)   */}
                 {/* ═══════════════════════════════════════════════════════════════════════ */}
-                {!isStaffUser && activeTab === "profile" && (
-                    <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm space-y-6">
-                        <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
-                            <span className="material-symbols-outlined text-indigo-600">person</span>
-                            Identity & Registration Details
-                        </h2>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 text-xs">
-                            <div>
-                                <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Full Name</p>
-                                <p className="font-bold text-slate-900 text-sm mt-1">{userData.firstName} {userData.lastName}</p>
+                {!isStaffUser && activeTab === "profile" && (() => {
+                    const rawPhone = String(userData.phoneNumber || userData.mobile || "").replace(/\D/g, "");
+                    const tenDigits = rawPhone.length === 12 && rawPhone.startsWith("91") ? rawPhone.slice(2) : rawPhone;
+                    const formattedPhone = tenDigits.length === 10
+                        ? `+91 ${tenDigits.slice(0, 5)} ${tenDigits.slice(5)}`
+                        : (userData.phoneNumber || userData.mobile || "—");
+
+                    const recentLogs: any[] = Array.isArray(activityData?.timeline) ? activityData.timeline.slice(0, 3) : [];
+                    const totalLogsCount = activityData?.counts?.timeline ?? recentLogs.length;
+
+                    const onboardingRow = Array.isArray(activityData?.sections?.onboarding) ? activityData.sections.onboarding[0] : null;
+                    const targetCountry = userData.studyDestination || onboardingRow?.targetCountry || userApplications[0]?.country || "";
+                    const intendedCourse = userData.courseName || userData.bachelorsDegree || onboardingRow?.courseName || userApplications[0]?.loanType || "";
+                    const targetUniversity = userData.targetUniversity || onboardingRow?.targetUniversity || userApplications[0]?.universityName || "";
+                    const intake = userData.intakeSeason || onboardingRow?.intakeSeason || "";
+                    const coApplicantInfo = userData.coApplicant?.name || (userData.parents?.length ? `${userData.parents.length} Parent/Guardian linked` : "");
+
+                    const profileChecklist = [
+                        Boolean(userData.firstName && userData.email),
+                        Boolean(tenDigits),
+                        Boolean(targetCountry),
+                        userDocuments.length > 0,
+                    ];
+                    const completionPct = Math.round((profileChecklist.filter(Boolean).length / profileChecklist.length) * 100);
+
+                    return (
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                            {/* Left Column (65% — Core Profile & Academic/Loan Readiness) */}
+                            <div className="lg:col-span-8 space-y-6">
+                                {/* 1. Identity & Registration Details Card */}
+                                <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-5">
+                                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3.5">
+                                        <h2 className="text-sm font-bold text-[#475569] uppercase tracking-wider flex items-center gap-2">
+                                            <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
+                                                <span className="material-symbols-outlined text-[16px]">person</span>
+                                            </span>
+                                            Identity &amp; Registration Details
+                                        </h2>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Full Name</p>
+                                            <p className="text-sm font-bold text-[#0F172A] mt-1">
+                                                {[userData.firstName, userData.lastName].filter(Boolean).join(" ") || "—"}
+                                            </p>
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Assigned Role</p>
+                                            <p className="text-sm font-bold text-[#0F172A] capitalize mt-1">
+                                                {userData.role?.replace("_", " ") || "User"}
+                                            </p>
+                                        </div>
+
+                                        <div className="group">
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Email Address</p>
+                                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                                <span className="text-sm font-semibold text-[#0F172A] break-all">{userData.email || "—"}</span>
+                                                {userData.isRegistered ? (
+                                                    <span
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        title="Registered — Email OTP verified"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[12px] text-emerald-600">check_circle</span>
+                                                        Registered
+                                                    </span>
+                                                ) : (
+                                                    <span
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-600 border-slate-200"
+                                                        title="Not registered via OTP verification"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[12px] text-slate-400">cancel</span>
+                                                        Not Registered
+                                                    </span>
+                                                )}
+                                                {userData.email && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => copyToClipboard(userData.email, "Email")}
+                                                        className="opacity-0 group-hover:opacity-100 text-[#64748B] hover:text-[#4F46E5] transition-opacity cursor-pointer"
+                                                        title="Copy Email"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[14px]">
+                                                            {copiedSnippet === userData.email ? "check" : "content_copy"}
+                                                        </span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="group">
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Phone Number</p>
+                                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                                <span className="text-sm font-mono font-semibold text-[#0F172A]">{formattedPhone}</span>
+                                                {userData.phoneVerified ? (
+                                                    <span
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        title="Mobile OTP verified"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[12px] text-emerald-600">check_circle</span>
+                                                        Verified
+                                                    </span>
+                                                ) : (
+                                                    <span
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-500 border-slate-200"
+                                                        title="Mobile OTP not verified yet"
+                                                    >
+                                                        Unverified
+                                                    </span>
+                                                )}
+                                                {(userData.phoneNumber || userData.mobile) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => copyToClipboard(formattedPhone, "Phone")}
+                                                        className="opacity-0 group-hover:opacity-100 text-[#64748B] hover:text-[#4F46E5] transition-opacity cursor-pointer"
+                                                        title="Copy Phone Number"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[14px]">
+                                                            {copiedSnippet === formattedPhone ? "check" : "content_copy"}
+                                                        </span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Registration Date</p>
+                                            <p className="text-sm font-semibold text-[#0F172A] mt-1">
+                                                {userData.createdAt ? format(new Date(userData.createdAt), "MMM d, yyyy") : "—"}
+                                            </p>
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Date of Birth</p>
+                                            <p className="text-sm font-semibold text-[#0F172A] mt-1">
+                                                {userData.dateOfBirth || <span className="text-[#64748B] font-normal italic">Not provided yet</span>}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* 2. Academic & Target Study Profile Card */}
+                                <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-5">
+                                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3.5">
+                                        <h2 className="text-sm font-bold text-[#475569] uppercase tracking-wider flex items-center gap-2">
+                                            <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
+                                                <span className="material-symbols-outlined text-[16px]">school</span>
+                                            </span>
+                                            Academic &amp; Target Study Profile
+                                        </h2>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Target Country</p>
+                                            <p className="text-sm font-semibold text-[#0F172A] mt-1">
+                                                {targetCountry || <span className="text-[#64748B] font-normal italic">Not provided yet</span>}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Intended Course / Degree</p>
+                                            <p className="text-sm font-semibold text-[#0F172A] mt-1">
+                                                {intendedCourse || <span className="text-[#64748B] font-normal italic">Not provided yet</span>}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">University / Intake</p>
+                                            <p className="text-sm font-semibold text-[#0F172A] mt-1">
+                                                {targetUniversity || intake
+                                                    ? [targetUniversity, intake].filter(Boolean).join(" · ")
+                                                    : <span className="text-[#64748B] font-normal italic">Not provided yet</span>}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Co-Applicant Status</p>
+                                            <p className="text-sm font-semibold text-[#0F172A] mt-1">
+                                                {coApplicantInfo || <span className="text-[#64748B] font-normal italic">Not provided yet</span>}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <div>
-                                <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Email Address</p>
-                                <p className="font-semibold text-slate-900 mt-1">{userData.email}</p>
-                            </div>
-                            <div>
-                                <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Phone Number</p>
-                                <p className="font-mono font-bold text-slate-900 mt-1">{userData.phoneNumber || userData.mobile || "—"}</p>
-                            </div>
-                            <div>
-                                <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Assigned Role</p>
-                                <p className="font-bold text-slate-900 capitalize mt-1">{userData.role || "User"}</p>
-                            </div>
-                            <div>
-                                <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Registration Date</p>
-                                <p className="font-semibold text-slate-900 mt-1">{userData.createdAt ? format(new Date(userData.createdAt), "MMM d, yyyy") : "—"}</p>
-                            </div>
-                            <div>
-                                <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Last Login Location</p>
-                                <p className="font-semibold text-slate-900 mt-1">{userData.last_login_location || "Unknown"}</p>
+
+                            {/* Right Column (35% — Security, Audit & Quick Summary) */}
+                            <div className="lg:col-span-4 space-y-6">
+                                {/* 1. Account & Security Snapshot Card */}
+                                <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-4">
+                                    <h3 className="text-sm font-bold text-[#475569] uppercase tracking-wider flex items-center gap-2 border-b border-[#E2E8F0] pb-3">
+                                        <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
+                                            <span className="material-symbols-outlined text-[16px]">verified_user</span>
+                                        </span>
+                                        Account &amp; Security
+                                    </h3>
+
+                                    <div className="space-y-3.5 text-xs">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Account Status</span>
+                                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EEF2FF] text-[#4338CA]">
+                                                Active
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Last Login</p>
+                                            <p className="text-xs font-semibold text-[#0F172A] mt-1">
+                                                {userData.last_login_at
+                                                    ? format(new Date(userData.last_login_at), "dd MMM yyyy, hh:mm a")
+                                                    : "Unknown"}
+                                            </p>
+                                            {(userData.last_login_ip || userData.last_login_device || userData.last_login_location) && (
+                                                <p className="text-[11px] text-[#64748B] mt-0.5">
+                                                    {[userData.last_login_location, userData.last_login_device, userData.last_login_ip ? `IP ${userData.last_login_ip}` : ""].filter(Boolean).join(" · ")}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <div className="pt-1">
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">KYC / Onboarding</span>
+                                                <span className="text-[11px] font-bold text-[#4F46E5] tabular-nums">{completionPct}%</span>
+                                            </div>
+                                            <div className="w-full h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+                                                <div
+                                                    className="h-full rounded-full bg-[#4F46E5] transition-all"
+                                                    style={{ width: `${completionPct}%` }}
+                                                />
+                                            </div>
+                                            <p className="text-[11px] text-[#64748B] mt-1.5">
+                                                {completionPct}% Complete — {userDocuments.length} Document{userDocuments.length === 1 ? "" : "s"} Uploaded
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* 2. Recent Activity Preview Card */}
+                                <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-4">
+                                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                                        <h3 className="text-sm font-bold text-[#475569] uppercase tracking-wider flex items-center gap-2">
+                                            <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
+                                                <span className="material-symbols-outlined text-[16px]">history</span>
+                                            </span>
+                                            Recent Activity
+                                        </h3>
+                                    </div>
+
+                                    {recentLogs.length > 0 ? (
+                                        <div className="space-y-3">
+                                            {recentLogs.map((ev: any) => (
+                                                <div key={ev.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-xs font-bold text-[#0F172A] truncate">{ev.title}</p>
+                                                        <span className="text-[10px] text-[#64748B] shrink-0">
+                                                            {ev.timestamp ? format(new Date(ev.timestamp), "dd MMM") : "—"}
+                                                        </span>
+                                                    </div>
+                                                    {ev.description && (
+                                                        <p className="text-[11px] text-[#64748B] truncate">{ev.description}</p>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-[#64748B] italic">No recent activity logged yet.</p>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab("activity")}
+                                        className="w-full py-2 px-3 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#4F46E5] text-xs font-bold transition-colors cursor-pointer text-center"
+                                    >
+                                        View all {totalLogsCount} logs →
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                )}
+                    );
+                })()}
 
                 {!isStaffUser && activeTab === "applications" && (
                     <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { SupabaseService } from '../supabase/supabase.service';
+import { buildEmailRegistrationMap, RegistrationStatusFields } from '../common/registration-status.helper';
 
 export type CallerLeadStatus =
   | 'pending'
@@ -125,6 +126,42 @@ export class CallerService {
       return true;
     });
 
+    // Dynamically cross-check each lead email against User registration & OTP status
+    const emails = Array.from(
+      new Set(
+        filtered
+          .map((l) => String(l.email || '').trim().toLowerCase())
+          .filter((e) => e.includes('@')),
+      ),
+    );
+    let regMap = new Map<string, RegistrationStatusFields>();
+    if (emails.length > 0) {
+      try {
+        const { data: matchedUsers, error } = await this.supabase
+          .getClient()
+          .from('User')
+          .select('email, emailVerified, emailVerifiedAt, phoneVerified, phoneVerifiedAt, isRegistered, registrationSource, last_login_at, refreshToken')
+          .in('email', emails);
+        if (!error && Array.isArray(matchedUsers)) {
+          regMap = buildEmailRegistrationMap(matchedUsers);
+        }
+      } catch {
+        // Safe fallback: treat unmatched or unavailable schema as not_registered
+      }
+    }
+
+    const enrichedLeads = filtered.map((lead) => {
+      const emailKey = String(lead.email || '').trim().toLowerCase();
+      const reg = emailKey ? regMap.get(emailKey) : undefined;
+      return {
+        ...lead,
+        emailVerified: reg?.emailVerified ?? false,
+        phoneVerified: reg?.phoneVerified ?? false,
+        isRegistered: reg?.isRegistered ?? false,
+        registrationStatus: reg?.registrationStatus ?? 'not_registered',
+      };
+    });
+
     const counts = {
       total: allLeads.length,
       pending: allLeads.filter((l) => l.status === 'pending').length,
@@ -139,7 +176,7 @@ export class CallerService {
     return {
       success: true,
       data: {
-        leads: filtered,
+        leads: enrichedLeads,
         batches: store.batches,
         counts,
       },

@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { SupabaseService } from '../supabase/supabase.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../auth/email.service';
+import { buildEmailRegistrationMap, RegistrationStatusFields } from '../common/registration-status.helper';
 import { randomUUID } from 'crypto';
 
 @Injectable()
@@ -216,14 +217,16 @@ export class UniversityInquiryService implements OnModuleInit {
         orderBy: { createdAt: 'desc' },
       });
 
-      const total = inquiries.length;
-      const pending = inquiries.filter((i: any) => i.status === 'pending').length;
-      const contacted = inquiries.filter((i: any) => i.status === 'contacted').length;
-      const converted = inquiries.filter((i: any) => i.status === 'converted' || i.status === 'approved').length;
+      const enrichedInquiries = await this.enrichWithRegistrationStatus(inquiries);
+
+      const total = enrichedInquiries.length;
+      const pending = enrichedInquiries.filter((i: any) => i.status === 'pending').length;
+      const contacted = enrichedInquiries.filter((i: any) => i.status === 'contacted').length;
+      const converted = enrichedInquiries.filter((i: any) => i.status === 'converted' || i.status === 'approved').length;
 
       return {
         success: true,
-        data: inquiries,
+        data: enrichedInquiries,
         stats: { total, pending, contacted, converted },
       };
     } catch (err: any) {
@@ -240,7 +243,7 @@ export class UniversityInquiryService implements OnModuleInit {
           }
         }
         const { data } = await q;
-        const list = data || [];
+        const list = await this.enrichWithRegistrationStatus(data || []);
         return {
           success: true,
           data: list,
@@ -255,6 +258,42 @@ export class UniversityInquiryService implements OnModuleInit {
         return { success: false, data: [], error: e.message };
       }
     }
+  }
+
+  private async enrichWithRegistrationStatus(inquiries: any[]): Promise<any[]> {
+    const emails = Array.from(
+      new Set(
+        (inquiries || [])
+          .map((i: any) => String(i?.email || '').trim().toLowerCase())
+          .filter((e: string) => e.includes('@')),
+      ),
+    );
+    let regMap = new Map<string, RegistrationStatusFields>();
+    if (emails.length > 0) {
+      try {
+        const { data: matchedUsers, error } = await this.db
+          .from('User')
+          .select('email, emailVerified, emailVerifiedAt, phoneVerified, phoneVerifiedAt, isRegistered, registrationSource, last_login_at, refreshToken')
+          .in('email', emails);
+        if (!error && Array.isArray(matchedUsers)) {
+          regMap = buildEmailRegistrationMap(matchedUsers);
+        }
+      } catch {
+        // Safe fallback: treat unmatched or unavailable schema as not_registered
+      }
+    }
+
+    return (inquiries || []).map((inq: any) => {
+      const emailKey = String(inq?.email || '').trim().toLowerCase();
+      const reg = emailKey ? regMap.get(emailKey) : undefined;
+      return {
+        ...inq,
+        emailVerified: reg?.emailVerified ?? false,
+        phoneVerified: reg?.phoneVerified ?? false,
+        isRegistered: reg?.isRegistered ?? false,
+        registrationStatus: reg?.registrationStatus ?? 'not_registered',
+      };
+    });
   }
 
   async getInquiryById(id: string) {

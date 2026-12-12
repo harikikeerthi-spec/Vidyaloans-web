@@ -756,6 +756,12 @@ export class UsersService implements OnModuleInit {
     mailboxEmail?: string;
     mailboxPrefix?: string;
     canAccessSupport?: boolean;
+    emailVerified?: boolean;
+    emailVerifiedAt?: string | null;
+    phoneVerified?: boolean;
+    phoneVerifiedAt?: string | null;
+    isRegistered?: boolean;
+    registrationSource?: string;
   }) {
     const dobDate = this.parseDate(data.dateOfBirth);
     const now = new Date();
@@ -828,6 +834,26 @@ export class UsersService implements OnModuleInit {
     if (data.plainPassword) {
       insertPayload.plainPassword = data.plainPassword;
     }
+    if (data.emailVerified !== undefined) {
+      insertPayload.emailVerified = Boolean(data.emailVerified);
+      if (data.emailVerified) {
+        insertPayload.emailVerifiedAt = data.emailVerifiedAt || now.toISOString();
+      }
+    }
+    if (data.phoneVerified !== undefined) {
+      insertPayload.phoneVerified = Boolean(data.phoneVerified);
+      if (data.phoneVerified) {
+        insertPayload.phoneVerifiedAt = data.phoneVerifiedAt || now.toISOString();
+      }
+    }
+    if (data.isRegistered !== undefined) {
+      insertPayload.isRegistered = Boolean(data.isRegistered);
+    } else if (data.emailVerified) {
+      insertPayload.isRegistered = true;
+    }
+    if (data.registrationSource) {
+      insertPayload.registrationSource = data.registrationSource;
+    }
 
     let user: any = null;
     let { data: insertedUser, error } = await this.db
@@ -836,9 +862,30 @@ export class UsersService implements OnModuleInit {
       .select()
       .single();
 
-    if (error && (error.code === 'PGRST204' || error.message?.includes('staffId') || error.message?.includes('mailboxEmail')) && insertPayload.staffId) {
+    if (
+      error &&
+      (error.code === 'PGRST204' ||
+        error.message?.includes('staffId') ||
+        error.message?.includes('mailboxEmail') ||
+        error.message?.includes('emailVerified') ||
+        error.message?.includes('phoneVerified') ||
+        error.message?.includes('isRegistered') ||
+        error.message?.includes('registrationSource'))
+    ) {
       console.warn('[UsersService.create] schema cache issue — retrying insert with sanitized payload:', error.message);
-      const { staffId: _removed, mailboxEmail: _mbE, mailboxPrefix: _mbP, canAccessSupport: _cas, ...payloadWithoutNewCols } = insertPayload;
+      const {
+        staffId: _removed,
+        mailboxEmail: _mbE,
+        mailboxPrefix: _mbP,
+        canAccessSupport: _cas,
+        emailVerified: _ev,
+        emailVerifiedAt: _eva,
+        phoneVerified: _pv,
+        phoneVerifiedAt: _pva,
+        isRegistered: _ir,
+        registrationSource: _rs,
+        ...payloadWithoutNewCols
+      } = insertPayload;
       const retryResult = await this.db
         .from('User')
         .insert(payloadWithoutNewCols)
@@ -899,6 +946,82 @@ export class UsersService implements OnModuleInit {
     return user;
   }
 
+  /**
+   * Dynamically updates emailVerified, phoneVerified, and derived isRegistered flags.
+   * Safe against missing columns (PGRST204) before the SQL migration is applied.
+   */
+  async markVerificationStatus(
+    userIdOrEmail: string,
+    updates: {
+      emailVerified?: boolean;
+      phoneVerified?: boolean;
+      registrationSource?: string;
+    },
+  ) {
+    if (!userIdOrEmail) return null;
+    const isEmail = userIdOrEmail.includes('@');
+    const existing = isEmail
+      ? await this.findOne(userIdOrEmail)
+      : await this.findById(userIdOrEmail);
+    if (!existing?.id) return null;
+
+    const nowIso = new Date().toISOString();
+    const nextEmailVerified =
+      updates.emailVerified !== undefined
+        ? Boolean(updates.emailVerified)
+        : Boolean(existing.emailVerified);
+    const nextPhoneVerified =
+      updates.phoneVerified !== undefined
+        ? Boolean(updates.phoneVerified)
+        : Boolean(existing.phoneVerified);
+    // Registered dynamically as soon as Email OTP is verified (or both email & phone verified)
+    const nextIsRegistered = nextEmailVerified || Boolean(existing.isRegistered);
+
+    const patch: Record<string, any> = {
+      emailVerified: nextEmailVerified,
+      phoneVerified: nextPhoneVerified,
+      isRegistered: nextIsRegistered,
+    };
+
+    if (updates.emailVerified === true && !existing.emailVerifiedAt) {
+      patch.emailVerifiedAt = nowIso;
+    }
+    if (updates.phoneVerified === true && !existing.phoneVerifiedAt) {
+      patch.phoneVerifiedAt = nowIso;
+    }
+    if (nextIsRegistered) {
+      patch.registrationSource = updates.registrationSource || 'otp_registration';
+    } else if (updates.registrationSource) {
+      patch.registrationSource = updates.registrationSource;
+    }
+
+    try {
+      const { data: updated, error } = await this.db
+        .from('User')
+        .update(patch)
+        .eq('id', existing.id)
+        .select()
+        .maybeSingle();
+
+      if (error) {
+        if (error.code === 'PGRST204' || String(error.message || '').includes('isRegistered')) {
+          console.warn(
+            '[UsersService.markVerificationStatus] Verification columns not yet present in Supabase schema cache. Run server/scripts/add-registration-verification-columns.sql.',
+          );
+          return existing;
+        }
+        throw error;
+      }
+      if (existing.email) {
+        this.clearCache(existing.email);
+      }
+      return updated || { ...existing, ...patch };
+    } catch (err: any) {
+      console.warn('[UsersService.markVerificationStatus] Failed to update verification flags:', err?.message || err);
+      return existing;
+    }
+  }
+
   async findAll(limit?: number, offset?: number, search?: string, role?: string, excludeRoles?: string[]) {
     let query = this.db.from('User').select('*', { count: 'exact' });
 
@@ -952,10 +1075,12 @@ export class UsersService implements OnModuleInit {
 
       const all = users || [];
       const student = all.filter((u: any) => u.role === 'student' || u.role === 'user').length;
-      const bank = all.filter((u: any) => u.role === 'bank').length;
+      const bank = all.filter((u: any) => u.role === 'bank' || u.role === 'partner_bank').length;
       const staff = all.filter((u: any) => u.role === 'staff' || u.role === 'staff_admin').length;
+      const agent = all.filter((u: any) => u.role === 'agent' || u.role === 'partner_agent').length;
+      const caller = all.filter((u: any) => u.role === 'caller').length;
       const admin = all.filter((u: any) => u.role === 'admin' || u.role === 'super_admin').length;
-      const other = all.length - (student + bank + staff + admin);
+      const other = all.length - (student + bank + staff + agent + caller + admin);
       const total = all.length;
 
       return {
@@ -963,12 +1088,14 @@ export class UsersService implements OnModuleInit {
         student,
         bank,
         staff,
+        agent,
+        caller,
         admin,
-        other
+        other,
       };
     } catch (e) {
       console.error('[getUserStats] Exception:', e);
-      return { total: 0, student: 0, bank: 0, staff: 0, admin: 0, other: 0 };
+      return { total: 0, student: 0, bank: 0, staff: 0, agent: 0, caller: 0, admin: 0, other: 0 };
     }
   }
 
@@ -2100,12 +2227,28 @@ export class UsersService implements OnModuleInit {
   }
 
   async updateRefreshToken(email: string, refreshToken: string | null) {
-    const { data, error } = await this.db
+    const payload: Record<string, any> = { refreshToken };
+    if (refreshToken) {
+      payload.last_login_at = new Date().toISOString();
+    }
+
+    let { data, error } = await this.db
       .from('User')
-      .update({ refreshToken })
+      .update(payload)
       .eq('email', email)
       .select()
       .single();
+
+    if (error && (error.code === 'PGRST204' || String(error.message || '').includes('last_login_at'))) {
+      const retry = await this.db
+        .from('User')
+        .update({ refreshToken })
+        .eq('email', email)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) throw error;
     this.clearCache(email);

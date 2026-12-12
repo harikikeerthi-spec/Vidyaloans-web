@@ -29,10 +29,16 @@ model User {
   mailboxEmail     String?
   mailboxPrefix    String?
   canAccessSupport Boolean           @default(false)
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @default(now()) @updatedAt
-  registeredAtIndia String?
-  bank             String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @default(now()) @updatedAt
+  registeredAtIndia  String?
+  emailVerified      Boolean           @default(false)
+  emailVerifiedAt    DateTime?
+  phoneVerified      Boolean           @default(false)
+  phoneVerifiedAt    DateTime?
+  isRegistered       Boolean           @default(false)
+  registrationSource String?           @default("otp_registration")
+  bank               String?
   blogs            Blog[]            @relation("AuthorBlogs")
   loanApplications LoanApplication[]
   documents        UserDocument[]

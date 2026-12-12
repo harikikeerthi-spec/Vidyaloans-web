@@ -47,6 +47,10 @@ export interface LeadInquiry {
   assignedStaffName?: string | null;
   assignedStaffEmail?: string | null;
   assignedAt?: string | null;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
+  isRegistered?: boolean;
+  registrationStatus?: "registered" | "pending_mobile_otp" | "not_registered";
   createdAt: string;
   updatedAt: string;
 }
@@ -808,7 +812,7 @@ export default function RegistrationLeadsSection() {
                       {/* Contact Info */}
                       <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
                         <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 text-slate-700">
+                          <div className="flex items-center gap-1.5 text-slate-700 flex-wrap">
                             <Mail className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                             <a
                               href={`mailto:${lead.email}`}
@@ -817,6 +821,22 @@ export default function RegistrationLeadsSection() {
                             >
                               {lead.email}
                             </a>
+                            {lead.isRegistered ? (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0"
+                                title="Registered — Email OTP & Mobile OTP verified"
+                              >
+                                <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                                Registered
+                              </span>
+                            ) : (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0"
+                                title="Not registered on the platform yet"
+                              >
+                                Not Registered
+                              </span>
+                            )}
                           </div>
                           <div className="flex items-center gap-1.5 text-slate-700">
                             <Phone className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
@@ -1050,7 +1070,19 @@ export default function RegistrationLeadsSection() {
                       </div>
                     </div>
                     <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/60">
-                      <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">Email Address</div>
+                      <div className="text-[10px] font-bold uppercase text-slate-400 mb-1 flex items-center justify-between gap-2">
+                        <span>Email Address</span>
+                        {selectedLead.isRegistered ? (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold normal-case bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                            Registered
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold normal-case bg-slate-100 text-slate-600 border border-slate-200">
+                            Not Registered
+                          </span>
+                        )}
+                      </div>
                       <div className="font-bold text-slate-800 truncate" title={selectedLead.email}>
                         {selectedLead.email}
                       </div>

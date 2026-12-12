@@ -39,6 +39,10 @@ interface CallerLead {
   lastCalledAt?: string;
   nextFollowUpAt?: string;
   convertedAt?: string;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
+  isRegistered?: boolean;
+  registrationStatus?: "registered" | "pending_mobile_otp" | "not_registered";
   callHistory: CallHistoryEntry[];
   createdAt: string;
 }
@@ -512,7 +516,27 @@ export default function CallerDashboard() {
                     <span>{activeLead.phone}</span>
                     <span className="material-symbols-outlined text-[14px] text-slate-400">content_copy</span>
                   </button>
-                  {activeLead.email && <span>· {activeLead.email}</span>}
+                  {activeLead.email && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>· {activeLead.email}</span>
+                      {activeLead.isRegistered ? (
+                        <span
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          title="Registered — Email OTP & Mobile OTP verified"
+                        >
+                          <span className="material-symbols-outlined text-[11px] text-emerald-600">check_circle</span>
+                          Registered
+                        </span>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                          title="Not registered on the platform yet"
+                        >
+                          Not Registered
+                        </span>
+                      )}
+                    </span>
+                  )}
                   {activeLead.country && <span>· Destination: <strong>{activeLead.country}</strong></span>}
                   {activeLead.loanAmount && <span>· Loan: <strong>{activeLead.loanAmount}</strong></span>}
                 </div>
@@ -751,7 +775,27 @@ export default function CallerDashboard() {
                     >
                       <td className="py-3.5 px-5">
                         <p className="font-bold text-slate-900">{lead.name}</p>
-                        {lead.email && <p className="text-[11px] text-slate-500">{lead.email}</p>}
+                        {lead.email && (
+                          <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                            <p className="text-[11px] text-slate-500">{lead.email}</p>
+                            {lead.isRegistered ? (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                title="Registered — Email OTP & Mobile OTP verified"
+                              >
+                                <span className="material-symbols-outlined text-[11px] text-emerald-600">check_circle</span>
+                                Registered
+                              </span>
+                            ) : (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                                title="Not registered on the platform yet"
+                              >
+                                Not Registered
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         <button

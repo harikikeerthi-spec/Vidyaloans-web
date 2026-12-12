@@ -682,6 +682,7 @@ export default function AdminDashboardPage() {
     // Bank Partners & User Management Dropdown State
     const [bankPartners, setBankPartners] = useState<any[]>([]);
     const [bankPartnerFilter, setBankPartnerFilter] = useState<string>("all");
+    const [registrationStatusFilter, setRegistrationStatusFilter] = useState<"all" | "registered" | "not_registered">("all");
     const [comparedBankPartner, setComparedBankPartner] = useState<any>(null);
     const [userProfileTab, setUserProfileTab] = useState<'credentials' | 'applications' | 'bank_compare'>('credentials');
     const [updatingUserBank, setUpdatingUserBank] = useState(false);
@@ -908,10 +909,10 @@ export default function AdminDashboardPage() {
     const loadOverview = useCallback(async (silent?: boolean) => {
         if (!silent) setLoading(true);
         try {
-            const [blogStats, appStats, users, logs, banksRes, healthRes]: [any, any, any, any, any, any] = await Promise.all([
+            const [blogStats, appStats, userStatsRes, logs, banksRes, healthRes]: [any, any, any, any, any, any] = await Promise.all([
                 adminApi.getBlogStats().catch(() => ({ data: {} })),
                 adminApi.getApplicationStats().catch(() => ({ data: {} })),
-                adminApi.getUsers().catch(() => ({ data: [] })),
+                adminApi.getUserStats().catch(() => null),
                 adminApi.getAuditLogs(10).catch(() => ({ data: [] })),
                 referenceApi.getBanks().catch(() => ({ data: [] })),
                 fetch('/api/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -926,7 +927,7 @@ export default function AdminDashboardPage() {
             } else {
                 setSystemHealth({ api: false, database: false, auth: false, publicApi: false });
             }
-            const userList = users.data || [];
+            const uStats = userStatsRes?.data || userStatsRes || {};
             if (banksRes?.success && Array.isArray(banksRes.data)) {
                 setBankPartners(banksRes.data);
             }
@@ -937,12 +938,13 @@ export default function AdminDashboardPage() {
                 disbursedAmount: appStats.data?.disbursedAmount || 0,
                 disbursedCount: appStats.data?.statusStats?.disbursed || 0,
                 appCount: appStats.data?.total || 0,
-                userCount: userList.length,
-                studentCount: userList.filter((u: any) => u.role === 'user' || u.role === 'student').length,
-                staffCount: userList.filter((u: any) => u.role === 'staff' || u.role === 'staff_admin').length,
-                bankCount: userList.filter((u: any) => u.role === 'bank' || u.role === 'partner_bank').length,
-                agentCount: userList.filter((u: any) => u.role === 'agent' || u.role === 'partner_agent').length,
-                activeAdmins: userList.filter((u: any) => u.role === 'admin' || u.role === 'super_admin').length,
+                userCount: uStats.total || 0,
+                studentCount: uStats.student || 0,
+                staffCount: uStats.staff || 0,
+                bankCount: uStats.bank || 0,
+                agentCount: uStats.agent || 0,
+                callerCount: uStats.caller || 0,
+                activeAdmins: uStats.admin || 0,
             });
             setAuditLogs(logs.data || []);
             // Count pending applications for notification badge
@@ -984,6 +986,20 @@ export default function AdminDashboardPage() {
                     queryRole = roleFilter === "all" ? "" : roleFilter;
                 }
                 res = await adminApi.getUsers(itemsPerPage, offset, lastSearchQuery, queryRole);
+                adminApi.getUserStats().then((statsRes: any) => {
+                    const uStats = statsRes?.data || statsRes;
+                    if (!uStats || typeof uStats.total !== "number") return;
+                    setStats((prev: any) => ({
+                        ...prev,
+                        userCount: uStats.total ?? prev.userCount,
+                        studentCount: uStats.student ?? prev.studentCount,
+                        staffCount: uStats.staff ?? prev.staffCount,
+                        bankCount: uStats.bank ?? prev.bankCount,
+                        agentCount: uStats.agent ?? prev.agentCount,
+                        callerCount: uStats.caller ?? prev.callerCount,
+                        activeAdmins: uStats.admin ?? prev.activeAdmins,
+                    }));
+                }).catch(() => { });
                 if (res && res.data) {
                     setData(res.data || []);
                     setTotalItems(res.total || res.data.length);
@@ -2123,7 +2139,7 @@ export default function AdminDashboardPage() {
         const rows = (filteredData || []).filter((u: any) => selectedUsers.includes(u.id));
         if (rows.length === 0) return;
         const escapeCsv = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-        const headers = ["ID", "Name", "Email", "Mobile", "Role", "Status", "Created At"];
+        const headers = ["ID", "Name", "Email", "Mobile", "Role", "Registration Status", "Registration Source", "Status", "Created At"];
         const lines = [
             headers.join(","),
             ...rows.map((u: any) =>
@@ -2133,6 +2149,8 @@ export default function AdminDashboardPage() {
                     u.email || "",
                     u.mobile || u.phoneNumber || u.phone || "",
                     u.role || "user",
+                    u.isRegistered ? "Registered" : "Not Registered",
+                    u.registrationSource || "",
                     u.status || "active",
                     u.createdAt || "",
                 ]
@@ -2155,6 +2173,10 @@ export default function AdminDashboardPage() {
         const query = searchQuery.toLowerCase();
 
         if (activeSection === 'users' || activeSection === 'users_students' || activeSection === 'users_staff' || activeSection === 'users_agents' || activeSection === 'users_banks') {
+            if ((activeSection === 'users_students' || activeSection === 'users') && registrationStatusFilter !== 'all') {
+                if (registrationStatusFilter === 'registered' && !item.isRegistered) return false;
+                if (registrationStatusFilter === 'not_registered' && item.isRegistered) return false;
+            }
             if (bankPartnerFilter !== 'all') {
                 const target = bankPartnerFilter.toLowerCase();
                 const bankField = (item.bank || item.bankId || item.partnerBank || item.targetUniversity || '').toLowerCase();
@@ -3291,37 +3313,45 @@ export default function AdminDashboardPage() {
 
                             {activeSection === "users_students" && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                    <StatCard label="Registered Students" value={stats.studentCount || 0} icon="school" color="text-indigo-600" loading={loading} />
+                                    <StatCard label="Registered Students" value={stats.studentCount || totalItems || 0} icon="school" color="text-indigo-600" loading={loading} />
                                     <StatCard label="Total Applications" value={stats.appCount || 0} icon="receipt_long" color="text-blue-600" loading={loading} />
                                     <StatCard label="Disbursed Loans" value={stats.disbursedCount || 0} icon="electric_bolt" color="text-emerald-600" loading={loading} />
-                                    <StatCard label="Active Students" value={activeUsersCount || 1} icon="insights" color="text-amber-600" loading={loading} />
+                                    <StatCard label="Active Students" value={activeUsersCount || 0} icon="insights" color="text-amber-600" loading={loading} />
                                 </div>
                             )}
 
                             {activeSection === "users_staff" && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                    <StatCard label="Total Staff Members" value={stats.staffCount || 0} icon="badge" color="text-indigo-600" loading={loading} />
+                                    <StatCard label="Total Staff Members" value={stats.staffCount || totalItems || 0} icon="badge" color="text-indigo-600" loading={loading} />
                                     <StatCard label="Active on Duty" value={data.filter((u: any) => !u.isResigned && u.status !== 'resigned' && !u.isOnLeave).length} icon="task_alt" color="text-emerald-600" loading={loading} />
                                     <StatCard label="Currently On Leave" value={data.filter((u: any) => u.isOnLeave).length} icon="beach_access" color="text-amber-600" loading={loading} />
                                     <StatCard label="Resigned Staff" value={data.filter((u: any) => u.isResigned || u.status === 'resigned').length} icon="person_off" color="text-rose-600" loading={loading} />
                                 </div>
                             )}
 
+                            {activeSection === "users_callers" && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    <StatCard label="Total Callers" value={stats.callerCount || totalItems || 0} icon="headset_mic" color="text-indigo-600" loading={loading} />
+                                    <StatCard label="Active Logins" value={data.filter((u: any) => u.last_login_at).length} icon="login" color="text-emerald-600" loading={loading} />
+                                    <StatCard label="Loaded on Page" value={data.length} icon="group" color="text-slate-600" loading={loading} />
+                                </div>
+                            )}
+
                             {activeSection === "users_agents" && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                    <StatCard label="Total Agent Partners" value={stats.agentCount || 0} icon="support_agent" color="text-amber-600" loading={loading} />
+                                    <StatCard label="Total Agent Partners" value={stats.agentCount || totalItems || 0} icon="support_agent" color="text-amber-600" loading={loading} />
                                     <StatCard label="Active Logins" value={data.filter((u: any) => u.last_login_at).length} icon="login" color="text-indigo-600" loading={loading} />
-                                    <StatCard label="Referral Channels" value={stats.agentCount || 0} icon="share" color="text-emerald-600" loading={loading} />
-                                    <StatCard label="Connected Nodes" value={stats.agentCount || 0} icon="hub" color="text-blue-600" loading={loading} />
+                                    <StatCard label="Referral Channels" value={stats.agentCount || totalItems || 0} icon="share" color="text-emerald-600" loading={loading} />
+                                    <StatCard label="Connected Nodes" value={stats.agentCount || totalItems || 0} icon="hub" color="text-blue-600" loading={loading} />
                                 </div>
                             )}
 
                             {activeSection === "users_banks" && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                    <StatCard label="Bank Representatives" value={stats.bankCount || 0} icon="account_balance" color="text-emerald-600" loading={loading} />
+                                    <StatCard label="Bank Representatives" value={stats.bankCount || totalItems || 0} icon="account_balance" color="text-emerald-600" loading={loading} />
                                     <StatCard label="Active Sessions" value={data.filter((u: any) => u.last_login_at).length} icon="verified_user" color="text-indigo-600" loading={loading} />
-                                    <StatCard label="Banking Nodes" value={stats.bankCount || 0} icon="domain" color="text-blue-600" loading={loading} />
-                                    <StatCard label="Partner Institutions" value={stats.bankCount || 0} icon="account_balance_wallet" color="text-amber-600" loading={loading} />
+                                    <StatCard label="Banking Nodes" value={stats.bankCount || totalItems || 0} icon="domain" color="text-blue-600" loading={loading} />
+                                    <StatCard label="Partner Institutions" value={stats.bankCount || totalItems || 0} icon="account_balance_wallet" color="text-amber-600" loading={loading} />
                                 </div>
                             )}
 
@@ -3358,6 +3388,33 @@ export default function AdminDashboardPage() {
                                                         className={`px-3 py-1.5 text-[9px] font-semibold uppercase tracking-wider transition-colors border-r last:border-r-0 border-slate-100 cursor-pointer ${roleFilter === r ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}
                                                     >
                                                         {r}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {(activeSection === "users_students" || activeSection === "users") && (
+                                            <div className="flex bg-slate-100 p-0.5 rounded border border-slate-200">
+                                                {[
+                                                    { key: "all", label: "All", count: data.length },
+                                                    { key: "registered", label: "Registered", count: data.filter((u: any) => Boolean(u.isRegistered)).length },
+                                                    { key: "not_registered", label: "Not Registered", count: data.filter((u: any) => !u.isRegistered).length },
+                                                ].map((opt) => (
+                                                    <button
+                                                        key={opt.key}
+                                                        type="button"
+                                                        onClick={() => setRegistrationStatusFilter(opt.key as any)}
+                                                        className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1 ${registrationStatusFilter === opt.key
+                                                            ? opt.key === "registered"
+                                                                ? "bg-emerald-600 text-white shadow-xs"
+                                                                : "bg-white text-slate-900 shadow-xs"
+                                                            : "text-slate-500 hover:text-slate-700"
+                                                            }`}
+                                                    >
+                                                        {opt.key === "registered" && (
+                                                            <span className={`material-symbols-outlined text-[12px] ${registrationStatusFilter === "registered" ? "text-white" : "text-emerald-600"}`}>check_circle</span>
+                                                        )}
+                                                        <span>{opt.label}</span>
+                                                        <span className={`tabular-nums opacity-80`}>({opt.count})</span>
                                                     </button>
                                                 ))}
                                             </div>
@@ -3475,15 +3532,12 @@ export default function AdminDashboardPage() {
                                                                 />
                                                             </td>
                                                             <td className="px-5 py-3">
-                                                                <button
-                                                                    onClick={() => router.push(`/admin/user-details/${item.id}`)}
-                                                                    className="flex items-center gap-3 cursor-pointer hover:bg-indigo-50 p-2 rounded -m-2 transition-all group w-full text-left"
-                                                                >
+                                                                <div className="flex items-center gap-3 p-1 -m-1 text-left">
                                                                     <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 border border-slate-200">
                                                                         <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${item.email}`} alt="" className="w-full h-full object-cover" />
                                                                     </div>
                                                                     <div>
-                                                                        <p className="text-[12px] font-semibold text-slate-900 group-hover:text-indigo-600 underline transition-colors flex items-center gap-1.5 flex-wrap">
+                                                                        <p className="text-[12px] font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
                                                                             {item.firstName} {item.lastName}
                                                                             {(item.isResigned || item.status === 'resigned') && (
                                                                                 <span className="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">Resigned (Invalid)</span>
@@ -3507,6 +3561,24 @@ export default function AdminDashboardPage() {
                                                                         </p>
                                                                         <div className="flex items-center gap-2 flex-wrap mt-0.5">
                                                                             <p className="text-[10px] text-slate-500 font-medium">{item.email}</p>
+                                                                            {(["user", "student", ""].includes((item.role || "").toLowerCase())) && (
+                                                                                item.isRegistered ? (
+                                                                                    <span
+                                                                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                                                        title="Registered — Email OTP verified"
+                                                                                    >
+                                                                                        <span className="material-symbols-outlined text-[11px] text-emerald-600">check_circle</span>
+                                                                                        Registered
+                                                                                    </span>
+                                                                                ) : (
+                                                                                    <span
+                                                                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                                                                                        title="Not registered via OTP verification"
+                                                                                    >
+                                                                                        Not Registered
+                                                                                    </span>
+                                                                                )
+                                                                            )}
                                                                             {itemAssignedBank && (
                                                                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs" title={`Assigned Bank: ${itemAssignedBank.name}`}>
                                                                                     {itemAssignedBank.logoUrl ? (
@@ -3549,7 +3621,7 @@ export default function AdminDashboardPage() {
                                                                             )}
                                                                         </div>
                                                                     </div>
-                                                                </button>
+                                                                </div>
                                                             </td>
                                                             {activeSection === "users_banks" && (
                                                                 <>
@@ -3682,7 +3754,28 @@ export default function AdminDashboardPage() {
                                                                 )}
                                                             </td>
                                                             <td className="px-5 py-3 text-[11px] font-medium text-slate-500 tabular-nums">
-                                                                {item.createdAt ? format(new Date(item.createdAt), 'MMM d, yyyy') : '—'}
+                                                                <div className="flex flex-col gap-1">
+                                                                    <span>{item.createdAt ? format(new Date(item.createdAt), 'MMM d, yyyy') : '—'}</span>
+                                                                    {(["user", "student", ""].includes((item.role || "").toLowerCase())) && (
+                                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                                            {item.isRegistered ? (
+                                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                                                    <span className="material-symbols-outlined text-[11px] text-emerald-600">check_circle</span>
+                                                                                    Registered
+                                                                                </span>
+                                                                            ) : (
+                                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                                                                    Not Registered
+                                                                                </span>
+                                                                            )}
+                                                                            {item.registrationSource && item.registrationSource !== 'unknown' && (
+                                                                                <span className="text-[9px] text-slate-400 font-medium capitalize">
+                                                                                    {String(item.registrationSource).replace(/_/g, ' ')}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
                                                             </td>
                                                             <td className="px-5 py-3">
                                                                 {item.last_login_at ? (
@@ -3705,15 +3798,19 @@ export default function AdminDashboardPage() {
                                                                 )}
                                                             </td>
                                                             <td className="px-5 py-3 text-right">
-                                                                <div className="flex gap-1 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
-                                                                    <button
-                                                                        onClick={() => router.push(`/admin/user-details/${item.id}`)}
-                                                                        className="p-1.5 text-slate-400 hover:text-indigo-600 rounded hover:bg-indigo-50 transition-all border border-transparent hover:border-indigo-100 cursor-pointer"
-                                                                        title="View Identity Profile"
-                                                                    >
-                                                                        <span className="material-symbols-outlined text-[16px]">visibility</span>
-                                                                    </button>
-                                                                    {/* <button
+                                                                <div className="flex gap-1.5 items-center justify-end">
+                                                                    {(activeSection === "users_students" || activeSection === "users") && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => router.push(`/admin/user-details/${item.id}`)}
+                                                                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+                                                                            title="View Account Activity"
+                                                                        >
+                                                                            Account Activity
+                                                                        </button>
+                                                                    )}
+                                                                    <div className="flex gap-1 justify-end">
+                                                                        {/* <button
                                                                         type="button"
                                                                         onClick={() => handleOpenEmailModal(item)}
                                                                         className="p-1.5 text-slate-400 hover:text-indigo-600 rounded hover:bg-indigo-50 transition-all border border-transparent hover:border-indigo-100 cursor-pointer"
@@ -3721,20 +3818,21 @@ export default function AdminDashboardPage() {
                                                                     >
                                                                         <span className="material-symbols-outlined text-[16px]">mail</span>
                                                                     </button> */}
-                                                                    <button
-                                                                        onClick={() => setEditingUser({ ...item })}
-                                                                        className="p-1.5 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-100 transition-all border border-transparent hover:border-slate-200 cursor-pointer"
-                                                                        title="Edit User"
-                                                                    >
-                                                                        <span className="material-symbols-outlined text-[16px]">edit</span>
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => handleDeleteUser(item.id, `${item.firstName} ${item.lastName}`)}
-                                                                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-all border border-transparent hover:border-rose-100 cursor-pointer"
-                                                                        title="Delete User"
-                                                                    >
-                                                                        <span className="material-symbols-outlined text-[16px]">delete</span>
-                                                                    </button>
+                                                                        <button
+                                                                            onClick={() => setEditingUser({ ...item })}
+                                                                            className="p-1.5 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-100 transition-all border border-transparent hover:border-slate-200 cursor-pointer"
+                                                                            title="Edit User"
+                                                                        >
+                                                                            <span className="material-symbols-outlined text-[16px]">edit</span>
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => handleDeleteUser(item.id, `${item.firstName} ${item.lastName}`)}
+                                                                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-all border border-transparent hover:border-rose-100 cursor-pointer"
+                                                                            title="Delete User"
+                                                                        >
+                                                                            <span className="material-symbols-outlined text-[16px]">delete</span>
+                                                                        </button>
+                                                                    </div>
                                                                 </div>
                                                             </td>
                                                         </tr>

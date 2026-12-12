@@ -7,6 +7,7 @@ import { StaffGuard } from '../auth/staff.guard';
 import { OwnershipOrStaffGuard } from '../auth/ownership.guard';
 import { EmailService } from '../auth/email.service';
 import { AuditLogService } from '../auth/audit-log.service';
+import { resolveRegistrationStatus } from '../common/registration-status.helper';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -191,6 +192,7 @@ export class UsersController {
                 success: true,
                 data: users.map(u => {
                     const ap = (u?.id && agentProfiles[u.id]) || {};
+                    const reg = resolveRegistrationStatus(u);
                     return {
                         id: u?.id || '',
                         email: u?.email || '',
@@ -202,6 +204,17 @@ export class UsersController {
                         bank: u?.bank || '',
                         createdAt: u?.createdAt || u?.created_at || new Date().toISOString(),
                         registeredAtIndia: u?.registeredAtIndia || '',
+                        emailVerified: reg.emailVerified,
+                        emailVerifiedAt: reg.emailVerifiedAt,
+                        phoneVerified: reg.phoneVerified,
+                        phoneVerifiedAt: reg.phoneVerifiedAt,
+                        isRegistered: reg.isRegistered,
+                        registrationSource: reg.registrationSource,
+                        registrationStatus: reg.registrationStatus,
+                        last_login_at: u?.last_login_at || null,
+                        last_login_location: u?.last_login_location || '',
+                        last_login_device: u?.last_login_device || '',
+                        last_login_ip: u?.last_login_ip || '',
                         staffId: u?.staffId || '',
                         officeId: u?.officeId || '',
                         officeLocation: u?.officeLocation || '',
@@ -457,6 +470,7 @@ export class UsersController {
             const isDraft = !!body.isDraft;
             const effectiveStatus = isDraft ? 'draft' : 'active';
 
+            const isStudentRole = roleLower === 'user' || roleLower === 'student';
             const newUser = await this.usersService.create({
                 email: cleanEmail,
                 firstName: body.firstName,
@@ -470,6 +484,14 @@ export class UsersController {
                 mailboxPrefix: body.mailboxPrefix,
                 canAccessSupport: body.canAccessSupport,
                 password: Math.random().toString(36).slice(-12), // Generate a dummy password
+                ...(isStudentRole
+                    ? {
+                          emailVerified: Boolean(body.emailVerificationToken),
+                          phoneVerified: false,
+                          isRegistered: Boolean(body.emailVerificationToken),
+                          registrationSource: 'admin_portal',
+                      }
+                    : {}),
             });
 
             console.log('New user created:', {
@@ -872,6 +894,8 @@ export class UsersController {
                 }
             };
 
+            const reg = resolveRegistrationStatus(user);
+
             return {
                 success: true,
                 data: {
@@ -885,6 +909,13 @@ export class UsersController {
                     role: user.role,
                     bank: user.bank || '',
                     registeredAtIndia: user.registeredAtIndia || '',
+                    emailVerified: reg.emailVerified,
+                    emailVerifiedAt: reg.emailVerifiedAt,
+                    phoneVerified: reg.phoneVerified,
+                    phoneVerifiedAt: reg.phoneVerifiedAt,
+                    isRegistered: reg.isRegistered,
+                    registrationSource: reg.registrationSource,
+                    registrationStatus: reg.registrationStatus,
                     panNumber: user.panNumber || '',
                     aadhaarNumber: user.aadhaarNumber || '',
                     fatherName: user.fatherName || '',
