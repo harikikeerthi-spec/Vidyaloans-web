@@ -291,7 +291,10 @@ export default async function BankPage({ params }: Props) {
                 {/* Stats Counter Section */}
                 <section className="mb-20">
                     <div className="rounded-3xl p-10 text-white relative overflow-hidden" style={{ background: bank.gradient }}>
-                        <div className="absolute inset-0 bg-[url('/images/university-default.jpg')] opacity-10 bg-cover bg-center" />
+                        <div
+                            className="absolute inset-0 opacity-10 bg-cover bg-center"
+                            style={{ backgroundImage: "url('/images/university-default.jpg')" }}
+                        />
                         <div className="relative z-10 grid grid-cols-2 md:grid-cols-4 gap-8">
                             {[
                                 { label: "Students Funded", value: bank.stats.studentsFunded, icon: "groups" },
