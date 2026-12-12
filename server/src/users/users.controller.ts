@@ -955,6 +955,18 @@ export class UsersController {
         }
     }
 
+    @UseGuards(StaffGuard)
+    @Get('admin/:id/activity')
+    async getUserActivity(@Param('id') id: string) {
+        if (!id) {
+            return {
+                success: false,
+                message: 'User ID is required',
+            };
+        }
+        return this.usersService.getUserActivity(id);
+    }
+
     @UseGuards(AdminGuard)
     @Delete('admin/:id')
     async deleteUser(@Param('id') id: string) {

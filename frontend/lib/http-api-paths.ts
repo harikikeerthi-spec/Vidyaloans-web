@@ -176,6 +176,7 @@ export const HttpApiPaths = {
             })}`,
         makeAdmin: () => `${HTTP_API_PREFIX}/users/make-admin`,
         userByAdminId: (id: string) => `${HTTP_API_PREFIX}/users/admin/${enc(id)}`,
+        userActivityByAdminId: (id: string) => `${HTTP_API_PREFIX}/users/admin/${enc(id)}/activity`,
         applicationsAll: (params?: Record<string, string>) => {
             const query = params ? "?" + new URLSearchParams(params).toString() : "";
             return `${HTTP_API_PREFIX}/applications/admin/all${query}`;
@@ -266,6 +267,17 @@ export const HttpApiPaths = {
         exportMis: () => `${HTTP_API_PREFIX}/bank/export/mis`,
         consent: (applicationId: string) => `${HTTP_API_PREFIX}/bank/applications/${enc(applicationId)}/consent`,
         notes: (id: string) => `${HTTP_API_PREFIX}/bank/applications/${enc(id)}/notes`,
+    },
+
+    caller: {
+        leads: (params?: { status?: string; batchId?: string; search?: string }) =>
+            `${HTTP_API_PREFIX}/caller/leads${httpApiQuery(params || {})}`,
+        importBulk: () => `${HTTP_API_PREFIX}/caller/import`,
+        createLead: () => `${HTTP_API_PREFIX}/caller/leads`,
+        updateLead: (id: string) => `${HTTP_API_PREFIX}/caller/leads/${enc(id)}`,
+        convertLead: (id: string) => `${HTTP_API_PREFIX}/caller/leads/${enc(id)}/convert`,
+        deleteLead: (id: string) => `${HTTP_API_PREFIX}/caller/leads/${enc(id)}`,
+        deleteBatch: (batchId: string) => `${HTTP_API_PREFIX}/caller/batches/${enc(batchId)}`,
     },
 
     support: {
@@ -374,6 +386,7 @@ export const staffDashboardApiCatalog = [
     { key: "admin.blogById", method: "GET" as const, resolve: () => `${HTTP_API_PREFIX}/blogs/:id` },
     { key: "admin.blogsCreate", method: "POST" as const, resolve: () => HttpApiPaths.admin.blogsCreate() },
     { key: "admin.userByAdminId", method: "GET" as const, resolve: () => `${HTTP_API_PREFIX}/users/admin/:id` },
+    { key: "admin.userActivityByAdminId", method: "GET" as const, resolve: () => `${HTTP_API_PREFIX}/users/admin/:id/activity` },
     { key: "admin.applicationById", method: "GET" as const, resolve: () => `${HTTP_API_PREFIX}/applications/:id` },
     { key: "admin.applicationTracking", method: "GET" as const, resolve: () => `${HTTP_API_PREFIX}/applications/admin/:id/tracking` },
     { key: "admin.applicationDocuments", method: "GET" as const, resolve: () => `${HTTP_API_PREFIX}/applications/admin/:id/documents` },

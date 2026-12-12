@@ -1432,6 +1432,8 @@ export const adminApi = {
     // Blogs
     getBlogs: (params?: Record<string, string>) =>
         apiFetch(HttpApiPaths.admin.blogsAll(params)),
+    getBlog: (id: string) =>
+        apiFetch(HttpApiPaths.admin.blogById(id)),
     bulkUpdateBlogStatus: (blogIds: string[], isPublished: boolean) =>
         apiFetch(HttpApiPaths.admin.blogsBulkStatus(), {
             method: "POST",
@@ -1464,6 +1466,10 @@ export const adminApi = {
         }),
     getUserById: (id: string) =>
         apiFetch(HttpApiPaths.admin.userByAdminId(id), {
+            method: "GET",
+        }),
+    getUserActivity: (id: string) =>
+        apiFetch(HttpApiPaths.admin.userActivityByAdminId(id), {
             method: "GET",
         }),
 
@@ -2615,6 +2621,39 @@ export const itApi = {
         apiFetch(HttpApiPaths.admin.resetItPassword(id), {
             method: "PATCH",
             body: JSON.stringify({ password }),
+        }),
+};
+
+// ─── Caller / Telecaller Dialer & Bulk Lead Operations ────────────────────
+export const callerApi = {
+    getLeads: (params?: { status?: string; batchId?: string; search?: string }) =>
+        apiFetch(HttpApiPaths.caller.leads(params)),
+    importBulk: (data: { batchName?: string; assignedTo?: string; rows: Array<Record<string, any>> }) =>
+        apiFetch(HttpApiPaths.caller.importBulk(), {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+    createLead: (data: Record<string, any>) =>
+        apiFetch(HttpApiPaths.caller.createLead(), {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+    updateLeadCall: (id: string, data: Record<string, any>) =>
+        apiFetch(HttpApiPaths.caller.updateLead(id), {
+            method: "PATCH",
+            body: JSON.stringify(data),
+        }),
+    convertLead: (id: string) =>
+        apiFetch(HttpApiPaths.caller.convertLead(id), {
+            method: "POST",
+        }),
+    deleteLead: (id: string) =>
+        apiFetch(HttpApiPaths.caller.deleteLead(id), {
+            method: "DELETE",
+        }),
+    deleteBatch: (batchId: string) =>
+        apiFetch(HttpApiPaths.caller.deleteBatch(batchId), {
+            method: "DELETE",
         }),
 };
 

@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { ReferenceService } from './reference.service';
 import { EmiPdfService } from './emi-pdf.service';
 import { AdminGuard } from '../auth/admin.guard';
+import { StaffGuard } from '../auth/staff.guard';
 import { UserGuard } from '../auth/user.guard';
 
 @Controller('reference')
@@ -475,32 +476,42 @@ export class ReferenceController {
 
     // ==================== AUDIT VERDICT OPTIONS ====================
 
+    @UseGuards(StaffGuard)
     @Get('audit-verdicts')
-    async getAuditVerdicts() {
-        return this.referenceService.getAuditVerdicts();
+    async getAuditVerdicts(@Req() req: Request & { user?: any }) {
+        const userId = req?.user?.id || req?.user?.sub;
+        return this.referenceService.getAuditVerdicts(userId);
     }
 
-    @UseGuards(AdminGuard)
+    @UseGuards(StaffGuard)
     @Post('audit-verdicts')
     async createAuditVerdict(
         @Body() body: { label: string; code?: string; color?: string; sortOrder?: number },
+        @Req() req: Request & { user?: any },
     ) {
-        return this.referenceService.createAuditVerdict(body);
+        const userId = req?.user?.id || req?.user?.sub;
+        return this.referenceService.createAuditVerdict(body, userId);
     }
 
-    @UseGuards(AdminGuard)
+    @UseGuards(StaffGuard)
     @Patch('audit-verdicts/:id')
     async updateAuditVerdict(
         @Param('id') id: string,
         @Body() body: { label?: string; code?: string; color?: string; sortOrder?: number; isActive?: boolean },
+        @Req() req: Request & { user?: any },
     ) {
-        return this.referenceService.updateAuditVerdict(id, body);
+        const userId = req?.user?.id || req?.user?.sub;
+        return this.referenceService.updateAuditVerdict(id, body, userId);
     }
 
-    @UseGuards(AdminGuard)
+    @UseGuards(StaffGuard)
     @Delete('audit-verdicts/:id')
-    async deleteAuditVerdict(@Param('id') id: string) {
-        return this.referenceService.deleteAuditVerdict(id);
+    async deleteAuditVerdict(
+        @Param('id') id: string,
+        @Req() req: Request & { user?: any },
+    ) {
+        const userId = req?.user?.id || req?.user?.sub;
+        return this.referenceService.deleteAuditVerdict(id, userId);
     }
 
     // ==================== EMI SCHEDULE PDF ====================

@@ -1120,7 +1120,8 @@ export class ReferenceService {
     await (this.prisma as any).$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "AuditVerdictOption" (
         "id" TEXT PRIMARY KEY,
-        "code" TEXT UNIQUE NOT NULL,
+        "userId" TEXT,
+        "code" TEXT NOT NULL,
         "label" TEXT NOT NULL,
         "color" TEXT NOT NULL DEFAULT 'indigo',
         "sortOrder" INTEGER NOT NULL DEFAULT 0,
@@ -1130,16 +1131,29 @@ export class ReferenceService {
       );
     `);
 
+    await (this.prisma as any).$executeRawUnsafe(`
+      ALTER TABLE "AuditVerdictOption" ADD COLUMN IF NOT EXISTS "userId" TEXT;
+    `);
+
+    await (this.prisma as any).$executeRawUnsafe(`
+      ALTER TABLE "AuditVerdictOption" DROP CONSTRAINT IF EXISTS "AuditVerdictOption_code_key";
+    `);
+
+    await (this.prisma as any).$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "AuditVerdictOption_user_code_uq"
+      ON "AuditVerdictOption" (COALESCE("userId", ''), "code");
+    `);
+
     const countRows: any[] = await (this.prisma as any).$queryRawUnsafe(
-      `SELECT COUNT(*)::int AS cnt FROM "AuditVerdictOption"`,
+      `SELECT COUNT(*)::int AS cnt FROM "AuditVerdictOption" WHERE "userId" IS NULL`,
     );
     const count = Number(countRows?.[0]?.cnt || 0);
     if (count === 0) {
       for (const item of ReferenceService.DEFAULT_AUDIT_VERDICTS) {
         await (this.prisma as any).$executeRawUnsafe(
-          `INSERT INTO "AuditVerdictOption" ("id", "code", "label", "color", "sortOrder", "isActive")
-           VALUES ($1, $2, $3, $4, $5, true)
-           ON CONFLICT ("code") DO NOTHING`,
+          `INSERT INTO "AuditVerdictOption" ("id", "userId", "code", "label", "color", "sortOrder", "isActive")
+           VALUES ($1, NULL, $2, $3, $4, $5, true)
+           ON CONFLICT DO NOTHING`,
           item.id,
           item.code,
           item.label,
@@ -1151,13 +1165,47 @@ export class ReferenceService {
     this.auditVerdictTableReady = true;
   }
 
-  async getAuditVerdicts() {
+  private async ensureUserVerdictsSeeded(userId: string) {
+    const countRows: any[] = await (this.prisma as any).$queryRawUnsafe(
+      `SELECT COUNT(*)::int AS cnt FROM "AuditVerdictOption" WHERE "userId" = $1`,
+      userId,
+    );
+    if (Number(countRows?.[0]?.cnt || 0) === 0) {
+      for (const item of ReferenceService.DEFAULT_AUDIT_VERDICTS) {
+        await (this.prisma as any).$executeRawUnsafe(
+          `INSERT INTO "AuditVerdictOption" ("id", "userId", "code", "label", "color", "sortOrder", "isActive")
+           VALUES ($1, $2, $3, $4, $5, $6, true)
+           ON CONFLICT DO NOTHING`,
+          `verdict-${randomUUID()}`,
+          userId,
+          item.code,
+          item.label,
+          item.color,
+          item.sortOrder,
+        );
+      }
+    }
+  }
+
+  async getAuditVerdicts(userId?: string) {
     try {
       await this.ensureAuditVerdictsTable();
+      if (userId) {
+        await this.ensureUserVerdictsSeeded(userId);
+        const rows: any[] = await (this.prisma as any).$queryRawUnsafe(
+          `SELECT "id", "userId", "code", "label", "color", "sortOrder", "isActive", "createdAt", "updatedAt"
+           FROM "AuditVerdictOption"
+           WHERE "userId" = $1 AND "isActive" = true
+           ORDER BY "sortOrder" ASC, "createdAt" ASC`,
+          userId,
+        );
+        return { success: true, data: rows };
+      }
+
       const rows: any[] = await (this.prisma as any).$queryRawUnsafe(
-        `SELECT "id", "code", "label", "color", "sortOrder", "isActive", "createdAt", "updatedAt"
+        `SELECT "id", "userId", "code", "label", "color", "sortOrder", "isActive", "createdAt", "updatedAt"
          FROM "AuditVerdictOption"
-         WHERE "isActive" = true
+         WHERE "userId" IS NULL AND "isActive" = true
          ORDER BY "sortOrder" ASC, "createdAt" ASC`,
       );
       return { success: true, data: rows };
@@ -1167,8 +1215,15 @@ export class ReferenceService {
     }
   }
 
-  async createAuditVerdict(body: { label: string; code?: string; color?: string; sortOrder?: number }) {
+  async createAuditVerdict(
+    body: { label: string; code?: string; color?: string; sortOrder?: number },
+    userId?: string,
+  ) {
     await this.ensureAuditVerdictsTable();
+    if (userId) {
+      await this.ensureUserVerdictsSeeded(userId);
+    }
+
     const label = (body.label || '').trim();
     if (!label) throw new Error('Verdict label is required');
 
@@ -1184,37 +1239,51 @@ export class ReferenceService {
     const sortOrder = Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 50;
 
     await (this.prisma as any).$executeRawUnsafe(
-      `INSERT INTO "AuditVerdictOption" ("id", "code", "label", "color", "sortOrder", "isActive")
-       VALUES ($1, $2, $3, $4, $5, true)
-       ON CONFLICT ("code") DO UPDATE SET
+      `INSERT INTO "AuditVerdictOption" ("id", "userId", "code", "label", "color", "sortOrder", "isActive")
+       VALUES ($1, $2, $3, $4, $5, $6, true)
+       ON CONFLICT (COALESCE("userId", ''), "code") DO UPDATE SET
          "label" = EXCLUDED."label",
          "color" = EXCLUDED."color",
          "sortOrder" = EXCLUDED."sortOrder",
          "isActive" = true,
          "updatedAt" = NOW()`,
       id,
+      userId || null,
       code,
       label,
       color,
       sortOrder,
     );
 
-    const rows: any[] = await (this.prisma as any).$queryRawUnsafe(
-      `SELECT * FROM "AuditVerdictOption" WHERE "code" = $1 LIMIT 1`,
-      code,
-    );
-    return { success: true, data: rows?.[0] || { id, code, label, color, sortOrder, isActive: true } };
+    const rows: any[] = userId
+      ? await (this.prisma as any).$queryRawUnsafe(
+          `SELECT * FROM "AuditVerdictOption" WHERE "userId" = $1 AND "code" = $2 LIMIT 1`,
+          userId,
+          code,
+        )
+      : await (this.prisma as any).$queryRawUnsafe(
+          `SELECT * FROM "AuditVerdictOption" WHERE "userId" IS NULL AND "code" = $1 LIMIT 1`,
+          code,
+        );
+    return { success: true, data: rows?.[0] || { id, userId: userId || null, code, label, color, sortOrder, isActive: true } };
   }
 
   async updateAuditVerdict(
     id: string,
     body: { label?: string; code?: string; color?: string; sortOrder?: number; isActive?: boolean },
+    userId?: string,
   ) {
     await this.ensureAuditVerdictsTable();
-    const existingRows: any[] = await (this.prisma as any).$queryRawUnsafe(
-      `SELECT * FROM "AuditVerdictOption" WHERE "id" = $1 LIMIT 1`,
-      id,
-    );
+    const existingRows: any[] = userId
+      ? await (this.prisma as any).$queryRawUnsafe(
+          `SELECT * FROM "AuditVerdictOption" WHERE "id" = $1 AND "userId" = $2 LIMIT 1`,
+          id,
+          userId,
+        )
+      : await (this.prisma as any).$queryRawUnsafe(
+          `SELECT * FROM "AuditVerdictOption" WHERE "id" = $1 LIMIT 1`,
+          id,
+        );
     const existing = existingRows?.[0];
     if (!existing) throw new Error('Audit verdict option not found');
 
@@ -1238,15 +1307,23 @@ export class ReferenceService {
       id,
     );
 
-    return { success: true, data: { id, code, label, color, sortOrder, isActive } };
+    return { success: true, data: { id, userId: existing.userId || null, code, label, color, sortOrder, isActive } };
   }
 
-  async deleteAuditVerdict(id: string) {
+  async deleteAuditVerdict(id: string, userId?: string) {
     await this.ensureAuditVerdictsTable();
-    await (this.prisma as any).$executeRawUnsafe(
-      `DELETE FROM "AuditVerdictOption" WHERE "id" = $1`,
-      id,
-    );
+    if (userId) {
+      await (this.prisma as any).$executeRawUnsafe(
+        `DELETE FROM "AuditVerdictOption" WHERE "id" = $1 AND "userId" = $2`,
+        id,
+        userId,
+      );
+    } else {
+      await (this.prisma as any).$executeRawUnsafe(
+        `DELETE FROM "AuditVerdictOption" WHERE "id" = $1`,
+        id,
+      );
+    }
     return { success: true, message: 'Audit verdict removed' };
   }
 }

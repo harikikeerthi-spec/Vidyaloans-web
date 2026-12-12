@@ -603,6 +603,13 @@ export class AuthService {
             userExists: false
           };
         }
+        if (targetPortal === 'caller') {
+          return {
+            success: false,
+            message: 'Access Denied: No caller account found with this email address.',
+            userExists: false
+          };
+        }
       } else {
         const userRole = (existingUser.role || '').toLowerCase();
         if (targetPortal === 'admin') {
@@ -671,6 +678,14 @@ export class AuthService {
             return {
               success: false,
               message: 'Access Denied: You do not have marketing privileges to access this portal.',
+              userExists: true
+            };
+          }
+        } else if (targetPortal === 'caller') {
+          if (!['caller', 'staff', 'staff_admin', 'admin', 'super_admin'].includes(userRole)) {
+            return {
+              success: false,
+              message: 'Access Denied: You do not have caller portal privileges.',
               userExists: true
             };
           }

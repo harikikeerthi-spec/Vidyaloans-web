@@ -3980,5 +3980,377 @@ export class UsersService implements OnModuleInit {
     this.userCache.delete(user.email.toLowerCase());
     return { success: true, message: 'Password updated successfully', user: data };
   }
+
+  async getUserActivity(id: string) {
+    const user = await this.findById(id);
+    if (!user) {
+      return { success: false, message: 'User not found' };
+    }
+
+    const internalId = user.id;
+    const studentId = user.studentId;
+    const email = (user.email || '').trim().toLowerCase();
+    const userIdFilter = studentId ? `userId.eq.${internalId},userId.eq.${studentId}` : `userId.eq.${internalId}`;
+
+    const safeRows = async (fn: () => PromiseLike<{ data: any[] | null; error?: any }>): Promise<any[]> => {
+      try {
+        const res = await fn();
+        return Array.isArray(res?.data) ? res.data : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const [
+      applications,
+      assignedApplications,
+      documents,
+      eligibilityChecks,
+      onboardingRows,
+      visaMockInterviews,
+      universityInquiries,
+      callbackRequests,
+      forumPosts,
+      forumComments,
+      supportTickets,
+      referrals,
+      mentorBookings,
+      auditLogs,
+    ] = await Promise.all([
+      safeRows(() =>
+        this.db.from('LoanApplication').select('*').or(userIdFilter).order('createdAt', { ascending: false }).limit(50),
+      ),
+      user.role === 'staff' || user.role === 'staff_admin' || user.role === 'bank'
+        ? safeRows(() =>
+            this.db
+              .from('LoanApplication')
+              .select('id, applicationNumber, bank, amount, country, status, firstName, lastName, email, createdAt, updatedAt')
+              .eq('assignedStaffId', internalId)
+              .order('updatedAt', { ascending: false })
+              .limit(50),
+          )
+        : Promise.resolve([]),
+      safeRows(() =>
+        this.db.from('UserDocument').select('*').or(userIdFilter).order('uploadedAt', { ascending: false }).limit(100),
+      ),
+      safeRows(() =>
+        this.db.from('LoanEligibilityCheck').select('*').eq('userId', internalId).order('createdAt', { ascending: false }).limit(30),
+      ),
+      safeRows(() =>
+        this.db.from('OnboardingApplication').select('*').eq('userId', internalId).limit(5),
+      ),
+      safeRows(() =>
+        this.db.from('VisaMockInterviewResult').select('*').eq('userId', internalId).order('createdAt', { ascending: false }).limit(30),
+      ),
+      safeRows(() =>
+        email
+          ? this.db.from('UniversityInquiry').select('*').or(`userId.eq.${internalId},email.eq.${email}`).order('createdAt', { ascending: false }).limit(30)
+          : this.db.from('UniversityInquiry').select('*').eq('userId', internalId).order('createdAt', { ascending: false }).limit(30),
+      ),
+      safeRows(() =>
+        email
+          ? this.db.from('CallbackRequest').select('*').or(`userId.eq.${internalId},email.eq.${email}`).order('createdAt', { ascending: false }).limit(30)
+          : this.db.from('CallbackRequest').select('*').eq('userId', internalId).order('createdAt', { ascending: false }).limit(30),
+      ),
+      safeRows(() =>
+        this.db.from('ForumPost').select('*').eq('authorId', internalId).order('createdAt', { ascending: false }).limit(30),
+      ),
+      safeRows(() =>
+        this.db.from('ForumComment').select('*').eq('authorId', internalId).order('createdAt', { ascending: false }).limit(30),
+      ),
+      safeRows(() =>
+        email
+          ? this.db
+              .from('SupportTicket')
+              .select('*')
+              .or(`createdById.eq.${internalId},createdByEmail.eq.${email},assignedToId.eq.${internalId}`)
+              .order('createdAt', { ascending: false })
+              .limit(40)
+          : this.db
+              .from('SupportTicket')
+              .select('*')
+              .or(`createdById.eq.${internalId},assignedToId.eq.${internalId}`)
+              .order('createdAt', { ascending: false })
+              .limit(40),
+      ),
+      safeRows(() =>
+        this.db
+          .from('Referral')
+          .select('*')
+          .or(`referrerId.eq.${internalId},refereeId.eq.${internalId}`)
+          .order('createdAt', { ascending: false })
+          .limit(30),
+      ),
+      safeRows(() =>
+        email
+          ? this.db
+              .from('MentorBooking')
+              .select('*')
+              .or(`userId.eq.${internalId},studentEmail.eq.${email}`)
+              .order('createdAt', { ascending: false })
+              .limit(30)
+          : this.db.from('MentorBooking').select('*').eq('userId', internalId).order('createdAt', { ascending: false }).limit(30),
+      ),
+      safeRows(() =>
+        this.db
+          .from('AuditLog')
+          .select('*')
+          .or(`initiatedBy.eq.${internalId},entityId.eq.${internalId}`)
+          .order('createdAt', { ascending: false })
+          .limit(50),
+      ),
+    ]);
+
+    type TimelineEvent = {
+      id: string;
+      category: 'account' | 'loans' | 'documents' | 'ai_tools' | 'support' | 'community' | 'referrals' | 'audit';
+      type: string;
+      title: string;
+      description: string;
+      status?: string;
+      timestamp: string;
+      metadata?: Record<string, any>;
+    };
+
+    const timeline: TimelineEvent[] = [];
+
+    if (user.createdAt) {
+      timeline.push({
+        id: `account-created-${internalId}`,
+        category: 'account',
+        type: 'ACCOUNT_CREATED',
+        title: 'Account Registered',
+        description: `Joined platform as ${(user.role || 'user').toUpperCase()}${user.registeredAtIndia ? ` (${user.registeredAtIndia})` : ''}`,
+        status: 'completed',
+        timestamp: user.createdAt,
+      });
+    }
+
+    if (user.last_login_at) {
+      timeline.push({
+        id: `account-login-${internalId}`,
+        category: 'account',
+        type: 'LAST_LOGIN',
+        title: 'Most Recent Sign-In',
+        description: [user.last_login_location, user.last_login_device, user.last_login_ip ? `IP ${user.last_login_ip}` : '']
+          .filter(Boolean)
+          .join(' · ') || 'Authenticated session recorded',
+        status: 'active',
+        timestamp: user.last_login_at,
+        metadata: {
+          ip: user.last_login_ip,
+          device: user.last_login_device,
+          location: user.last_login_location,
+        },
+      });
+    }
+
+    for (const app of applications) {
+      timeline.push({
+        id: `loan-${app.id}`,
+        category: 'loans',
+        type: 'LOAN_APPLICATION',
+        title: `Loan Application · ${app.bank || 'Partner Bank'}`,
+        description: `${app.loanType || 'Education Loan'} for ${app.country || 'Study Abroad'}${app.amount ? ` · ₹${Number(app.amount).toLocaleString('en-IN')}` : ''}${app.universityName ? ` (${app.universityName})` : ''}`,
+        status: app.status || 'pending',
+        timestamp: app.createdAt || app.date || new Date().toISOString(),
+        metadata: { applicationId: app.id, applicationNumber: app.applicationNumber },
+      });
+    }
+
+    for (const doc of documents) {
+      timeline.push({
+        id: `doc-${doc.id}`,
+        category: 'documents',
+        type: 'DOCUMENT_UPLOAD',
+        title: `Uploaded Document · ${doc.docType || doc.fileName || 'Document'}`,
+        description: `${doc.fileName || doc.docType || 'File'}${doc.status ? ` (${doc.status})` : ''}`,
+        status: doc.status || 'uploaded',
+        timestamp: doc.uploadedAt || doc.createdAt || new Date().toISOString(),
+        metadata: { documentId: doc.id, docType: doc.docType },
+      });
+    }
+
+    for (const check of eligibilityChecks) {
+      timeline.push({
+        id: `elig-${check.id}`,
+        category: 'ai_tools',
+        type: 'ELIGIBILITY_CHECK',
+        title: 'Loan Eligibility Check',
+        description: `Loan ₹${Number(check.loan || 0).toLocaleString('en-IN')} · Income ₹${Number(check.income || 0).toLocaleString('en-IN')} · Study: ${check.study || 'N/A'}`,
+        status: check.eligible === false ? 'not_eligible' : 'eligible',
+        timestamp: check.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const ob of onboardingRows) {
+      timeline.push({
+        id: `onboard-${ob.id}`,
+        category: 'loans',
+        type: 'ONBOARDING',
+        title: 'Onboarding Profile Submitted',
+        description: `${ob.targetCountry || ob.studyDestination || 'Study Abroad'}${ob.targetUniversity ? ` · ${ob.targetUniversity}` : ''}${ob.courseName ? ` · ${ob.courseName}` : ''}`,
+        status: ob.status || 'submitted',
+        timestamp: ob.createdAt || ob.updatedAt || new Date().toISOString(),
+      });
+    }
+
+    for (const mock of visaMockInterviews) {
+      timeline.push({
+        id: `visa-${mock.id}`,
+        category: 'ai_tools',
+        type: 'VISA_MOCK_INTERVIEW',
+        title: `AI Visa Mock Interview${mock.country ? ` (${mock.country})` : ''}`,
+        description: `${mock.university || 'Visa Practice'}${mock.overallScore !== undefined ? ` · Score: ${mock.overallScore}/100` : ''}`,
+        status: mock.verdict || 'completed',
+        timestamp: mock.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const inq of universityInquiries) {
+      timeline.push({
+        id: `inq-${inq.id}`,
+        category: 'loans',
+        type: 'UNIVERSITY_INQUIRY',
+        title: `Lead / Inquiry · ${inq.universityName || inq.type || 'Registration'}`,
+        description: inq.message || inq.course || inq.type || 'Submitted inquiry',
+        status: inq.status || 'new',
+        timestamp: inq.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const cb of callbackRequests) {
+      timeline.push({
+        id: `cb-${cb.id}`,
+        category: 'support',
+        type: 'CALLBACK_REQUEST',
+        title: 'Requested Callback',
+        description: cb.reason || cb.preferredTime || cb.phone || 'Callback scheduled',
+        status: cb.status || 'pending',
+        timestamp: cb.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const post of forumPosts) {
+      timeline.push({
+        id: `post-${post.id}`,
+        category: 'community',
+        type: 'FORUM_POST',
+        title: `Community Post · ${post.title || 'Discussion'}`,
+        description: (post.content || '').slice(0, 140),
+        status: post.category || 'published',
+        timestamp: post.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const comment of forumComments) {
+      timeline.push({
+        id: `comment-${comment.id}`,
+        category: 'community',
+        type: 'FORUM_COMMENT',
+        title: 'Commented on Community Post',
+        description: (comment.content || '').slice(0, 140),
+        status: 'published',
+        timestamp: comment.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const ticket of supportTickets) {
+      timeline.push({
+        id: `ticket-${ticket.id}`,
+        category: 'support',
+        type: 'SUPPORT_TICKET',
+        title: `Support Ticket ${ticket.ticketNumber || ''} · ${ticket.subject || 'Support Request'}`.trim(),
+        description: `${ticket.category || 'General'} · Priority: ${ticket.priority || 'medium'}`,
+        status: ticket.status || 'open',
+        timestamp: ticket.createdAt || new Date().toISOString(),
+        metadata: { ticketNumber: ticket.ticketNumber, priority: ticket.priority },
+      });
+    }
+
+    for (const ref of referrals) {
+      const isReferrer = ref.referrerId === internalId;
+      timeline.push({
+        id: `ref-${ref.id}`,
+        category: 'referrals',
+        type: 'REFERRAL',
+        title: isReferrer ? 'Referred a Student' : 'Joined via Referral',
+        description: ref.refereeEmail || ref.code || `Status: ${ref.status || 'pending'}`,
+        status: ref.status || 'pending',
+        timestamp: ref.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const booking of mentorBookings) {
+      timeline.push({
+        id: `mentor-${booking.id}`,
+        category: 'community',
+        type: 'MENTOR_BOOKING',
+        title: 'Mentor Session Booking',
+        description: `${booking.topic || booking.notes || '1:1 Mentorship Session'}${booking.scheduledAt ? ` · ${booking.scheduledAt}` : ''}`,
+        status: booking.status || 'pending',
+        timestamp: booking.createdAt || new Date().toISOString(),
+      });
+    }
+
+    for (const log of auditLogs) {
+      timeline.push({
+        id: `audit-${log.id}`,
+        category: 'audit',
+        type: 'AUDIT_LOG',
+        title: `${(log.action || 'ACTION').toUpperCase()} · ${log.entityType || 'system'}`,
+        description: typeof log.changes === 'string'
+          ? log.changes.slice(0, 140)
+          : log.changes
+            ? JSON.stringify(log.changes).slice(0, 140)
+            : `Entity ${log.entityId}`,
+        status: log.action || 'logged',
+        timestamp: log.createdAt || new Date().toISOString(),
+        metadata: { ipAddress: log.ipAddress, entityType: log.entityType, entityId: log.entityId },
+      });
+    }
+
+    timeline.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    return {
+      success: true,
+      data: {
+        userId: internalId,
+        counts: {
+          timeline: timeline.length,
+          applications: applications.length,
+          assignedApplications: assignedApplications.length,
+          documents: documents.length,
+          eligibilityChecks: eligibilityChecks.length,
+          visaMockInterviews: visaMockInterviews.length,
+          universityInquiries: universityInquiries.length,
+          callbackRequests: callbackRequests.length,
+          forumPosts: forumPosts.length,
+          forumComments: forumComments.length,
+          supportTickets: supportTickets.length,
+          referrals: referrals.length,
+          mentorBookings: mentorBookings.length,
+          auditLogs: auditLogs.length,
+        },
+        timeline: timeline.slice(0, 150),
+        sections: {
+          applications,
+          assignedApplications,
+          documents,
+          eligibilityChecks,
+          onboarding: onboardingRows,
+          visaMockInterviews,
+          universityInquiries,
+          callbackRequests,
+          forumPosts,
+          forumComments,
+          supportTickets,
+          referrals,
+          mentorBookings,
+          auditLogs,
+        },
+      },
+    };
+  }
 }
 

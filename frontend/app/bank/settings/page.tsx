@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
-import { bankApi } from "@/lib/api";
+import { bankApi, referenceApi } from "@/lib/api";
 import { PageHeader } from "@/components/bank/SharedUI";
 import Link from "next/link";
 
@@ -12,7 +12,89 @@ export default function BankSettings() {
     const { user } = useAuth();
 
     // Tabs
-    const [activeTab, setActiveTab] = useState<"preferences" | "support">("preferences");
+    const [activeTab, setActiveTab] = useState<"preferences" | "verdicts" | "support">("preferences");
+
+    // Per-user dynamic Audit Verdicts state
+    const [verdicts, setVerdicts] = useState<Array<{ id: string; code: string; label: string; color: string; sortOrder?: number }>>([]);
+    const [loadingVerdicts, setLoadingVerdicts] = useState(false);
+    const [newVerdictLabel, setNewVerdictLabel] = useState("");
+    const [newVerdictColor, setNewVerdictColor] = useState("indigo");
+    const [editingVerdictId, setEditingVerdictId] = useState<string | null>(null);
+    const [editVerdictLabel, setEditVerdictLabel] = useState("");
+    const [editVerdictColor, setEditVerdictColor] = useState("indigo");
+    const [verdictToast, setVerdictToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+    const showVerdictToast = (message: string, type: "success" | "error" = "success") => {
+        setVerdictToast({ message, type });
+        setTimeout(() => setVerdictToast(null), 3000);
+    };
+
+    const loadVerdicts = async () => {
+        setLoadingVerdicts(true);
+        try {
+            const res: any = await referenceApi.getAuditVerdicts();
+            if (res?.success && Array.isArray(res.data)) {
+                setVerdicts(res.data);
+            }
+        } catch (e) {
+            console.error("Failed to load audit verdicts:", e);
+        } finally {
+            setLoadingVerdicts(false);
+        }
+    };
+
+    useEffect(() => {
+        if (user) loadVerdicts();
+    }, [user]);
+
+    const handleAddVerdict = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newVerdictLabel.trim()) return;
+        try {
+            const res: any = await referenceApi.createAuditVerdict({
+                label: newVerdictLabel.trim(),
+                color: newVerdictColor,
+                sortOrder: verdicts.length + 1,
+            });
+            if (res?.success) {
+                setNewVerdictLabel("");
+                showVerdictToast("Audit verdict added for your account!", "success");
+                loadVerdicts();
+            } else {
+                showVerdictToast(res?.message || "Failed to add audit verdict", "error");
+            }
+        } catch (err: any) {
+            showVerdictToast(err?.message || "Failed to add audit verdict", "error");
+        }
+    };
+
+    const handleSaveVerdictEdit = async (id: string) => {
+        if (!editVerdictLabel.trim()) return;
+        try {
+            const res: any = await referenceApi.updateAuditVerdict(id, {
+                label: editVerdictLabel.trim(),
+                color: editVerdictColor,
+            });
+            if (res?.success) {
+                setEditingVerdictId(null);
+                showVerdictToast("Audit verdict updated!", "success");
+                loadVerdicts();
+            }
+        } catch (err: any) {
+            showVerdictToast(err?.message || "Failed to update verdict", "error");
+        }
+    };
+
+    const handleDeleteVerdict = async (id: string, label: string) => {
+        if (!confirm(`Remove "${label}" from your Audit Verdicts?`)) return;
+        try {
+            await referenceApi.deleteAuditVerdict(id);
+            showVerdictToast("Audit verdict removed", "success");
+            loadVerdicts();
+        } catch (err: any) {
+            showVerdictToast(err?.message || "Failed to delete verdict", "error");
+        }
+    };
 
     // Existing preferences state
     const [emailAlerts, setEmailAlerts] = useState(true);
@@ -377,6 +459,147 @@ export default function BankSettings() {
     );
 
     if (!mounted || !user) return null;
+
+    const renderVerdictsTab = () => (
+        <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-purple-50/50 pb-4">
+                <div>
+                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                        <span className="material-symbols-outlined text-purple-600 text-[18px]">gavel</span>
+                        My Audit Verdict Options
+                    </h3>
+                    <p className="text-xs text-gray-500 mt-1">
+                        Customize the Audit Verdict statuses shown in your Bank Portal applications queue. Changes apply only to your account ({user?.email}).
+                    </p>
+                </div>
+            </div>
+
+            {verdictToast && (
+                <div className={`px-4 py-2.5 rounded-xl text-xs font-bold border ${verdictToast.type === "success" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200"}`}>
+                    {verdictToast.message}
+                </div>
+            )}
+
+            <form onSubmit={handleAddVerdict} className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50/80 p-4 rounded-2xl border border-slate-200/70">
+                <input
+                    type="text"
+                    value={newVerdictLabel}
+                    onChange={(e) => setNewVerdictLabel(e.target.value)}
+                    placeholder="New verdict label (e.g. Pending Docs)"
+                    required
+                    className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#6605c7]"
+                />
+                <select
+                    value={newVerdictColor}
+                    onChange={(e) => setNewVerdictColor(e.target.value)}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#6605c7]"
+                >
+                    <option value="indigo">Indigo (In Review)</option>
+                    <option value="amber">Amber (Pending)</option>
+                    <option value="rose">Rose (Ineligible / Rejected)</option>
+                    <option value="emerald">Emerald (Sanctioned)</option>
+                    <option value="violet">Violet (Disbursed)</option>
+                </select>
+                <button
+                    type="submit"
+                    className="px-4 py-2.5 rounded-xl bg-[#6605c7] hover:bg-[#5204a0] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                    <span className="material-symbols-outlined text-[16px]">add</span>
+                    Add Verdict
+                </button>
+            </form>
+
+            {loadingVerdicts ? (
+                <div className="py-8 text-center text-xs text-slate-500">Loading your audit verdicts...</div>
+            ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-2xl overflow-hidden bg-white">
+                    {verdicts.map((v) => {
+                        const isEditing = editingVerdictId === v.id;
+                        const pillCls =
+                            v.color === "emerald"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : v.color === "rose"
+                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                : v.color === "violet"
+                                ? "bg-purple-50 text-purple-700 border-purple-200"
+                                : v.color === "amber"
+                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                : "bg-indigo-50 text-indigo-700 border-indigo-200";
+                        return (
+                            <div key={v.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/60">
+                                {isEditing ? (
+                                    <div className="flex flex-wrap items-center gap-2 flex-1">
+                                        <input
+                                            type="text"
+                                            value={editVerdictLabel}
+                                            onChange={(e) => setEditVerdictLabel(e.target.value)}
+                                            className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                                        />
+                                        <select
+                                            value={editVerdictColor}
+                                            onChange={(e) => setEditVerdictColor(e.target.value)}
+                                            className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                                        >
+                                            <option value="indigo">Indigo</option>
+                                            <option value="amber">Amber</option>
+                                            <option value="rose">Rose</option>
+                                            <option value="emerald">Emerald</option>
+                                            <option value="violet">Violet</option>
+                                        </select>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSaveVerdictEdit(v.id)}
+                                            className="px-3 py-1.5 rounded-lg bg-[#6605c7] text-white text-xs font-bold cursor-pointer"
+                                        >
+                                            Save
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingVerdictId(null)}
+                                            className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="flex items-center gap-3">
+                                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${pillCls}`}>
+                                                {v.label}
+                                            </span>
+                                            <span className="text-[11px] font-mono text-slate-400">{v.code}</span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditingVerdictId(v.id);
+                                                    setEditVerdictLabel(v.label);
+                                                    setEditVerdictColor(v.color || "indigo");
+                                                }}
+                                                className="p-1.5 rounded-lg text-slate-500 hover:text-[#6605c7] hover:bg-purple-50 cursor-pointer"
+                                                title="Edit verdict"
+                                            >
+                                                <span className="material-symbols-outlined text-[16px]">edit</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteVerdict(v.id, v.label)}
+                                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                                title="Delete verdict"
+                                            >
+                                                <span className="material-symbols-outlined text-[16px]">delete</span>
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
 
     // Sub-components layout tabs
     const renderPreferencesTab = () => (
@@ -1160,6 +1383,19 @@ export default function BankSettings() {
                         </button>
                         <button
                             type="button"
+                            onClick={() => setActiveTab("verdicts")}
+                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                                activeTab === "verdicts" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
+                            }`}
+                        >
+                            <span className="material-symbols-outlined text-[16px]">gavel</span>
+                            Audit Verdicts
+                            {activeTab === "verdicts" && (
+                                <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#6605c7]" />
+                            )}
+                        </button>
+                        <button
+                            type="button"
                             onClick={() => setActiveTab("support")}
                             className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${
                                 activeTab === "support" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
@@ -1184,6 +1420,7 @@ export default function BankSettings() {
                             className="space-y-6"
                         >
                             {activeTab === "preferences" && renderPreferencesTab()}
+                            {activeTab === "verdicts" && renderVerdictsTab()}
                             {activeTab === "support" && renderSupportTab()}
                         </motion.div>
                     </AnimatePresence>

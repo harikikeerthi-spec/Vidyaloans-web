@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import Link from "next/link";
@@ -248,10 +248,11 @@ const sectionToPathMap: Record<string, string> = {
     users_staff: '/admin/users/staff',
     users_agents: '/admin/users/agents',
     users_banks: '/admin/users/banks',
+    users_callers: '/admin/users/callers',
+    users_mentors: '/admin/users/mentors',
     users_it: '/admin/it',
     webmail: '/admin/webmail',
     analytics: '/admin/analytics',
-    system: '/admin/system',
     banks: '/admin/banks',
     countries: '/admin/countries',
     chat: '/admin/chat',
@@ -289,11 +290,14 @@ const pathToSectionMap: Record<string, string> = {
     '/admin/agents': 'users_agents',
     '/admin/users/banks': 'users_banks',
     '/admin/users/bank': 'users_banks',
+    '/admin/users/callers': 'users_callers',
+    '/admin/users/caller': 'users_callers',
+    '/admin/users/mentors': 'users_mentors',
+    '/admin/users/mentor': 'users_mentors',
     '/admin/users/it': 'users_it',
     '/admin/it': 'users_it',
     '/admin/webmail': 'webmail',
     '/admin/analytics': 'analytics',
-    '/admin/system': 'system',
     '/admin/site-settings': 'site_settings',
     '/admin/site_settings': 'site_settings',
     '/admin/banks': 'banks',
@@ -654,6 +658,27 @@ export default function AdminDashboardPage() {
     const [annLoading, setAnnLoading] = useState(false);
     const [maintenanceMode, setMaintenanceMode] = useState(false);
 
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem("vidyaloans_site_settings");
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                setMaintenanceMode(Boolean(parsed?.maintenanceMode));
+            }
+        } catch {
+            // ignore storage errors
+        }
+        if (typeof BroadcastChannel !== "undefined") {
+            const channel = new BroadcastChannel("site_settings_sync");
+            channel.onmessage = (event) => {
+                if (event?.data && typeof event.data.maintenanceMode !== "undefined") {
+                    setMaintenanceMode(Boolean(event.data.maintenanceMode));
+                }
+            };
+            return () => channel.close();
+        }
+    }, []);
+
     // Bank Partners & User Management Dropdown State
     const [bankPartners, setBankPartners] = useState<any[]>([]);
     const [bankPartnerFilter, setBankPartnerFilter] = useState<string>("all");
@@ -946,7 +971,7 @@ export default function AdminDashboardPage() {
             }).catch(() => { });
 
             let res: any;
-            const isUserSection = activeSection === "users" || activeSection === "users_students" || activeSection === "users_staff" || activeSection === "users_agents" || activeSection === "users_banks";
+            const isUserSection = activeSection === "users" || activeSection === "users_students" || activeSection === "users_staff" || activeSection === "users_agents" || activeSection === "users_banks" || activeSection === "users_callers";
             if (isUserSection) {
                 const offset = (currentPage - 1) * itemsPerPage;
                 let queryRole = "";
@@ -954,6 +979,7 @@ export default function AdminDashboardPage() {
                 else if (activeSection === "users_staff") queryRole = "staff";
                 else if (activeSection === "users_agents") queryRole = "agent";
                 else if (activeSection === "users_banks") queryRole = "bank";
+                else if (activeSection === "users_callers") queryRole = "caller";
                 else if (activeSection === "users") {
                     queryRole = roleFilter === "all" ? "" : roleFilter;
                 }
@@ -1108,7 +1134,7 @@ export default function AdminDashboardPage() {
     }, [searchQuery]);
 
     useEffect(() => {
-        if (activeSection === "users" || activeSection === "users_students" || activeSection === "users_staff" || activeSection === "users_agents" || activeSection === "users_banks") {
+        if (activeSection === "users" || activeSection === "users_students" || activeSection === "users_staff" || activeSection === "users_agents" || activeSection === "users_banks" || activeSection === "users_callers") {
             setCurrentPage(1);
         }
         if (activeSection === "applications") {
@@ -1175,9 +1201,9 @@ export default function AdminDashboardPage() {
         };
     }, [stats.userCount]);
 
-    // Initial load of community data
+    // Initial load of community / mentors data
     useEffect(() => {
-        if (activeSection === "community") {
+        if (activeSection === "community" || activeSection === "users_mentors") {
             loadCommunityData();
         }
     }, [activeSection, loadCommunityData]);
@@ -1469,7 +1495,7 @@ export default function AdminDashboardPage() {
                 setAvailableCountries(
                     cList.map((c: any) => (typeof c === "string" ? c : c?.name || c?.countryName || "")).filter(Boolean)
                 );
-            }).catch(() => {});
+            }).catch(() => { });
         }
         setShowMentorModal(true);
     };
@@ -1831,19 +1857,6 @@ export default function AdminDashboardPage() {
         } catch (e: any) {
             alert(`AI Review failed: ${e.message || 'Please try again.'}`);
         } finally { setAiReviewLoading(false); }
-    };
-
-    const handleUserRole = async (email: string, role: string) => {
-        if (!confirm(`Are you sure you want to change the access tier for ${email} to ${role.toUpperCase()}?`)) {
-            return;
-        }
-        try {
-            await adminApi.updateUserRole(email, role);
-            alert(`User role updated to ${role}`);
-            loadData();
-        } catch (e: any) {
-            alert(`Failed to update user role: ${e.message || e}`);
-        }
     };
 
     const handleCreateUser = async (e?: React.FormEvent, isDraft = false) => {
@@ -2250,7 +2263,6 @@ export default function AdminDashboardPage() {
         { section: "registration_leads", icon: "how_to_reg", label: "Registration Leads", badge: 0 },
         { section: "analytics", icon: "analytics", label: "Platform Analytics", badge: 0 },
         { section: "applications", icon: "description", label: "Applications", badge: pendingCount },
-        { section: "system", icon: "admin_panel_settings", label: "System Control", badge: announcements.length },
         { section: "banks", icon: "account_balance", label: "Bank Partners", badge: 0 },
         { section: "countries", icon: "public", label: "Study Countries", badge: 0 },
         { section: "blogs", icon: "newspaper", label: "Blog Management", badge: 0 },
@@ -2267,12 +2279,14 @@ export default function AdminDashboardPage() {
         { section: "users_staff", icon: "badge", label: "Staff Operations" },
         { section: "users_agents", icon: "support_agent", label: "Agents & Partners" },
         { section: "users_banks", icon: "account_balance", label: "Bank Representatives" },
+        { section: "users_callers", icon: "headset_mic", label: "Callers / Telecallers" },
+        { section: "users_mentors", icon: "workspace_premium", label: "Mentors & Specialists" },
         { section: "users_it", icon: "terminal", label: "IT Operations" },
         { section: "webmail", icon: "mail", label: "Official Webmail" },
     ];
 
-    const isUserSection = activeSection === "users_students" || activeSection === "users_staff" || activeSection === "users_agents" || activeSection === "users_banks" || activeSection === "users";
-    const isUserOrWebmailSection = isUserSection || activeSection === "webmail" || activeSection === "users_it";
+    const isUserSection = activeSection === "users_students" || activeSection === "users_staff" || activeSection === "users_agents" || activeSection === "users_banks" || activeSection === "users_callers" || activeSection === "users";
+    const isUserOrWebmailSection = isUserSection || activeSection === "webmail" || activeSection === "users_it" || activeSection === "users_mentors";
 
     useEffect(() => {
         if (isUserOrWebmailSection) setUsersExpanded(true);
@@ -2303,13 +2317,14 @@ export default function AdminDashboardPage() {
         registration_leads: 'Registration Leads & CRM Inquiries',
         analytics: 'Platform Analytics',
         applications: 'Applications',
-        system: 'System Control',
         site_settings: 'Site Settings & Platform Configuration',
         users: 'User Directory · All Users',
         users_students: 'User Directory · Students & Users',
         users_staff: 'User Directory · Staff Operations',
         users_agents: 'User Directory · Agents & Partners',
         users_banks: 'User Directory · Bank Representatives',
+        users_callers: 'User Directory · Callers & Telecallers',
+        users_mentors: 'User Directory · Mentors & Specialists',
         webmail: 'Official Webmail Accounts Management',
         banks: 'Bank Partners Management',
         countries: 'Supported Study Destinations',
@@ -2498,8 +2513,9 @@ export default function AdminDashboardPage() {
                             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
                         </button>
                         <h1 className="text-[14px] font-semibold text-slate-800 flex items-center gap-2">
-                            {sectionTitles[activeSection] || activeSection}
-                            <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100 tracking-wide">Live</span>
+                            <span>{sectionTitles[activeSection] || activeSection}</span>
+                            <span className="text-slate-300 font-normal">|</span>
+                            <span className="text-indigo-600 font-bold tracking-tight">Admin</span>
                         </h1>
                     </div>
 
@@ -2884,151 +2900,6 @@ export default function AdminDashboardPage() {
 
                     {/* ─── PORTAL CONTROL CENTER ────────────────────────────────── */}
 
-                    {/* ─── SYSTEM CONTROL ───────────────────────────────────────── */}
-                    {activeSection === "system" && (
-                        <div className="space-y-6 animate-fade-in max-w-[1400px] mx-auto">
-                            <div className="flex items-center justify-between gap-4">
-                                <div>
-                                    <h2 className="text-xl font-semibold text-slate-900 tracking-tight">System Control Domain</h2>
-                                    <p className="text-slate-500 text-[11px] mt-1 font-medium flex items-center gap-1.5">
-                                        <span className="material-symbols-outlined text-[14px]">settings</span>
-                                        Platform-wide node controls and broadcasts
-                                    </p>
-                                </div>
-                                <div className={`px-2.5 py-1 rounded border flex items-center gap-1.5 ${maintenanceMode ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
-                                    <span className={`w-1.5 h-1.5 rounded-full ${maintenanceMode ? 'bg-rose-500' : 'bg-emerald-500'} animate-pulse`}></span>
-                                    <span className="text-[10px] font-semibold uppercase tracking-wider">{maintenanceMode ? 'Maintenance Mode' : 'System Live'}</span>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                {/* Maintenance & Feature Flags */}
-                                <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm space-y-5">
-                                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-[16px] text-slate-400">tune</span>
-                                        Platform Logic
-                                    </h3>
-
-                                    <div className="space-y-3">
-                                        {[
-                                            {
-                                                label: 'Maintenance Mode',
-                                                description: 'Disable public access to the student portal',
-                                                icon: 'construction',
-                                                active: maintenanceMode,
-                                                toggle: () => setMaintenanceMode(!maintenanceMode)
-                                            },
-                                            {
-                                                label: 'AI Review Engine',
-                                                description: 'Enable automated application scoring',
-                                                icon: 'psychology',
-                                                active: true,
-                                                toggle: () => alert('AI Review toggle requires backend configuration')
-                                            },
-                                            {
-                                                label: 'DigiLocker Integration',
-                                                description: 'Direct document verification gateway',
-                                                icon: 'folder_managed',
-                                                active: true,
-                                                toggle: () => alert('DigiLocker toggle requires backend configuration')
-                                            },
-                                            {
-                                                label: 'Community Forum',
-                                                description: 'Enable social and peer-to-peer modules',
-                                                icon: 'forum',
-                                                active: true,
-                                                toggle: () => alert('Forum toggle requires backend configuration')
-                                            },
-                                        ].map((feature, i) => (
-                                            <div key={i} className="flex items-center justify-between p-3 bg-slate-50 rounded border border-slate-100 hover:border-slate-200 transition-colors">
-                                                <div className="flex items-center gap-3">
-                                                    <div className={`w-8 h-8 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-500 shadow-sm`}>
-                                                        <span className="material-symbols-outlined text-[16px]">{feature.icon}</span>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-xs font-semibold text-slate-900 leading-tight">{feature.label}</p>
-                                                        <p className="text-[10px] text-slate-500 mt-0.5">{feature.description}</p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    onClick={feature.toggle}
-                                                    className={`relative inline-flex w-8 h-4 rounded-full transition-colors ${feature.active ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                                                >
-                                                    <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${feature.active ? 'translate-x-4.5' : 'translate-x-0.5'}`} style={{ transform: feature.active ? 'translateX(16px)' : 'translateX(2px)' }} />
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Announcements */}
-                                <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col">
-                                    <h3 className="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-[16px] text-slate-400">campaign</span>
-                                        System Broadcasts
-                                    </h3>
-
-                                    <div className="space-y-3 mb-6">
-                                        <input
-                                            type="text"
-                                            value={newAnnouncement.title}
-                                            onChange={e => setNewAnnouncement({ ...newAnnouncement, title: e.target.value })}
-                                            placeholder="Announcement title..."
-                                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
-                                        />
-                                        <textarea
-                                            value={newAnnouncement.message}
-                                            onChange={e => setNewAnnouncement({ ...newAnnouncement, message: e.target.value })}
-                                            placeholder="Detailed messaging..."
-                                            rows={2}
-                                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all resize-none"
-                                        />
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <select
-                                                value={newAnnouncement.type}
-                                                onChange={e => setNewAnnouncement({ ...newAnnouncement, type: e.target.value })}
-                                                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all"
-                                            >
-                                                <option value="info">ℹ Standard</option>
-                                                <option value="warning">⚠ Caution</option>
-                                                <option value="error">🔴 Critical</option>
-                                            </select>
-                                            <select
-                                                value={newAnnouncement.target}
-                                                onChange={e => setNewAnnouncement({ ...newAnnouncement, target: e.target.value })}
-                                                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all"
-                                            >
-                                                <option value="all">Every Portal</option>
-                                                <option value="staff">Internal (Staff)</option>
-                                                <option value="bank">Banking Nodes</option>
-                                                <option value="user">Public (Users)</option>
-                                            </select>
-                                        </div>
-                                        <button
-                                            onClick={addAnnouncement}
-                                            disabled={annLoading}
-                                            className="w-full bg-slate-900 text-white py-2.5 rounded text-xs font-semibold hover:bg-slate-800 transition-colors flex items-center justify-center gap-2"
-                                        >
-                                            <span className="material-symbols-outlined text-[14px]">send</span>
-                                            Publish Broadcast
-                                        </button>
-                                    </div>
-
-                                    <div className="space-y-2 flex-1 overflow-y-auto min-h-[160px] custom-scrollbar">
-                                        {announcements.length === 0 ? (
-                                            <div className="text-center py-8 text-slate-400 border border-dashed border-slate-200 rounded bg-slate-50">
-                                                <span className="material-symbols-outlined text-2xl block mb-1 opacity-50">notifications_none</span>
-                                                <p className="text-[10px] font-medium uppercase tracking-wider">No active broadcasts</p>
-                                            </div>
-                                        ) : announcements.map(ann => (
-                                            <AnnouncementItem key={ann.id} ann={ann} onDelete={deleteAnnouncement} />
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
                     {/* ─── FULL AUDIT LOGS ──────────────────────────────────────── */}
                     {activeSection === "audit_logs" && (
                         <div className="space-y-6 animate-fade-in max-w-[1400px] mx-auto">
@@ -3173,84 +3044,6 @@ export default function AdminDashboardPage() {
                                 <StatCard label="Resources" value={communityStats.resourcesCount || 0} icon="library_books" color="text-slate-900" loading={loading} />
                             </div>
 
-                            {/* Mentors Management Section */}
-                            <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm space-y-6">
-                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                                    <div>
-                                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                                            <span className="material-symbols-outlined text-[16px] text-slate-400">workspace_premium</span>
-                                            Mentorship Council
-                                        </h3>
-                                        <p className="text-[11px] text-slate-500 mt-1">{mentors.length} specialists actively broadcasting guidance</p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={openMentorModalForCreate}
-                                        className="px-4 py-2 bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
-                                    >
-                                        <span className="material-symbols-outlined text-[14px]">person_add</span>
-                                        Onboard Specialist
-                                    </button>
-                                </div>
-
-                                {mentors.length > 0 ? (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                        {mentors.map((mentor: any, i: number) => (
-                                            <div key={i} className="p-4 rounded border border-slate-100 hover:border-slate-200 hover:bg-slate-50 transition-colors group relative overflow-hidden">
-                                                <div className="flex items-start justify-between mb-3">
-                                                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                                                        <div className="w-10 h-10 rounded overflow-hidden border border-slate-200 bg-white flex-shrink-0 shadow-sm">
-                                                            <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${mentor.email || mentor.id}`} alt="" className="w-full h-full object-cover" />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <p className="text-xs font-semibold text-slate-900 truncate tracking-tight">{mentor.name || `${mentor.firstName} ${mentor.lastName}`}</p>
-                                                            <p className="text-[10px] text-slate-500 truncate">
-                                                                {Array.isArray(mentor.expertise) ? mentor.expertise.join(", ") : (mentor.expertise || 'General Specialist')}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <span className={`px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded border ${mentor.isActive !== false ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
-                                                        {mentor.isActive !== false ? "Live" : "Paused"}
-                                                    </span>
-                                                </div>
-                                                <div className="grid grid-cols-2 gap-3 mb-4">
-                                                    <div className="p-2 bg-white border border-slate-100 rounded">
-                                                        <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Mentees</p>
-                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.studentsMentored ?? mentor.studentsGuided ?? mentor.menteeCount ?? 0}</p>
-                                                    </div>
-                                                    <div className="p-2 bg-white border border-slate-100 rounded">
-                                                        <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Rating</p>
-                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.rating ?? 'New'}</p>
-                                                    </div>
-                                                </div>
-                                                <div className="flex gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSelectedMentorProfile(mentor)}
-                                                        className="flex-1 px-2 py-1.5 rounded bg-white hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors border border-slate-200 shadow-sm cursor-pointer"
-                                                    >
-                                                        Profile
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openMentorModalForEdit(mentor)}
-                                                        className="flex-1 px-2 py-1.5 rounded bg-indigo-50 hover:bg-indigo-100 text-[10px] font-medium text-indigo-700 transition-colors border border-indigo-200 cursor-pointer"
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                    <button onClick={() => handleRevokeMentor(mentor.id)} className="flex-1 px-2 py-1.5 rounded text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[10px] font-medium transition-colors border border-transparent cursor-pointer">Revoke</button>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="text-center py-20 bg-slate-50/50 rounded-2xl border-2 border-dashed border-slate-100">
-                                        <span className="material-symbols-outlined text-5xl text-slate-200 block mb-3">supervisor_account</span>
-                                        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">No active specialists registered</p>
-                                    </div>
-                                )}
-                            </div>
-
                             {/* Forum Posts Section */}
                             <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
                                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
@@ -3360,218 +3153,6 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
 
-                            {/* Onboard / Edit Mentor Specialist Modal */}
-                            {showMentorModal && (() => {
-                                const selectedTags = mentorForm.expertise
-                                    .split(",")
-                                    .map((s) => s.trim())
-                                    .filter(Boolean);
-                                const suggestedTags = [
-                                    "Education Loans",
-                                    "US Admissions",
-                                    "Germany STEM",
-                                    "UK Admissions",
-                                    "SOP Review",
-                                    "Visa Guidance",
-                                    "Scholarships",
-                                    "Blocked Account",
-                                ];
-                                const toggleTag = (tag: string) => {
-                                    const next = selectedTags.includes(tag)
-                                        ? selectedTags.filter((t) => t !== tag)
-                                        : [...selectedTags, tag];
-                                    setMentorForm((f) => ({ ...f, expertise: next.join(", ") }));
-                                };
-                                const addCustomTag = () => {
-                                    const clean = customExpertiseInput.trim();
-                                    if (!clean) return;
-                                    if (!selectedTags.includes(clean)) {
-                                        setMentorForm((f) => ({ ...f, expertise: [...selectedTags, clean].join(", ") }));
-                                    }
-                                    setCustomExpertiseInput("");
-                                };
-                                const countryOptions = Array.from(
-                                    new Set([
-                                        ...availableCountries,
-                                        "USA",
-                                        "UK",
-                                        "Germany",
-                                        "Canada",
-                                        "Australia",
-                                        "Ireland",
-                                    ])
-                                ).filter(Boolean);
-
-                                return (
-                                    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" onClick={() => setShowMentorModal(false)}>
-                                        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl p-6 space-y-4 my-auto" onClick={(e) => e.stopPropagation()}>
-                                            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                                <div>
-                                                    <h4 className="text-sm font-bold text-slate-900">
-                                                        {editingMentorId ? "Edit Mentor / Specialist" : "Onboard Mentor / Specialist"}
-                                                    </h4>
-                                                    <p className="text-[11px] text-slate-500 mt-0.5">
-                                                        {editingMentorId
-                                                            ? "Update specialist profile and availability in Mentorship Council"
-                                                            : "Onboarded mentors are automatically approved and can sign in at /mentor"}
-                                                    </p>
-                                                </div>
-                                                <button type="button" onClick={() => setShowMentorModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer text-base px-1">✕</button>
-                                            </div>
-                                            <form onSubmit={handleCreateMentor} className="space-y-3 text-xs">
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                                    <div>
-                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Full Name *</label>
-                                                        <input type="text" required placeholder="Full Name *" value={mentorForm.name} onChange={(e) => setMentorForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Email Address *</label>
-                                                        <input type="email" required placeholder="Email Address *" value={mentorForm.email} onChange={(e) => setMentorForm((f) => ({ ...f, email: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                                                    </div>
-                                                </div>
-
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                                    <div>
-                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Phone / WhatsApp</label>
-                                                        <input type="text" placeholder="+91 9876543210" value={mentorForm.phone} onChange={(e) => setMentorForm((f) => ({ ...f, phone: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Country</label>
-                                                        <input
-                                                            list="mentor-country-options"
-                                                            placeholder="Select or type country..."
-                                                            value={mentorForm.country}
-                                                            onChange={(e) => setMentorForm((f) => ({ ...f, country: e.target.value }))}
-                                                            className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
-                                                        />
-                                                        <datalist id="mentor-country-options">
-                                                            {countryOptions.map((c) => (
-                                                                <option key={c} value={c} />
-                                                            ))}
-                                                        </datalist>
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">Expertise Areas</label>
-                                                    <div className="flex flex-wrap gap-1.5 mb-2">
-                                                        {suggestedTags.map((tag) => {
-                                                            const active = selectedTags.includes(tag);
-                                                            return (
-                                                                <button
-                                                                    key={tag}
-                                                                    type="button"
-                                                                    onClick={() => toggleTag(tag)}
-                                                                    className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer ${
-                                                                        active
-                                                                            ? "bg-indigo-600 text-white border-indigo-600"
-                                                                            : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                                                                    }`}
-                                                                >
-                                                                    {active ? "✓ " : "+ "}{tag}
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                    <div className="flex gap-1.5">
-                                                        <input
-                                                            type="text"
-                                                            placeholder="Add custom expertise tag..."
-                                                            value={customExpertiseInput}
-                                                            onChange={(e) => setCustomExpertiseInput(e.target.value)}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === "Enter") {
-                                                                    e.preventDefault();
-                                                                    addCustomTag();
-                                                                }
-                                                            }}
-                                                            className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
-                                                        />
-                                                        <button
-                                                            type="button"
-                                                            onClick={addCustomTag}
-                                                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
-                                                        >
-                                                            Add
-                                                        </button>
-                                                    </div>
-                                                    {selectedTags.length > 0 && (
-                                                        <div className="flex flex-wrap gap-1 mt-2">
-                                                            {selectedTags.map((tag) => (
-                                                                <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
-                                                                    {tag}
-                                                                    <button type="button" onClick={() => toggleTag(tag)} className="hover:text-rose-600 cursor-pointer">×</button>
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-
-                                                <div>
-                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Mentorship Program / Category</label>
-                                                    <input
-                                                        list="mentor-category-options"
-                                                        placeholder="e.g. 1:1 Loan & Admissions Mentorship, MBA, STEM..."
-                                                        value={mentorForm.category}
-                                                        onChange={(e) => setMentorForm((f) => ({ ...f, category: e.target.value }))}
-                                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
-                                                    />
-                                                    <datalist id="mentor-category-options">
-                                                        <option value="1:1 Loan & Admissions Mentorship" />
-                                                        <option value="Education Loan Specialist" />
-                                                        <option value="Engineering / STEM" />
-                                                        <option value="MBA & Business" />
-                                                        <option value="Medical" />
-                                                        <option value="Visa & Pre-departure" />
-                                                    </datalist>
-                                                </div>
-
-                                                <div>
-                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Short Bio</label>
-                                                    <textarea rows={2} placeholder="Short bio..." value={mentorForm.bio} onChange={(e) => setMentorForm((f) => ({ ...f, bio: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-indigo-500" />
-                                                </div>
-
-                                                <label className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
-                                                    <span className="text-[11px] font-semibold text-slate-700">Active & visible on Community Mentors</span>
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={mentorForm.isActive}
-                                                        onChange={(e) => setMentorForm((f) => ({ ...f, isActive: e.target.checked }))}
-                                                        className="w-4 h-4 accent-indigo-600"
-                                                    />
-                                                </label>
-
-                                                <div className="flex justify-end gap-2 pt-2">
-                                                    <button type="button" onClick={() => setShowMentorModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
-                                                    <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold disabled:opacity-50 cursor-pointer">
-                                                        {communitySubmitting ? "Saving..." : (editingMentorId ? "Save Changes" : "Onboard Mentor")}
-                                                    </button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-
-                            {/* Mentor Profile Modal */}
-                            {selectedMentorProfile && (
-                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setSelectedMentorProfile(null)}>
-                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                            <h4 className="text-sm font-semibold text-slate-900">{selectedMentorProfile.name || `${selectedMentorProfile.firstName || ""} ${selectedMentorProfile.lastName || ""}`.trim()}</h4>
-                                            <button type="button" onClick={() => setSelectedMentorProfile(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
-                                        </div>
-                                        <div className="space-y-2 text-xs text-slate-600">
-                                            <p><strong>Email:</strong> {selectedMentorProfile.email || "N/A"}</p>
-                                            <p><strong>Expertise:</strong> {selectedMentorProfile.expertise || "General Specialist"}</p>
-                                            <p><strong>University / Country:</strong> {selectedMentorProfile.university || "N/A"} {selectedMentorProfile.country ? `(${selectedMentorProfile.country})` : ""}</p>
-                                            <p><strong>Mentees Guided:</strong> {selectedMentorProfile.studentsGuided ?? selectedMentorProfile.menteeCount ?? 0} · <strong>Rating:</strong> {selectedMentorProfile.rating ?? "New"}</p>
-                                            {selectedMentorProfile.bio && <p className="pt-2 border-t border-slate-100 text-slate-700">{selectedMentorProfile.bio}</p>}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
                             {/* Add Resource Modal */}
                             {showResourceModal && (
                                 <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowResourceModal(false)}>
@@ -3639,12 +3220,14 @@ export default function AdminDashboardPage() {
                                             {activeSection === "users_students" ? "school" :
                                                 activeSection === "users_staff" ? "badge" :
                                                     activeSection === "users_agents" ? "support_agent" :
-                                                        activeSection === "users_banks" ? "account_balance" : "groups"}
+                                                        activeSection === "users_banks" ? "account_balance" :
+                                                            activeSection === "users_callers" ? "headset_mic" : "groups"}
                                         </span>
                                         {activeSection === "users_students" ? "Students & User Accounts" :
                                             activeSection === "users_staff" ? "Staff & Operations Team" :
                                                 activeSection === "users_agents" ? "Channel Agents & Partners" :
-                                                    activeSection === "users_banks" ? "Bank Representatives & Officers" : "User Identity Directory"}
+                                                    activeSection === "users_banks" ? "Bank Representatives & Officers" :
+                                                        activeSection === "users_callers" ? "Callers & Telecallers" : "User Identity Directory"}
                                     </h2>
                                     {/* <p className="text-slate-500 text-[11px] mt-1 font-medium flex items-center gap-1.5">
                                         <span className="material-symbols-outlined text-[14px]">info</span>
@@ -3677,6 +3260,8 @@ export default function AdminDashboardPage() {
                                                 router.push("/admin/users/staff/create");
                                             } else if (activeSection === "users_banks") {
                                                 router.push("/admin/users/banks/create");
+                                            } else if (activeSection === "users_callers") {
+                                                openCreateUserModal("caller");
                                             } else {
                                                 openCreateUserModal("user");
                                             }
@@ -3687,7 +3272,8 @@ export default function AdminDashboardPage() {
                                         {activeSection === "users_students" ? "Create Student Profile" :
                                             activeSection === "users_staff" ? "Create Staff Profile" :
                                                 activeSection === "users_agents" ? "Create Agent Profile" :
-                                                    activeSection === "users_banks" ? "Create Bank Officer Profile" : "Create Student Profile"}
+                                                    activeSection === "users_banks" ? "Create Bank Officer Profile" :
+                                                        activeSection === "users_callers" ? "Add Caller" : "Create Student Profile"}
                                     </button>
                                 </div>
                             </div>
@@ -3747,7 +3333,8 @@ export default function AdminDashboardPage() {
                                             {activeSection === "users_students" ? "Student Registry" :
                                                 activeSection === "users_staff" ? "Staff Operations Roster" :
                                                     activeSection === "users_agents" ? "Agent Partner Directory" :
-                                                        activeSection === "users_banks" ? "Bank Officers Directory" : "Entity Registry"}
+                                                        activeSection === "users_banks" ? "Bank Officers Directory" :
+                                                            activeSection === "users_callers" ? "Caller Directory" : "Entity Registry"}
                                         </h3>
                                         <p className="text-[11px] text-slate-500 mt-1">{totalItems} records active in current buffer</p>
                                     </div>
@@ -3889,7 +3476,7 @@ export default function AdminDashboardPage() {
                                                             </td>
                                                             <td className="px-5 py-3">
                                                                 <button
-                                                                    onClick={() => window.open(`/admin/user-details/${item.id}`, '_blank')}
+                                                                    onClick={() => router.push(`/admin/user-details/${item.id}`)}
                                                                     className="flex items-center gap-3 cursor-pointer hover:bg-indigo-50 p-2 rounded -m-2 transition-all group w-full text-left"
                                                                 >
                                                                     <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 border border-slate-200">
@@ -4055,29 +3642,18 @@ export default function AdminDashboardPage() {
                                                                 </>
                                                             )}
                                                             <td className="px-5 py-3">
-                                                                <div className="relative inline-block min-w-[125px]">
-                                                                    <select
-                                                                        value={item.role || 'user'}
-                                                                        onChange={(e) => handleUserRole(item.email, e.target.value)}
-                                                                        className={`w-full px-2 py-0.5 pr-6 rounded text-[9px] font-bold uppercase tracking-widest border appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500/50 transition-all ${item.role === 'admin' ? 'bg-slate-900 text-white border-slate-900' :
-                                                                            item.role === 'super_admin' ? 'bg-indigo-900 text-white border-indigo-900' :
-                                                                                item.role === 'staff' ? 'bg-blue-50 text-blue-700 border-blue-100 hover:bg-blue-100/50' :
-                                                                                    item.role === 'bank' ? 'bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-100/50' :
-                                                                                        item.role === 'agent' ? 'bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-100/50' :
-                                                                                            item.role === 'student' ? 'bg-indigo-50 text-indigo-700 border-indigo-100 hover:bg-indigo-100/50' :
-                                                                                                'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                                                                            }`}
-                                                                    >
-                                                                        <option value="user" className="bg-white text-slate-900 font-medium">User</option>
-                                                                        <option value="student" className="bg-white text-slate-900 font-medium">Student</option>
-                                                                        <option value="staff" className="bg-white text-slate-900 font-medium">Staff</option>
-                                                                        <option value="bank" className="bg-white text-slate-900 font-medium">Bank</option>
-                                                                        <option value="agent" className="bg-white text-slate-900 font-medium">Agent</option>
-                                                                    </select>
-                                                                    <span className="material-symbols-outlined absolute right-1 top-1/2 -translate-y-1/2 text-[12px] pointer-events-none text-slate-400">
-                                                                        arrow_drop_down
-                                                                    </span>
-                                                                </div>
+                                                                <span
+                                                                    className={`inline-flex items-center px-2.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest border ${item.role === 'admin' ? 'bg-slate-900 text-white border-slate-900' :
+                                                                        item.role === 'super_admin' ? 'bg-indigo-900 text-white border-indigo-900' :
+                                                                            item.role === 'staff' ? 'bg-blue-50 text-blue-700 border-blue-100' :
+                                                                                item.role === 'bank' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
+                                                                                    item.role === 'agent' ? 'bg-amber-50 text-amber-700 border-amber-100' :
+                                                                                        item.role === 'student' ? 'bg-indigo-50 text-indigo-700 border-indigo-100' :
+                                                                                            'bg-slate-50 text-slate-600 border-slate-200'
+                                                                        }`}
+                                                                >
+                                                                    {(item.role || 'user').replace(/_/g, ' ')}
+                                                                </span>
                                                                 {(item.role === 'staff' || item.role === 'staff_admin') && (
                                                                     <div className="flex items-center gap-1 mt-1.5">
                                                                         <button
@@ -4131,20 +3707,20 @@ export default function AdminDashboardPage() {
                                                             <td className="px-5 py-3 text-right">
                                                                 <div className="flex gap-1 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
                                                                     <button
-                                                                        onClick={() => window.open(`/admin/user-details/${item.id}`, '_blank')}
+                                                                        onClick={() => router.push(`/admin/user-details/${item.id}`)}
                                                                         className="p-1.5 text-slate-400 hover:text-indigo-600 rounded hover:bg-indigo-50 transition-all border border-transparent hover:border-indigo-100 cursor-pointer"
                                                                         title="View Identity Profile"
                                                                     >
                                                                         <span className="material-symbols-outlined text-[16px]">visibility</span>
                                                                     </button>
-                                                                    <button
+                                                                    {/* <button
                                                                         type="button"
                                                                         onClick={() => handleOpenEmailModal(item)}
                                                                         className="p-1.5 text-slate-400 hover:text-indigo-600 rounded hover:bg-indigo-50 transition-all border border-transparent hover:border-indigo-100 cursor-pointer"
                                                                         title="Send Email to User"
                                                                     >
                                                                         <span className="material-symbols-outlined text-[16px]">mail</span>
-                                                                    </button>
+                                                                    </button> */}
                                                                     <button
                                                                         onClick={() => setEditingUser({ ...item })}
                                                                         className="p-1.5 text-slate-400 hover:text-slate-900 rounded hover:bg-slate-100 transition-all border border-transparent hover:border-slate-200 cursor-pointer"
@@ -4225,6 +3801,121 @@ export default function AdminDashboardPage() {
                                                 <span className="material-symbols-outlined text-[16px]">chevron_right</span>
                                             </button>
                                         </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ─── MENTORS & SPECIALISTS (USER MANAGEMENT) ───────────────────── */}
+                    {activeSection === "users_mentors" && (
+                        <div className="space-y-6 animate-fade-in max-w-[1400px] mx-auto">
+                            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
+                                <div>
+                                    <h2 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-2.5">
+                                        <span className="material-symbols-outlined text-indigo-600 text-[24px]">workspace_premium</span>
+                                        Mentors & Specialists
+                                    </h2>
+                                </div>
+                                <div className="flex gap-2 items-center">
+                                    <button
+                                        type="button"
+                                        onClick={openMentorModalForCreate}
+                                        className="px-3.5 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <span className="material-symbols-outlined text-[16px]">person_add</span>
+                                        Add Mentor
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <StatCard label="Total Mentors" value={mentors.length} icon="workspace_premium" color="text-indigo-600" loading={loading} />
+                                <StatCard label="Active / Live" value={mentors.filter((m: any) => m.isActive !== false).length} icon="verified" color="text-emerald-600" loading={loading} />
+                                <StatCard label="Paused" value={mentors.filter((m: any) => m.isActive === false).length} icon="pause_circle" color="text-amber-600" loading={loading} />
+                                <StatCard label="Mentees Guided" value={mentors.reduce((sum: number, m: any) => sum + (Number(m.studentsMentored ?? m.studentsGuided ?? m.menteeCount ?? 0) || 0), 0)} icon="school" color="text-blue-600" loading={loading} />
+                            </div>
+
+                            <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm space-y-6">
+                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                            <span className="material-symbols-outlined text-[16px] text-slate-400">supervisor_account</span>
+                                            Mentor Directory
+                                        </h3>
+                                        <p className="text-[11px] text-slate-500 mt-1">{mentors.length} specialists registered</p>
+                                    </div>
+                                </div>
+
+                                {mentors.length > 0 ? (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                        {mentors.map((mentor: any, i: number) => (
+                                            <div key={mentor.id || i} className="p-4 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50 transition-colors group relative overflow-hidden">
+                                                <div className="flex items-start justify-between mb-3">
+                                                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                                                        <div className="w-10 h-10 rounded-full overflow-hidden border border-slate-200 bg-white flex-shrink-0 shadow-sm">
+                                                            <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${mentor.email || mentor.id}`} alt="" className="w-full h-full object-cover" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <p className="text-xs font-semibold text-slate-900 truncate tracking-tight">{mentor.name || `${mentor.firstName || ""} ${mentor.lastName || ""}`.trim()}</p>
+                                                            <p className="text-[10px] text-slate-500 truncate">{mentor.email}</p>
+                                                            <p className="text-[10px] text-indigo-600 truncate font-medium mt-0.5">
+                                                                {Array.isArray(mentor.expertise) ? mentor.expertise.join(", ") : (mentor.expertise || 'General Specialist')}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <span className={`px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded border ${mentor.isActive !== false ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
+                                                        {mentor.isActive !== false ? "Live" : "Paused"}
+                                                    </span>
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-3 mb-4">
+                                                    <div className="p-2 bg-white border border-slate-100 rounded">
+                                                        <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Mentees</p>
+                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.studentsMentored ?? mentor.studentsGuided ?? mentor.menteeCount ?? 0}</p>
+                                                    </div>
+                                                    <div className="p-2 bg-white border border-slate-100 rounded">
+                                                        <p className="text-[9px] font-medium text-slate-500 uppercase tracking-wider mb-0.5">Rating</p>
+                                                        <p className="text-[12px] font-semibold text-slate-900 tabular-nums">{mentor.rating ?? 'New'}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedMentorProfile(mentor)}
+                                                        className="flex-1 px-2 py-1.5 rounded bg-white hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors border border-slate-200 shadow-sm cursor-pointer"
+                                                    >
+                                                        Profile
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openMentorModalForEdit(mentor)}
+                                                        className="flex-1 px-2 py-1.5 rounded bg-indigo-50 hover:bg-indigo-100 text-[10px] font-medium text-indigo-700 transition-colors border border-indigo-200 cursor-pointer"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRevokeMentor(mentor.id)}
+                                                        className="flex-1 px-2 py-1.5 rounded text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[10px] font-medium transition-colors border border-transparent cursor-pointer"
+                                                    >
+                                                        Revoke
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-20 bg-slate-50/50 rounded-2xl border-2 border-dashed border-slate-100">
+                                        <span className="material-symbols-outlined text-5xl text-slate-200 block mb-3">supervisor_account</span>
+                                        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-4">No mentors or specialists registered</p>
+                                        <button
+                                            type="button"
+                                            onClick={openMentorModalForCreate}
+                                            className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 transition-colors shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                            <span className="material-symbols-outlined text-[15px]">person_add</span>
+                                            Add Mentor
+                                        </button>
                                     </div>
                                 )}
                             </div>
@@ -6309,21 +6000,24 @@ export default function AdminDashboardPage() {
                                                 <span className="material-symbols-outlined text-[22px]">
                                                     {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'badge' :
                                                         newUserQuery.role === 'agent' ? 'support_agent' :
-                                                            newUserQuery.role === 'bank' ? 'account_balance' : 'school'}
+                                                            newUserQuery.role === 'bank' ? 'account_balance' :
+                                                                newUserQuery.role === 'caller' ? 'headset_mic' : 'school'}
                                                 </span>
                                             </div>
                                             <div>
                                                 <h3 id="create-user-modal-title" className="text-lg sm:text-xl font-bold font-display text-[#1E293B] tracking-tight leading-snug">
                                                     {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'Create Staff Profile' :
                                                         newUserQuery.role === 'agent' ? 'Create Agent Partner Profile' :
-                                                            newUserQuery.role === 'bank' ? 'Create Bank Representative Profile' : 'Create Student Profile'}
+                                                            newUserQuery.role === 'bank' ? 'Create Bank Representative Profile' :
+                                                                newUserQuery.role === 'caller' ? 'Add Caller Profile' : 'Create Student Profile'}
                                                 </h3>
                                                 {newUserQuery.role && newUserQuery.role !== 'user' && newUserQuery.role !== 'student' && (
                                                     <p className="text-[13px] font-normal text-[#64748B] mt-0.5 leading-relaxed">
                                                         {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'Register and onboard a new loan processing officer, verification staff, or team lead.' :
                                                             newUserQuery.role === 'agent' ? 'Register a new education consultant or referral channel partner.' :
                                                                 newUserQuery.role === 'bank' ? 'Register a new lending partner officer or bank representative.' :
-                                                                    ''}
+                                                                    newUserQuery.role === 'caller' ? 'Register a new outbound caller who can sign in at /caller/login to dial prospects and convert leads.' :
+                                                                        ''}
                                                     </p>
                                                 )}
                                             </div>
@@ -6408,7 +6102,7 @@ export default function AdminDashboardPage() {
                                                                 value={newUserQuery.email}
                                                                 onChange={e => setNewUserQuery({ ...newUserQuery, email: e.target.value })}
                                                                 className="w-full h-[44px] pl-10 pr-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
-                                                                placeholder={newUserQuery.role === 'staff' ? 'staff.name@vidyaloans.com' : newUserQuery.role === 'bank' ? 'officer@bank.com' : 'example@gmail.com'}
+                                                                placeholder={newUserQuery.role === 'staff' ? 'staff.name@vidyaloans.com' : newUserQuery.role === 'bank' ? 'officer@bank.com' : newUserQuery.role === 'caller' ? 'caller@vidyaloans.in' : 'example@gmail.com'}
                                                             />
                                                         </div>
                                                         {newUserQuery.email && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(newUserQuery.email.trim()) && (
@@ -6424,13 +6118,13 @@ export default function AdminDashboardPage() {
                                                         )}
                                                     </div>
                                                     <div>
-                                                        <label htmlFor="create-user-mobile" className="text-xs font-bold text-slate-700 mb-1.5 block">
-                                                            Mobile Number <span className="text-rose-500">*</span>
+                                                        <label htmlFor="create-user-mobile" className="text-[13px] font-medium text-[#1E293B] mb-1.5 block">
+                                                            Mobile Number <span className="text-[#4F46E5]">*</span>
                                                         </label>
-                                                        <div className="relative flex items-center">
-                                                            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-2 pointer-events-none text-slate-400">
-                                                                <span className="material-symbols-outlined text-[18px]">call</span>
-                                                                <span className="w-px h-4 bg-slate-300"></span>
+                                                        <div className="h-[44px] flex items-center bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] focus-within:bg-[#FFFFFF] focus-within:border-[#3730A3] focus-within:ring-[3px] focus-within:ring-[rgba(55,48,163,0.12)] transition-all overflow-hidden">
+                                                            <div className="h-full px-3 flex items-center gap-1.5 text-slate-500 border-r border-[#E2E8F0] bg-slate-100/70 text-xs font-bold shrink-0 select-none">
+                                                                <span className="material-symbols-outlined text-[16px] text-slate-400">call</span>
+                                                                <span>+91</span>
                                                             </div>
                                                             <input
                                                                 id="create-user-mobile"
@@ -6447,7 +6141,7 @@ export default function AdminDashboardPage() {
                                                                     }
                                                                     setNewUserQuery({ ...newUserQuery, mobile: digits.slice(0, 10) });
                                                                 }}
-                                                                className="w-full h-full px-3.5 bg-transparent text-sm font-medium text-[#1E293B] focus:outline-none placeholder:text-slate-400"
+                                                                className="flex-1 h-full px-3.5 bg-transparent text-sm font-medium text-[#1E293B] focus:outline-none placeholder:text-slate-400"
                                                                 placeholder="9876543210"
                                                             />
                                                         </div>
@@ -6826,7 +6520,8 @@ export default function AdminDashboardPage() {
                                                     <span className="material-symbols-outlined text-[18px]">check_circle</span>
                                                     {newUserQuery.role === 'staff' || newUserQuery.role === 'staff_admin' ? 'Create Staff Profile' :
                                                         newUserQuery.role === 'agent' ? 'Submit & Activate Agent Profile' :
-                                                            newUserQuery.role === 'bank' ? 'Create Bank Officer Profile' : 'Create Student Profile'}
+                                                            newUserQuery.role === 'bank' ? 'Create Bank Officer Profile' :
+                                                                newUserQuery.role === 'caller' ? 'Create Caller Profile' : 'Create Student Profile'}
                                                 </>
                                             )}
                                         </button>
@@ -7728,31 +7423,197 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
 
-                            {/* Onboard Specialist Modal */}
-                            {showMentorModal && (
-                                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowMentorModal(false)}>
-                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                            <h4 className="text-sm font-semibold text-slate-900">Onboard Mentor / Specialist</h4>
-                                            <button type="button" onClick={() => setShowMentorModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+                            {/* Onboard / Edit Mentor Specialist Modal */}
+                            {showMentorModal && (() => {
+                                const selectedTags = mentorForm.expertise
+                                    .split(",")
+                                    .map((s) => s.trim())
+                                    .filter(Boolean);
+                                const suggestedTags = [
+                                    "Education Loans",
+                                    "US Admissions",
+                                    "Germany STEM",
+                                    "UK Admissions",
+                                    "SOP Review",
+                                    "Visa Guidance",
+                                    "Scholarships",
+                                    "Blocked Account",
+                                ];
+                                const toggleTag = (tag: string) => {
+                                    const next = selectedTags.includes(tag)
+                                        ? selectedTags.filter((t) => t !== tag)
+                                        : [...selectedTags, tag];
+                                    setMentorForm((f) => ({ ...f, expertise: next.join(", ") }));
+                                };
+                                const addCustomTag = () => {
+                                    const clean = customExpertiseInput.trim();
+                                    if (!clean) return;
+                                    if (!selectedTags.includes(clean)) {
+                                        setMentorForm((f) => ({ ...f, expertise: [...selectedTags, clean].join(", ") }));
+                                    }
+                                    setCustomExpertiseInput("");
+                                };
+                                const countryOptions = Array.from(
+                                    new Set([
+                                        ...availableCountries,
+                                        "USA",
+                                        "UK",
+                                        "Germany",
+                                        "Canada",
+                                        "Australia",
+                                        "Ireland",
+                                    ])
+                                ).filter(Boolean);
+
+                                return (
+                                    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" onClick={() => setShowMentorModal(false)}>
+                                        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl p-6 space-y-4 my-auto" onClick={(e) => e.stopPropagation()}>
+                                            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                                                <div>
+                                                    <h4 className="text-sm font-bold text-slate-900">
+                                                        {editingMentorId ? "Edit Mentor / Specialist" : "Add Mentor / Specialist"}
+                                                    </h4>
+                                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                                        {editingMentorId
+                                                            ? "Update specialist profile and availability in Mentorship Council"
+                                                            : "Added mentors are automatically approved and can sign in at /mentor"}
+                                                    </p>
+                                                </div>
+                                                <button type="button" onClick={() => setShowMentorModal(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer text-base px-1">✕</button>
+                                            </div>
+                                            <form onSubmit={handleCreateMentor} className="space-y-3 text-xs">
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Full Name *</label>
+                                                        <input type="text" required placeholder="Full Name *" value={mentorForm.name} onChange={(e) => setMentorForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Email Address *</label>
+                                                        <input type="email" required placeholder="Email Address *" value={mentorForm.email} onChange={(e) => setMentorForm((f) => ({ ...f, email: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Phone / WhatsApp</label>
+                                                        <input type="text" placeholder="+91 9876543210" value={mentorForm.phone} onChange={(e) => setMentorForm((f) => ({ ...f, phone: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Country</label>
+                                                        <input
+                                                            list="mentor-country-options"
+                                                            placeholder="Select or type country..."
+                                                            value={mentorForm.country}
+                                                            onChange={(e) => setMentorForm((f) => ({ ...f, country: e.target.value }))}
+                                                            className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                                                        />
+                                                        <datalist id="mentor-country-options">
+                                                            {countryOptions.map((c) => (
+                                                                <option key={c} value={c} />
+                                                            ))}
+                                                        </datalist>
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">Expertise Areas</label>
+                                                    <div className="flex flex-wrap gap-1.5 mb-2">
+                                                        {suggestedTags.map((tag) => {
+                                                            const active = selectedTags.includes(tag);
+                                                            return (
+                                                                <button
+                                                                    key={tag}
+                                                                    type="button"
+                                                                    onClick={() => toggleTag(tag)}
+                                                                    className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer ${active
+                                                                        ? "bg-indigo-600 text-white border-indigo-600"
+                                                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                                                        }`}
+                                                                >
+                                                                    {active ? "✓ " : "+ "}{tag}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <div className="flex gap-1.5">
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Add custom expertise tag..."
+                                                            value={customExpertiseInput}
+                                                            onChange={(e) => setCustomExpertiseInput(e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter") {
+                                                                    e.preventDefault();
+                                                                    addCustomTag();
+                                                                }
+                                                            }}
+                                                            className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={addCustomTag}
+                                                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                                                        >
+                                                            Add
+                                                        </button>
+                                                    </div>
+                                                    {selectedTags.length > 0 && (
+                                                        <div className="flex flex-wrap gap-1 mt-2">
+                                                            {selectedTags.map((tag) => (
+                                                                <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                                                                    {tag}
+                                                                    <button type="button" onClick={() => toggleTag(tag)} className="hover:text-rose-600 cursor-pointer">×</button>
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Mentorship Program / Category</label>
+                                                    <input
+                                                        list="mentor-category-options"
+                                                        placeholder="e.g. 1:1 Loan & Admissions Mentorship, MBA, STEM..."
+                                                        value={mentorForm.category}
+                                                        onChange={(e) => setMentorForm((f) => ({ ...f, category: e.target.value }))}
+                                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+                                                    />
+                                                    <datalist id="mentor-category-options">
+                                                        <option value="1:1 Loan & Admissions Mentorship" />
+                                                        <option value="Education Loan Specialist" />
+                                                        <option value="Engineering / STEM" />
+                                                        <option value="MBA & Business" />
+                                                        <option value="Medical" />
+                                                        <option value="Visa & Pre-departure" />
+                                                    </datalist>
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Short Bio</label>
+                                                    <textarea rows={2} placeholder="Short bio..." value={mentorForm.bio} onChange={(e) => setMentorForm((f) => ({ ...f, bio: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-indigo-500" />
+                                                </div>
+
+                                                <label className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                                                    <span className="text-[11px] font-semibold text-slate-700">Active & visible on Community Mentors</span>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={mentorForm.isActive}
+                                                        onChange={(e) => setMentorForm((f) => ({ ...f, isActive: e.target.checked }))}
+                                                        className="w-4 h-4 accent-indigo-600"
+                                                    />
+                                                </label>
+
+                                                <div className="flex justify-end gap-2 pt-2">
+                                                    <button type="button" onClick={() => setShowMentorModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
+                                                    <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50 cursor-pointer">
+                                                        {communitySubmitting ? "Saving..." : (editingMentorId ? "Save Changes" : "Add Mentor")}
+                                                    </button>
+                                                </div>
+                                            </form>
                                         </div>
-                                        <form onSubmit={handleCreateMentor} className="space-y-3 text-xs">
-                                            <input type="text" required placeholder="Full Name *" value={mentorForm.name} onChange={(e) => setMentorForm((f) => ({ ...f, name: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            <input type="email" required placeholder="Email Address *" value={mentorForm.email} onChange={(e) => setMentorForm((f) => ({ ...f, email: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <input type="text" placeholder="University" value={mentorForm.university} onChange={(e) => setMentorForm((f) => ({ ...f, university: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                                <input type="text" placeholder="Country" value={mentorForm.country} onChange={(e) => setMentorForm((f) => ({ ...f, country: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            </div>
-                                            <input type="text" placeholder="Expertise (e.g. Germany STEM & Blocked Account)" value={mentorForm.expertise} onChange={(e) => setMentorForm((f) => ({ ...f, expertise: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
-                                            <textarea rows={2} placeholder="Short bio..." value={mentorForm.bio} onChange={(e) => setMentorForm((f) => ({ ...f, bio: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg resize-none" />
-                                            <div className="flex justify-end gap-2 pt-2">
-                                                <button type="button" onClick={() => setShowMentorModal(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">Cancel</button>
-                                                <button type="submit" disabled={communitySubmitting} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold disabled:opacity-50 cursor-pointer">{communitySubmitting ? "Saving..." : "Onboard"}</button>
-                                            </div>
-                                        </form>
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
 
                             {/* Mentor Profile Modal */}
                             {selectedMentorProfile && (

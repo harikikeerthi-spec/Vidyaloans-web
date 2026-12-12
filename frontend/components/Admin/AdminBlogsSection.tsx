@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { adminApi, blogApi } from "@/lib/api";
 import { formatIST } from "@/lib/utils";
+import AdminBlogBuilder from "@/components/AdminBlogBuilder";
 
 interface AdminBlogsSectionProps {
     blogs: any[];
@@ -25,6 +26,22 @@ export default function AdminBlogsSection({
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
     const [bulkLoading, setBulkLoading] = useState(false);
+    const [builderOpen, setBuilderOpen] = useState(false);
+    const [editingBlog, setEditingBlog] = useState<any | null>(null);
+
+    const handleOpenEdit = async (blog: any) => {
+        const id = blog.id || blog._id;
+        if (!id) return;
+        setActionLoadingId(id);
+        try {
+            const res: any = await adminApi.getBlog(id).catch(() => null);
+            const fullBlog = res?.data || res?.blog || (res?.id ? res : null) || blog;
+            setEditingBlog(fullBlog);
+            setBuilderOpen(true);
+        } finally {
+            setActionLoadingId(null);
+        }
+    };
 
     const filteredBlogs = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -141,6 +158,27 @@ export default function AdminBlogsSection({
         }
     };
 
+    if (builderOpen) {
+        return (
+            <div className="h-[calc(100vh-5.5rem)] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <AdminBlogBuilder
+                    key={editingBlog?.id || editingBlog?._id || "new-blog"}
+                    initialBlog={editingBlog || undefined}
+                    backHref="/admin/blogs"
+                    onBack={() => {
+                        setBuilderOpen(false);
+                        setEditingBlog(null);
+                    }}
+                    onPublished={() => {
+                        setBuilderOpen(false);
+                        setEditingBlog(null);
+                        onRefresh();
+                    }}
+                />
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6 animate-fade-in max-w-[1400px] mx-auto">
             {/* Header */}
@@ -165,13 +203,11 @@ export default function AdminBlogsSection({
                                 key={t.key}
                                 type="button"
                                 onClick={() => onFilterTimeChange(t.key)}
-                                className={`px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
-                                    idx > 0 ? "border-l border-slate-200" : ""
-                                } ${
-                                    filterTime === t.key
+                                className={`px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${idx > 0 ? "border-l border-slate-200" : ""
+                                    } ${filterTime === t.key
                                         ? "bg-slate-900 text-white"
                                         : "text-slate-600 hover:bg-slate-50"
-                                }`}
+                                    }`}
                             >
                                 {t.label}
                             </button>
@@ -185,6 +221,18 @@ export default function AdminBlogsSection({
                         className="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-all bg-white border border-slate-200 rounded-lg shadow-sm cursor-pointer"
                     >
                         <span className="material-symbols-outlined text-[18px]">refresh</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setEditingBlog(null);
+                            setBuilderOpen(true);
+                        }}
+                        className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                        <span className="material-symbols-outlined text-[16px]">edit_square</span>
+                        Write Blog
                     </button>
                 </div>
             </div>
@@ -202,19 +250,17 @@ export default function AdminBlogsSection({
                             key={tab.key}
                             type="button"
                             onClick={() => setStatusFilter(tab.key as any)}
-                            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                                statusFilter === tab.key
-                                    ? "bg-slate-900 text-white"
-                                    : "bg-slate-50 text-slate-600 hover:bg-slate-100"
-                            }`}
+                            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${statusFilter === tab.key
+                                ? "bg-slate-900 text-white"
+                                : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+                                }`}
                         >
                             <span>{tab.label}</span>
                             <span
-                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                                    statusFilter === tab.key
-                                        ? "bg-white/20 text-white"
-                                        : "bg-slate-200 text-slate-700"
-                                }`}
+                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${statusFilter === tab.key
+                                    ? "bg-white/20 text-white"
+                                    : "bg-slate-200 text-slate-700"
+                                    }`}
                             >
                                 {tab.count}
                             </span>
@@ -277,7 +323,7 @@ export default function AdminBlogsSection({
                     <table className="w-full text-left text-xs">
                         <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
                             <tr>
-                                <th className="pl-4 pr-2 py-3 w-10">
+                                <th className="pl-4 pr-2 py-3 w-20">
                                     <input
                                         type="checkbox"
                                         checked={filteredBlogs.length > 0 && selectedIds.length === filteredBlogs.length}
@@ -326,19 +372,38 @@ export default function AdminBlogsSection({
                                     return (
                                         <tr key={id} className="hover:bg-slate-50/70 transition-colors">
                                             <td className="pl-4 pr-2 py-3">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedIds.includes(id)}
-                                                    onChange={() => toggleSelectOne(id)}
-                                                    className="rounded accent-indigo-600 cursor-pointer"
-                                                    aria-label={`Select ${item.title}`}
-                                                />
+                                                <div className="flex items-center gap-2.5">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(id)}
+                                                        onChange={() => toggleSelectOne(id)}
+                                                        className="rounded accent-indigo-600 cursor-pointer"
+                                                        aria-label={`Select ${item.title}`}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        disabled={isBusy}
+                                                        onClick={() => handleToggleFeatured(item)}
+                                                        title={item.isFeatured ? "Remove from Featured" : "Mark as Featured"}
+                                                        className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 shrink-0 ${item.isFeatured
+                                                            ? "bg-amber-50 border-amber-200 text-amber-600"
+                                                            : "bg-white border-slate-200 text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+                                                            }`}
+                                                    >
+                                                        <span className="material-symbols-outlined text-[15px]">star</span>
+                                                    </button>
+                                                </div>
                                             </td>
                                             <td className="px-4 py-3 max-w-[360px]">
                                                 <div className="flex items-center gap-2">
-                                                    <p className="text-xs font-semibold text-slate-900 truncate">
+                                                    <Link
+                                                        href={`/blog/${item.slug || id}`}
+                                                        target="_blank"
+                                                        className="text-xs font-semibold text-slate-900 hover:text-indigo-600 hover:underline truncate transition-colors"
+                                                        title="Open blog"
+                                                    >
                                                         {item.title || "Untitled"}
-                                                    </p>
+                                                    </Link>
                                                     {item.isFeatured && (
                                                         <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded text-[9px] font-bold uppercase shrink-0">
                                                             Featured
@@ -356,13 +421,12 @@ export default function AdminBlogsSection({
                                             </td>
                                             <td className="px-4 py-3">
                                                 <span
-                                                    className={`px-2 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider border ${
-                                                        isPub
-                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                            : isPending
-                                                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                                                : "bg-slate-50 text-slate-600 border-slate-200"
-                                                    }`}
+                                                    className={`px-2 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider border ${isPub
+                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        : isPending
+                                                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                            : "bg-slate-50 text-slate-600 border-slate-200"
+                                                        }`}
                                                 >
                                                     {isPub ? "Live" : isPending ? "Pending" : "Draft"}
                                                 </span>
@@ -377,28 +441,15 @@ export default function AdminBlogsSection({
                                             </td>
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center justify-end gap-1.5">
-                                                    <Link
-                                                        href={`/blog/${item.slug || id}`}
-                                                        target="_blank"
-                                                        title="View blog"
-                                                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[14px]">visibility</span>
-                                                        View
-                                                    </Link>
-
                                                     <button
                                                         type="button"
                                                         disabled={isBusy}
-                                                        onClick={() => handleToggleFeatured(item)}
-                                                        title={item.isFeatured ? "Remove from Featured" : "Mark as Featured"}
-                                                        className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
-                                                            item.isFeatured
-                                                                ? "bg-amber-50 border-amber-200 text-amber-600"
-                                                                : "bg-white border-slate-200 text-slate-400 hover:text-amber-600 hover:bg-amber-50"
-                                                        }`}
+                                                        onClick={() => handleOpenEdit(item)}
+                                                        title="Edit blog"
+                                                    // className="px-2.5 py-1.5 rounded-lg border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                                                     >
-                                                        <span className="material-symbols-outlined text-[16px]">star</span>
+                                                        <span className="material-symbols-outlined text-[14px]">edit</span>
+
                                                     </button>
 
                                                     <button
@@ -406,11 +457,10 @@ export default function AdminBlogsSection({
                                                         disabled={isBusy}
                                                         onClick={() => handleTogglePublish(item)}
                                                         title={isPub ? "Unpublish (move to Draft)" : "Publish Live"}
-                                                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
-                                                            isPub
-                                                                ? "bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200"
-                                                                : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200"
-                                                        }`}
+                                                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${isPub
+                                                            ? "bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200"
+                                                            : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200"
+                                                            }`}
                                                     >
                                                         {isPub ? "Unpublish" : "Publish"}
                                                     </button>
@@ -423,7 +473,7 @@ export default function AdminBlogsSection({
                                                         className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                                                     >
                                                         <span className="material-symbols-outlined text-[14px]">delete</span>
-                                                        Delete
+
                                                     </button>
                                                 </div>
                                             </td>

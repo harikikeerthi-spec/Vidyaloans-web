@@ -65,6 +65,42 @@ function countryCodeToFlag(code: string): string {
     return String.fromCodePoint(...Array.from(clean).map((c) => 127397 + c.charCodeAt(0)));
 }
 
+function CountryFlag({
+    code,
+    name,
+    fallbackFlag,
+    size = "lg",
+}: {
+    code?: string;
+    name?: string;
+    fallbackFlag?: string;
+    size?: "sm" | "lg";
+}) {
+    const [imgError, setImgError] = useState(false);
+    const iso = (code || "").trim().toUpperCase();
+    const isIso = /^[A-Z]{2}$/.test(iso);
+
+    if (isIso && !imgError) {
+        const dims = size === "lg" ? "w-12 h-9" : "w-8 h-6";
+        return (
+            <img
+                src={`https://flagcdn.com/w80/${iso.toLowerCase()}.png`}
+                srcSet={`https://flagcdn.com/w160/${iso.toLowerCase()}.png 2x`}
+                alt={name ? `${name} flag` : `${iso} flag`}
+                onError={() => setImgError(true)}
+                className={`${dims} rounded-lg object-cover border border-slate-200/80 shadow-2xs shrink-0 bg-slate-100`}
+            />
+        );
+    }
+
+    const box = size === "lg" ? "w-12 h-9 text-xl" : "w-8 h-6 text-base";
+    return (
+        <span className={`${box} rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0 select-none shadow-2xs`}>
+            {fallbackFlag || PRESET_FLAGS[iso] || "🌐"}
+        </span>
+    );
+}
+
 function getDefaultRegionForCode(code: string): string {
     const c = code.toUpperCase();
     if (["US", "CA", "MX"].includes(c)) return "North America";
@@ -82,6 +118,7 @@ export default function AdminCountriesSection() {
     const [search, setSearch] = useState("");
     const [regionFilter, setRegionFilter] = useState("all");
     const [statusFilter, setStatusFilter] = useState("all");
+    const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
 
     // Modal state
     const [showModal, setShowModal] = useState(false);
@@ -280,196 +317,351 @@ export default function AdminCountriesSection() {
 
     const activeCount = countries.filter(c => c.isActive !== false).length;
     const popularCount = countries.filter(c => c.popularForStudy).length;
+    const regionCounts = useMemo(() => {
+        const map: Record<string, number> = {};
+        for (const c of countries) {
+            const r = c.region || "Global";
+            map[r] = (map[r] || 0) + 1;
+        }
+        return map;
+    }, [countries]);
 
     return (
-        <div className="space-y-6 font-sans">
-            {/* Header & Stats Banner */}
-            {/* <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 md:p-8 shadow-xl relative overflow-hidden">
-                <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="space-y-6 font-sans max-w-[1400px] mx-auto animate-fade-in">
+            {/* Executive Page Header */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
+                <div className="flex items-start gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-slate-900 text-white flex items-center justify-center shadow-sm shrink-0">
+                        <span className="material-symbols-outlined text-[24px]">public</span>
+                    </div>
                     <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/20 border border-indigo-400/30 rounded-full text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">
-                            <span className="material-symbols-outlined text-sm">public</span>
-                            Global Education Loan Destinations
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Study Destinations</h2>
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                Lending Markets
+                            </span>
                         </div>
-                        <h2 className="text-2xl md:text-3xl font-black tracking-tight">Study Countries Management</h2>
-                        <p className="text-slate-300 text-xs md:text-sm mt-1 max-w-xl">
-                            Manage official study destinations where VidyaLoans provides education financing. Added countries appear as primary choices in the student loan application form.
+                        <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
+                            Configure eligible study abroad countries, regional groupings, and featured destination flags. Active countries are synced live to student loan applications and eligibility filters.
                         </p>
                     </div>
+                </div>
 
+                <div className="flex items-center gap-2.5 shrink-0">
                     <button
-                        onClick={openAddModal}
-                        className="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl text-xs uppercase tracking-wider transition-all shadow-lg hover:shadow-indigo-500/25 flex items-center gap-2 cursor-pointer shrink-0 border-0"
+                        type="button"
+                        onClick={loadCountries}
+                        disabled={loading}
+                        className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                        title="Refresh destinations"
                     >
-                        <span className="material-symbols-outlined text-lg">add_circle</span>
-                        Add New Country
+                        <span className={`material-symbols-outlined text-[16px] ${loading ? "animate-spin" : ""}`}>refresh</span>
+                        Refresh
                     </button>
-                </div>
-            </div> */}
-
-            {/* Quick Metrics */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 block">Total Countries</span>
-                    <p className="text-2xl md:text-3xl font-black text-slate-900 mt-1">{countries.length}</p>
-                </div>
-                <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 block">Active in Apply Form</span>
-                    <p className="text-2xl md:text-3xl font-black text-emerald-600 mt-1">{activeCount}</p>
-                </div>
-                <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-indigo-600 block">Popular Destinations</span>
-                    <p className="text-2xl md:text-3xl font-black text-indigo-600 mt-1">{popularCount}</p>
-                </div>
-                <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-xs">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-purple-600 block">Regions Covered</span>
-                    <p className="text-2xl md:text-3xl font-black text-purple-600 mt-1">
-                        {new Set(countries.map(c => c.region).filter(Boolean)).size}
-                    </p>
-                </div>
-            </div>
-
-            {/* Filters & Search */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-                <div className="relative w-full md:w-80">
-                    <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
-                    <input
-                        type="text"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        placeholder="Search by country name, code, region..."
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
-                    />
-                </div>
-
-                <div className="flex items-center gap-3 w-full md:w-auto overflow-x-auto">
-                    {/* Status Filter */}
-                    <select
-                        value={statusFilter}
-                        onChange={e => setStatusFilter(e.target.value)}
-                        className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-indigo-500"
-                    >
-                        <option value="all">All Statuses</option>
-                        <option value="active">Active (Visible)</option>
-                        <option value="popular">Popular Only</option>
-                        <option value="inactive">Inactive</option>
-                    </select>
-
-                    {/* Region Filter */}
-                    <select
-                        value={regionFilter}
-                        onChange={e => setRegionFilter(e.target.value)}
-                        className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-indigo-500"
-                    >
-                        <option value="all">All Regions</option>
-                        {REGIONS.map(r => (
-                            <option key={r} value={r}>{r}</option>
-                        ))}
-                    </select>
-
                     <button
+                        type="button"
                         onClick={openAddModal}
-                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs uppercase tracking-wider transition-all shadow-sm flex items-center gap-1.5 cursor-pointer shrink-0 border-0"
+                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs transition-all shadow-sm shadow-indigo-500/20 flex items-center gap-1.5 cursor-pointer border-0"
                     >
-                        <span className="material-symbols-outlined text-base">add_circle</span>
-                        + Add Country
+                        <span className="material-symbols-outlined text-[17px]">add_circle</span>
+                        Add Destination
                     </button>
                 </div>
             </div>
 
-            {/* Country List Cards */}
+            {/* KPI Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-2xs flex items-center justify-between">
+                    <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Total Destinations</span>
+                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{countries.length}</p>
+                        <span className="text-[11px] text-slate-500 mt-0.5 block">Configured markets</span>
+                    </div>
+                    <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[22px]">globe</span>
+                    </div>
+                </div>
+
+                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-2xs flex items-center justify-between">
+                    <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 block">Active in Forms</span>
+                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{activeCount}</p>
+                        <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
+                            {countries.length > 0 ? `${Math.round((activeCount / countries.length) * 100)}% live` : "0% live"}
+                        </span>
+                    </div>
+                    <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[22px]">check_circle</span>
+                    </div>
+                </div>
+
+                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-2xs flex items-center justify-between">
+                    <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block">Featured / Popular</span>
+                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{popularCount}</p>
+                        <span className="text-[11px] text-slate-500 mt-0.5 block">Prioritized in selectors</span>
+                    </div>
+                    <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[22px]">star</span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Search, Region Pills, Status Filter & View Mode */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-3.5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="relative flex-1 max-w-md">
+                        <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
+                        <input
+                            type="text"
+                            value={search}
+                            onChange={e => setSearch(e.target.value)}
+                            placeholder="Search by country name, ISO code, or region..."
+                            className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15 transition-all"
+                        />
+                        {search && (
+                            <button
+                                type="button"
+                                onClick={() => setSearch("")}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                                <span className="material-symbols-outlined text-[16px]">close</span>
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                        <select
+                            value={statusFilter}
+                            onChange={e => setStatusFilter(e.target.value)}
+                            className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                        >
+                            <option value="all">All Statuses</option>
+                            <option value="active">Active (Visible)</option>
+                            <option value="popular">Featured Only</option>
+                            <option value="inactive">Disabled</option>
+                        </select>
+
+                        <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200">
+                            <button
+                                type="button"
+                                onClick={() => setViewMode("grid")}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-all cursor-pointer ${viewMode === "grid" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-700"}`}
+                                title="Grid View"
+                            >
+                                <span className="material-symbols-outlined text-[16px]">grid_view</span>
+                                Grid
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewMode("table")}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-all cursor-pointer ${viewMode === "table" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-700"}`}
+                                title="Table View"
+                            >
+                                <span className="material-symbols-outlined text-[16px]">table_rows</span>
+                                Table
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Destinations Content */}
             {loading ? (
-                <div className="py-20 text-center text-xs font-bold text-slate-400 bg-white rounded-2xl border border-slate-200">
-                    <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                    Loading education loan study countries...
+                <div className="py-20 text-center text-xs font-semibold text-slate-500 bg-white rounded-2xl border border-slate-200">
+                    <div className="w-8 h-8 border-2 border-slate-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-3" />
+                    Loading study destinations...
                 </div>
             ) : filtered.length === 0 ? (
-                <div className="py-16 text-center bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+                <div className="py-16 text-center bg-white rounded-2xl border border-dashed border-slate-200 p-6 space-y-3">
                     <span className="material-symbols-outlined text-4xl text-slate-300">public_off</span>
-                    <p className="text-sm font-bold text-slate-700">No countries match your search filters.</p>
-                    <button
-                        onClick={openAddModal}
-                        className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl border-0 cursor-pointer shadow-sm"
-                    >
-                        + Add Country
-                    </button>
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {filtered.map(c => (
-                        <div
-                            key={c.id}
-                            className={`p-5 rounded-2xl border transition-all space-y-4 bg-white relative group shadow-xs ${c.isActive === false ? "opacity-60 border-slate-200 bg-slate-50/50" : "border-slate-200 hover:border-indigo-300 hover:shadow-md"
-                                }`}
+                    <p className="text-sm font-bold text-slate-700">No destinations match your current filters</p>
+                    <p className="text-xs text-slate-500">Try clearing your search or add a new study destination.</p>
+                    <div className="pt-1 flex items-center justify-center gap-2">
+                        {(search || regionFilter !== "all" || statusFilter !== "all") && (
+                            <button
+                                type="button"
+                                onClick={() => { setSearch(""); setRegionFilter("all"); setStatusFilter("all"); }}
+                                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border-0 cursor-pointer"
+                            >
+                                Reset Filters
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={openAddModal}
+                            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl border-0 cursor-pointer shadow-sm"
                         >
-                            <div className="flex items-start justify-between gap-3">
-                                <div className="flex items-center gap-3">
-                                    <span className="text-3xl select-none">{c.flag || PRESET_FLAGS[c.code?.toUpperCase()] || "🌐"}</span>
-                                    <div>
-                                        <h3 className="text-base font-extrabold text-slate-900 leading-tight">{c.name}</h3>
-                                        <div className="flex items-center gap-2 mt-0.5">
-                                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 uppercase">
-                                                {c.code}
-                                            </span>
-                                            {c.region && (
-                                                <span className="text-[10px] font-bold text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
-                                                    {c.region}
+                            + Add Destination
+                        </button>
+                    </div>
+                </div>
+            ) : viewMode === "grid" ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filtered.map(c => {
+                        const active = c.isActive !== false;
+                        return (
+                            <div
+                                key={c.id}
+                                className={`p-5 rounded-2xl border transition-all space-y-4 bg-white relative group shadow-2xs ${!active ? "opacity-70 border-slate-200 bg-slate-50/70" : "border-slate-200/90 hover:border-indigo-300 hover:shadow-md"}`}
+                            >
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="flex items-center gap-3.5 min-w-0">
+                                        <CountryFlag code={c.code} name={c.name} fallbackFlag={c.flag} size="lg" />
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <h3 className="text-sm font-bold text-slate-900 truncate">{c.name}</h3>
+                                                <span className={`w-2 h-2 rounded-full shrink-0 ${active ? "bg-emerald-500" : "bg-slate-300"}`} title={active ? "Active" : "Disabled"} />
+                                            </div>
+                                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 uppercase">
+                                                    {c.code}
                                                 </span>
-                                            )}
+                                                {c.region && (
+                                                    <span className="text-[10px] font-semibold text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/80">
+                                                        {c.region}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-1 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => openEditModal(c)}
+                                            className="w-8 h-8 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 flex items-center justify-center transition-all border-0 bg-transparent cursor-pointer"
+                                            title="Edit Destination"
+                                        >
+                                            <span className="material-symbols-outlined text-[18px]">edit</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDelete(c.id, c.name)}
+                                            className="w-8 h-8 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-all border-0 bg-transparent cursor-pointer"
+                                            title="Delete Destination"
+                                        >
+                                            <span className="material-symbols-outlined text-[18px]">delete</span>
+                                        </button>
                                     </div>
                                 </div>
 
-                                <div className="flex items-center gap-1">
+                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                                     <button
-                                        onClick={() => openEditModal(c)}
-                                        className="w-7 h-7 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 flex items-center justify-center transition-all border-0 bg-transparent cursor-pointer"
-                                        title="Edit Country"
+                                        type="button"
+                                        onClick={() => handleTogglePopular(c)}
+                                        className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold transition-all border cursor-pointer flex items-center gap-1.5 ${c.popularForStudy
+                                                ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100/70"
+                                                : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
+                                            }`}
                                     >
-                                        <span className="material-symbols-outlined text-[18px]">edit</span>
+                                        <span className="material-symbols-outlined text-[14px]">
+                                            {c.popularForStudy ? "star" : "star_outline"}
+                                        </span>
+                                        {c.popularForStudy ? "Featured" : "Standard"}
                                     </button>
+
                                     <button
-                                        onClick={() => handleDelete(c.id, c.name)}
-                                        className="w-7 h-7 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-all border-0 bg-transparent cursor-pointer"
-                                        title="Delete Country"
+                                        type="button"
+                                        onClick={() => handleToggleActive(c)}
+                                        className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold transition-all border cursor-pointer flex items-center gap-1.5 ${active
+                                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/70"
+                                                : "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100/70"
+                                            }`}
                                     >
-                                        <span className="material-symbols-outlined text-[18px]">delete</span>
+                                        <span className="material-symbols-outlined text-[14px]">
+                                            {active ? "check_circle" : "cancel"}
+                                        </span>
+                                        {active ? "Active in Form" : "Disabled"}
                                     </button>
                                 </div>
                             </div>
-
-                            {/* Toggles */}
-                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                                {/* Popular Destination Toggle */}
-                                <button
-                                    onClick={() => handleTogglePopular(c)}
-                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all border cursor-pointer flex items-center gap-1.5 ${c.popularForStudy
-                                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                            : "bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100"
-                                        }`}
-                                >
-                                    <span className="material-symbols-outlined text-[14px]">
-                                        {c.popularForStudy ? "star" : "star_outline"}
-                                    </span>
-                                    {c.popularForStudy ? "Popular" : "Standard"}
-                                </button>
-
-                                {/* Active in Apply Form Toggle */}
-                                <button
-                                    onClick={() => handleToggleActive(c)}
-                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all border cursor-pointer flex items-center gap-1.5 ${c.isActive !== false
-                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                            : "bg-rose-50 text-rose-700 border-rose-200"
-                                        }`}
-                                >
-                                    <span className="material-symbols-outlined text-[14px]">
-                                        {c.isActive !== false ? "check_circle" : "cancel"}
-                                    </span>
-                                    {c.isActive !== false ? "Active in Form" : "Disabled"}
-                                </button>
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                    <th className="py-3.5 px-5">Destination</th>
+                                    <th className="py-3.5 px-4">ISO Code</th>
+                                    <th className="py-3.5 px-4">Region</th>
+                                    <th className="py-3.5 px-4">Priority</th>
+                                    <th className="py-3.5 px-4">Form Visibility</th>
+                                    <th className="py-3.5 px-5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                                {filtered.map(c => {
+                                    const active = c.isActive !== false;
+                                    return (
+                                        <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
+                                            <td className="py-3.5 px-5">
+                                                <div className="flex items-center gap-3">
+                                                    <CountryFlag code={c.code} name={c.name} fallbackFlag={c.flag} size="sm" />
+                                                    <span className="font-bold text-slate-900">{c.name}</span>
+                                                </div>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 uppercase">
+                                                    {c.code}
+                                                </span>
+                                            </td>
+                                            <td className="py-3.5 px-4 text-slate-600 font-medium">{c.region || "Global"}</td>
+                                            <td className="py-3.5 px-4">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleTogglePopular(c)}
+                                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer inline-flex items-center gap-1 ${c.popularForStudy
+                                                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                            : "bg-slate-50 text-slate-500 border-slate-200"
+                                                        }`}
+                                                >
+                                                    <span className="material-symbols-outlined text-[13px]">{c.popularForStudy ? "star" : "star_outline"}</span>
+                                                    {c.popularForStudy ? "Featured" : "Standard"}
+                                                </button>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleToggleActive(c)}
+                                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer inline-flex items-center gap-1 ${active
+                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                            : "bg-rose-50 text-rose-700 border-rose-200"
+                                                        }`}
+                                                >
+                                                    <span className="material-symbols-outlined text-[13px]">{active ? "check_circle" : "cancel"}</span>
+                                                    {active ? "Active" : "Disabled"}
+                                                </button>
+                                            </td>
+                                            <td className="py-3.5 px-5 text-right">
+                                                <div className="inline-flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openEditModal(c)}
+                                                        className="p-1.5 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 cursor-pointer"
+                                                        title="Edit"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[17px]">edit</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDelete(c.id, c.name)}
+                                                        className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                        title="Delete"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[17px]">delete</span>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
 

@@ -36,6 +36,7 @@ import { AnalystModule } from './analyst/analyst.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { ErrorLogModule } from './error-log/error-log.module';
 import { StatementProcessingModule } from './statement-processing/statement-processing.module';
+import { CallerModule } from './caller/caller.module';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 
@@ -79,6 +80,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
     MarketingModule,
     ErrorLogModule,
     StatementProcessingModule,
+    CallerModule,
   ],
   controllers: [AppController],
   providers: [
@@ -93,4 +95,4 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
     },
   ],
 })
-export class AppModule { }
+export class AppModule { }

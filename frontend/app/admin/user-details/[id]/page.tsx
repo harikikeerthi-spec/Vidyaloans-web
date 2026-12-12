@@ -16,8 +16,12 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
     const [userData, setUserData] = useState<any>(null);
     const [userApplications, setUserApplications] = useState<any[]>([]);
     const [userDocuments, setUserDocuments] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<"profile" | "applications" | "documents" | "bank_compare" | "branch">("profile");
+    const [activeTab, setActiveTab] = useState<"activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch">("activity");
     const [selectedApplication, setSelectedApplication] = useState<any>(null);
+    const [activityData, setActivityData] = useState<any>(null);
+    const [activityLoading, setActivityLoading] = useState(false);
+    const [activityCategoryFilter, setActivityCategoryFilter] = useState<string>("all");
+    const [activitySearch, setActivitySearch] = useState<string>("");
 
     // Dynamic Bank Partner & Comparison State
     const [bankPartners, setBankPartners] = useState<any[]>([]);
@@ -93,6 +97,17 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
 
                 if (foundUser) {
                     setUserData(foundUser);
+
+                    // Fetch unified 360° activity timeline
+                    setActivityLoading(true);
+                    adminApi.getUserActivity(foundUser.id || userId)
+                        .then((actRes: any) => {
+                            if (actRes?.success && actRes?.data) {
+                                setActivityData(actRes.data);
+                            }
+                        })
+                        .catch((err: any) => console.warn("Could not load user activity:", err))
+                        .finally(() => setActivityLoading(false));
 
                     const rawBank = (foundUser.bank || foundUser.partnerBank || foundUser.bankId || '').toString().trim();
                     const cleanBank = rawBank.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -570,10 +585,12 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
 
     // Unified tabs structure across Vidyaloans
     const tabs = isStaffUser ? [
+        { id: "activity", label: "360° Activity", icon: "history", count: activityData?.counts?.timeline },
         { id: "profile", label: "Staff Identity & Profile", icon: "badge" },
         { id: "applications", label: "Assigned Applications & Leads", icon: "assignment_ind", count: userApplications.length },
         { id: "branch", label: "Branch & Station", icon: "apartment" },
     ] : [
+        { id: "activity", label: "360° Activity", icon: "history", count: activityData?.counts?.timeline },
         { id: "profile", label: "Profile Information", icon: "badge" },
         { id: "applications", label: "Applications", icon: "description", count: userApplications.length },
         { id: "documents", label: "Documents", icon: "folder", count: userDocuments.length },
@@ -743,6 +760,230 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
 
             {/* ── Main Content Area: max-w-6xl mx-auto px-6 py-8 ──────────────────── */}
             <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
+                {activeTab === "activity" && (() => {
+                    const counts = activityData?.counts || {};
+                    const rawTimeline: any[] = Array.isArray(activityData?.timeline) ? activityData.timeline : [];
+                    const sections = activityData?.sections || {};
+                    const q = activitySearch.trim().toLowerCase();
+
+                    const filteredTimeline = rawTimeline.filter((ev) => {
+                        const matchCat = activityCategoryFilter === "all" || ev.category === activityCategoryFilter;
+                        const matchQuery = !q ||
+                            (ev.title || "").toLowerCase().includes(q) ||
+                            (ev.description || "").toLowerCase().includes(q) ||
+                            (ev.type || "").toLowerCase().includes(q) ||
+                            (ev.status || "").toLowerCase().includes(q);
+                        return matchCat && matchQuery;
+                    });
+
+                    const categoryMeta: Record<string, { label: string; icon: string; badge: string }> = {
+                        all: { label: "All Activity", icon: "history", badge: "bg-slate-100 text-slate-700" },
+                        account: { label: "Account", icon: "person", badge: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+                        loans: { label: "Loans & Leads", icon: "account_balance", badge: "bg-purple-50 text-purple-700 border-purple-200" },
+                        documents: { label: "Documents", icon: "folder", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+                        ai_tools: { label: "AI & Tools", icon: "psychology", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+                        support: { label: "Support", icon: "support_agent", badge: "bg-amber-50 text-amber-700 border-amber-200" },
+                        community: { label: "Community", icon: "forum", badge: "bg-pink-50 text-pink-700 border-pink-200" },
+                        referrals: { label: "Referrals", icon: "share", badge: "bg-teal-50 text-teal-700 border-teal-200" },
+                        audit: { label: "Audit Trail", icon: "policy", badge: "bg-slate-100 text-slate-700 border-slate-300" },
+                    };
+
+                    const exportActivityJson = () => {
+                        const blob = new Blob([JSON.stringify({ user: userData, activity: activityData }, null, 2)], { type: "application/json" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `user-activity-${userData?.id || userId}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                    };
+
+                    return (
+                        <div className="space-y-6 animate-fade-in">
+                            {/* KPI Summary Strip */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                                {[
+                                    { label: "Applications", value: counts.applications ?? userApplications.length, icon: "description", color: "text-purple-600" },
+                                    { label: "Documents", value: counts.documents ?? userDocuments.length, icon: "folder_open", color: "text-blue-600" },
+                                    { label: "AI & Eligibility", value: (counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0), icon: "psychology", color: "text-emerald-600" },
+                                    { label: "Support & Calls", value: (counts.supportTickets || 0) + (counts.callbackRequests || 0), icon: "support_agent", color: "text-amber-600" },
+                                    { label: "Community", value: (counts.forumPosts || 0) + (counts.forumComments || 0) + (counts.mentorBookings || 0), icon: "groups", color: "text-pink-600" },
+                                    { label: "Audit Events", value: counts.auditLogs || 0, icon: "policy", color: "text-slate-700" },
+                                ].map((kpi) => (
+                                    <div key={kpi.label} className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{kpi.label}</span>
+                                            <span className={`material-symbols-outlined text-[18px] ${kpi.color}`}>{kpi.icon}</span>
+                                        </div>
+                                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{kpi.value}</p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Filter & Search Toolbar */}
+                            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="relative flex-1">
+                                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
+                                        <input
+                                            type="text"
+                                            value={activitySearch}
+                                            onChange={(e) => setActivitySearch(e.target.value)}
+                                            placeholder="Search everything this user has done (applications, docs, tickets, logins, audit logs)..."
+                                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                        />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={exportActivityJson}
+                                        disabled={!activityData}
+                                        className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shrink-0"
+                                    >
+                                        <span className="material-symbols-outlined text-[16px]">download</span>
+                                        Export Activity JSON
+                                    </button>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {Object.entries(categoryMeta).map(([key, meta]) => {
+                                        const active = activityCategoryFilter === key;
+                                        return (
+                                            <button
+                                                key={key}
+                                                type="button"
+                                                onClick={() => setActivityCategoryFilter(key)}
+                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                                                    active
+                                                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                                }`}
+                                            >
+                                                <span className="material-symbols-outlined text-[14px]">{meta.icon}</span>
+                                                <span>{meta.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Unified Chronological Timeline */}
+                            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+                                <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
+                                    <div>
+                                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">Chronological Activity Feed</h3>
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                            Showing {filteredTimeline.length} of {rawTimeline.length} recorded actions
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {activityLoading ? (
+                                    <div className="py-12 text-center">
+                                        <div className="w-8 h-8 border-2 border-slate-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-3" />
+                                        <p className="text-xs font-medium text-slate-500">Aggregating user activity across all modules...</p>
+                                    </div>
+                                ) : filteredTimeline.length > 0 ? (
+                                    <div className="space-y-3">
+                                        {filteredTimeline.map((ev) => {
+                                            const meta = categoryMeta[ev.category] || categoryMeta.all;
+                                            return (
+                                                <div key={ev.id} className="flex items-start gap-3.5 p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50/60 transition-colors">
+                                                    <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${meta.badge}`}>
+                                                        <span className="material-symbols-outlined text-[18px]">{meta.icon}</span>
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <p className="text-xs font-bold text-slate-900">{ev.title}</p>
+                                                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider border ${meta.badge}`}>
+                                                                    {meta.label}
+                                                                </span>
+                                                                {ev.status && (
+                                                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">
+                                                                        {String(ev.status).replace(/_/g, " ")}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <span className="text-[11px] font-medium text-slate-400 tabular-nums shrink-0">
+                                                                {ev.timestamp ? format(new Date(ev.timestamp), "dd MMM yyyy, hh:mm a") : "—"}
+                                                            </span>
+                                                        </div>
+                                                        {ev.description && (
+                                                            <p className="text-xs text-slate-600 mt-1 break-words">{ev.description}</p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <div className="py-12 text-center bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
+                                        <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">history_toggle_off</span>
+                                        <p className="text-xs font-bold text-slate-500">No activity matching the current filter</p>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Detailed Module Snapshots */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {/* Support Tickets */}
+                                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-[16px] text-amber-600">support_agent</span>
+                                        Support Tickets ({(sections.supportTickets || []).length})
+                                    </h4>
+                                    {(sections.supportTickets || []).length > 0 ? (
+                                        <div className="space-y-2 max-h-64 overflow-y-auto">
+                                            {(sections.supportTickets || []).map((t: any) => (
+                                                <div key={t.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="font-bold text-slate-900 truncate">{t.ticketNumber || "Ticket"} · {t.subject}</span>
+                                                        <span className="px-2 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800">{t.status}</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500 mt-1">{t.category} · Priority: {t.priority}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-slate-400 italic">No support tickets recorded.</p>
+                                    )}
+                                </div>
+
+                                {/* AI Tools & Eligibility Checks */}
+                                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-[16px] text-emerald-600">psychology</span>
+                                        Eligibility & AI Visa Interviews ({(sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length})
+                                    </h4>
+                                    {((sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length) > 0 ? (
+                                        <div className="space-y-2 max-h-64 overflow-y-auto">
+                                            {(sections.eligibilityChecks || []).map((c: any) => (
+                                                <div key={c.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="font-bold text-slate-900">Eligibility Check · {c.study || "Study Abroad"}</span>
+                                                        <span className="text-[10px] font-semibold text-slate-500">₹{Number(c.loan || 0).toLocaleString("en-IN")}</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500 mt-0.5">Income: ₹{Number(c.income || 0).toLocaleString("en-IN")} · Credit: {c.credit}</p>
+                                                </div>
+                                            ))}
+                                            {(sections.visaMockInterviews || []).map((v: any) => (
+                                                <div key={v.id} className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 text-xs">
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="font-bold text-slate-900">Visa Mock Interview · {v.country || "Global"}</span>
+                                                        <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800">{v.verdict || "Completed"}</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-500 mt-0.5">{v.university || "Practice Session"}{v.overallScore !== undefined ? ` · Score: ${v.overallScore}/100` : ""}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-slate-400 italic">No eligibility checks or AI mock interviews recorded.</p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })()}
 
                 {/* ═══════════════════════════════════════════════════════════════════════ */}
                 {/* STAFF USER VIEWS (Harmonized with Vidyaloans System)                   */}

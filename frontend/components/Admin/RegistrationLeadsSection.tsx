@@ -655,61 +655,6 @@ export default function RegistrationLeadsSection() {
         </div>
       </div>
 
-      {/* Bulk Assignment Bar (Shows when 1 or more leads are selected) */}
-      {selectedLeadIds.length > 0 && (
-        <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white p-4 rounded-2xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 border border-purple-500/30">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center border border-purple-500/30 font-bold text-xs">
-              {selectedLeadIds.length}
-            </div>
-            <div>
-              <p className="text-xs font-bold text-white">
-                {selectedLeadIds.length} Lead{selectedLeadIds.length > 1 ? "s" : ""} Selected
-              </p>
-              <p className="text-[11px] text-purple-200">
-                Choose a staff member to assign the selected leads in bulk.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <select
-              value={bulkStaffId}
-              onChange={(e) => setBulkStaffId(e.target.value)}
-              className="px-3 py-2 rounded-xl text-xs font-semibold bg-white/10 text-white border border-white/20 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:bg-slate-900"
-            >
-              <option value="" className="text-slate-800">
-                Select Staff Member...
-              </option>
-              <option value="unassigned" className="text-slate-800">
-                -- Unassign Selected Leads --
-              </option>
-              {staffMembers.map((s) => (
-                <option key={s.id} value={s.id} className="text-slate-800">
-                  {s.name} ({s.email})
-                </option>
-              ))}
-            </select>
-
-            <button
-              onClick={handleBulkAssign}
-              disabled={bulkAssigning || !bulkStaffId}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white shadow-md transition-all flex items-center gap-1.5"
-            >
-              {bulkAssigning && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-              <span>{bulkStaffId === "unassigned" ? "Unassign Selected" : "Assign to Staff"}</span>
-            </button>
-
-            <button
-              onClick={() => setSelectedLeadIds([])}
-              className="px-3 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition-all"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Filters & Search Toolbar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col lg:flex-row gap-3 items-center justify-between">
         {/* Search Bar */}
@@ -812,20 +757,6 @@ export default function RegistrationLeadsSection() {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-3 w-10 text-center">
-                    <button
-                      type="button"
-                      onClick={toggleSelectAll}
-                      className="text-slate-400 hover:text-purple-600 focus:outline-none flex items-center justify-center"
-                      title={selectedLeadIds.length === filteredLeads.length ? "Deselect All" : "Select All"}
-                    >
-                      {selectedLeadIds.length === filteredLeads.length && filteredLeads.length > 0 ? (
-                        <CheckSquare className="w-4 h-4 text-purple-600" />
-                      ) : (
-                        <Square className="w-4 h-4 text-slate-300" />
-                      )}
-                    </button>
-                  </th>
                   <th className="py-3.5 px-4">Student</th>
                   <th className="py-3.5 px-4">Contact Info</th>
                   <th className="py-3.5 px-4">Destination & Amount</th>
@@ -841,31 +772,14 @@ export default function RegistrationLeadsSection() {
                   const parsed = parseLeadDetails(lead.universityName, lead.type);
                   const createdDate = new Date(lead.createdAt);
                   const isRecent = Date.now() - createdDate.getTime() < 1000 * 60 * 60 * 24; // last 24h
-                  const isSelected = selectedLeadIds.includes(lead.id);
                   const isLeadAssigned = !!lead.assignedStaffId && lead.assignedStaffId !== "unassigned";
 
                   return (
                     <tr
                       key={lead.id}
-                      className={`hover:bg-purple-50/30 transition-colors group cursor-pointer ${isSelected ? "bg-purple-50/40" : ""
-                        }`}
+                      className="hover:bg-purple-50/30 transition-colors group cursor-pointer"
                       onClick={() => setSelectedLead(lead)}
                     >
-                      {/* Checkbox */}
-                      <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => toggleSelectLead(lead.id)}
-                          className="focus:outline-none flex items-center justify-center"
-                        >
-                          {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-purple-600" />
-                          ) : (
-                            <Square className="w-4 h-4 text-slate-300 group-hover:text-slate-400" />
-                          )}
-                        </button>
-                      </td>
-
                       {/* Student Name */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
@@ -942,59 +856,25 @@ export default function RegistrationLeadsSection() {
                         </div>
                       </td>
 
-                      {/* Assigned Staff (Assignment Column) */}
-                      <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
-                        <div className="relative inline-block w-full min-w-[150px]">
-                          {isLeadAssigned ? (
-                            <div className="flex items-center gap-1.5">
-                              <div className="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-bold flex-shrink-0">
-                                {lead.assignedStaffName?.[0]?.toUpperCase() || "S"}
-                              </div>
-                              <select
-                                value={lead.assignedStaffId || ""}
-                                onChange={(e) => handleAssignLead(lead.id, e.target.value)}
-                                disabled={assigningLeadId === lead.id}
-                                className="w-full text-[11px] font-semibold py-1 px-2 rounded-lg border border-indigo-200 bg-indigo-50/50 text-indigo-900 hover:bg-indigo-50 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
-                                title={`Assigned: ${lead.assignedStaffName || lead.assignedStaffEmail}`}
-                              >
-                                <option value={lead.assignedStaffId || ""}>
-                                  {lead.assignedStaffName || "Assigned Staff"}
-                                </option>
-                                <option value="unassigned">-- Unassign --</option>
-                                <optgroup label="Reassign to Staff">
-                                  {staffMembers.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                      {s.name} ({s.email})
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              </select>
+                      {/* Assigned Staff */}
+                      <td className="py-3.5 px-4">
+                        {isLeadAssigned ? (
+                          <div
+                            className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50/60 text-indigo-900"
+                            title={lead.assignedStaffEmail || lead.assignedStaffName || ""}
+                          >
+                            <div className="w-5 h-5 rounded-md bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-bold flex-shrink-0">
+                              {lead.assignedStaffName?.[0]?.toUpperCase() || "S"}
                             </div>
-                          ) : (
-                            <div className="flex items-center gap-1.5">
-                              <select
-                                value=""
-                                onChange={(e) => handleAssignLead(lead.id, e.target.value)}
-                                disabled={assigningLeadId === lead.id}
-                                className="w-full text-[11px] font-medium py-1 px-2.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-slate-600 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300 cursor-pointer focus:outline-none focus:ring-1 focus:ring-purple-500 transition-colors"
-                              >
-                                <option value="" disabled>
-                                  + Assign to Staff
-                                </option>
-                                {staffMembers.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name} ({s.email})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
-                          {assigningLeadId === lead.id && (
-                            <span className="text-[10px] text-indigo-600 animate-pulse font-medium block mt-0.5">
-                              Updating assignment...
+                            <span className="text-[11px] font-semibold truncate max-w-[130px]">
+                              {lead.assignedStaffName || "Assigned Staff"}
                             </span>
-                          )}
-                        </div>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-400 text-[11px] font-medium">
+                            Unassigned
+                          </span>
+                        )}
                       </td>
 
                       {/* Registration Details */}
@@ -1157,27 +1037,6 @@ export default function RegistrationLeadsSection() {
                           )}
                         </div>
                       )}
-
-                      {/* Dropdown to change or assign */}
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-bold uppercase text-slate-500">
-                          {isAssigned ? "Reassign or Change Staff" : "Assign to Staff Member"}
-                        </label>
-                        <select
-                          value={selectedLead.assignedStaffId || ""}
-                          onChange={(e) => handleAssignLead(selectedLead.id, e.target.value)}
-                          disabled={assigningLeadId === selectedLead.id}
-                          className="w-full p-2 rounded-xl text-xs font-semibold bg-white border border-indigo-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        >
-                          <option value="">-- Choose Staff Member --</option>
-                          {isAssigned && <option value="unassigned">-- Remove Assignment (Unassign) --</option>}
-                          {staffMembers.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name} ({s.email})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
                     </div>
                   </div>
 

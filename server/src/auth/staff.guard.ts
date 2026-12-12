@@ -110,6 +110,7 @@ export class StaffGuard implements CanActivate {
             'bank',
             'partner_bank',
             'it',
+            'caller',
         ];
 
         try {
