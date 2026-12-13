@@ -1170,7 +1170,7 @@ input[type="range"]::-moz-range-thumb:hover {
 }
 
 .premium-card:hover {
-  box-shadow: 
+  box-shadow:
     0 25px 50px rgba(139, 92, 246, 0.12),
     0 4px 12px rgba(0, 0, 0, 0.03),
     inset 0 0 0 1.5px rgba(255, 255, 255, 0.8);
@@ -1190,8 +1190,8 @@ input[type="range"]::-moz-range-thumb:hover {
   background: #FFFFFF;
   border: 1px solid var(--border-color);
   border-radius: 12px;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 
-              0 4px 12px -2px rgba(15, 23, 42, 0.03);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05),
+    0 4px 12px -2px rgba(15, 23, 42, 0.03);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1236,14 +1236,16 @@ input[type="range"]::-moz-range-thumb:hover {
 .table-header {
   padding: 20px 24px;
   border-bottom: 1px solid #f1f5f9;
-  background: #fafafc; /* Very subtle grey-purple tint */
+  background: #fafafc;
+  /* Very subtle grey-purple tint */
 }
 
 .table-header h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #1e1b4b; /* Deep purple/navy from the sidebar */
+  color: #1e1b4b;
+  /* Deep purple/navy from the sidebar */
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1283,8 +1285,9 @@ input[type="range"]::-moz-range-thumb:hover {
 
 /* Highlighted row for current grade (e.g., Grade C) */
 .premium-table tbody tr.active-row {
-  background-color: #fffaf5; 
-  border-left: 4px solid #f97316; /* Orange highlight indicator */
+  background-color: #fffaf5;
+  border-left: 4px solid #f97316;
+  /* Orange highlight indicator */
 }
 
 .premium-table tbody tr:last-child td {
@@ -1300,7 +1303,8 @@ input[type="range"]::-moz-range-thumb:hover {
 /* Status Badges */
 .badge {
   padding: 6px 12px;
-  border-radius: 8px; /* Slightly squared matching modern UI */
+  border-radius: 8px;
+  /* Slightly squared matching modern UI */
   font-weight: 700;
   font-size: 12px;
   display: inline-flex;
@@ -1309,21 +1313,66 @@ input[type="range"]::-moz-range-thumb:hover {
   min-width: 40px;
 }
 
-.badge-success { background-color: #dcfce7; color: #15803d; }
-.badge-warning { background-color: #fef3c7; color: #b45309; }
-.badge-alert { background-color: #ffedd5; color: #c2410c; box-shadow: 0 0 0 1px #fdba74 inset; }
-.badge-danger { background-color: #fee2e2; color: #b91c1c; }
-.badge-critical { background-color: #fecdd3; color: #be123c; }
+.badge-success {
+  background-color: #dcfce7;
+  color: #15803d;
+}
+
+.badge-warning {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.badge-alert {
+  background-color: #ffedd5;
+  color: #c2410c;
+  box-shadow: 0 0 0 1px #fdba74 inset;
+}
+
+.badge-danger {
+  background-color: #fee2e2;
+  color: #b91c1c;
+}
+
+.badge-critical {
+  background-color: #fecdd3;
+  color: #be123c;
+}
 
 /* Text Color Utilities */
-.text-success { color: #15803d; font-weight: 600; font-size: 13px; }
-.text-warning { color: #b45309; font-weight: 600; font-size: 13px; }
-.text-alert { color: #c2410c; font-weight: 600; font-size: 13px; }
-.text-danger { color: #b91c1c; font-weight: 600; font-size: 13px; }
-.text-critical { color: #be123c; font-weight: 600; font-size: 13px; }
+.text-success {
+  color: #15803d;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.text-warning {
+  color: #b45309;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.text-alert {
+  color: #c2410c;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.text-danger {
+  color: #b91c1c;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.text-critical {
+  color: #be123c;
+  font-weight: 600;
+  font-size: 13px;
+}
 
 /* ── Global Print Optimization & Viewport Reset for Staff & Reports ── */
 @media print {
+
   /* Hide dashboard navigation, sidebars, headers, floating widgets and utility buttons */
   aside,
   header,
@@ -1460,5 +1509,3 @@ a.blog-btn:active {
   background: linear-gradient(135deg, #0d213f 0%, #152e55 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
-
-
