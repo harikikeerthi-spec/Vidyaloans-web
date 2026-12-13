@@ -15,6 +15,7 @@ const allowedDevOrigins: string[] = [
 ];
 
 const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   // Fix: explicitly set Turbopack root to this directory so Next.js does not
   // incorrectly infer the parent Loan/ folder as the workspace root.

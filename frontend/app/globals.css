@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@source not "../.next";
+@source not "../.next-staging";
 
 /* ==========================================================================
    WCAG 2.1 & 2.4.7 Focus Visible & Keyboard Navigation Pass (PUB-033)
