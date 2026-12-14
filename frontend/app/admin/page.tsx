@@ -6451,30 +6451,6 @@ export default function AdminDashboardPage() {
                                                             type="text"
                                                             maxLength={30}
                                                             value={newUserQuery.lastName}
-                                                            required
-                                                            type="text"
-                                                            maxLength={30}
-                                                            value={newUserQuery.firstName}
-                                                            onChange={e => setNewUserQuery({ ...newUserQuery, firstName: e.target.value.slice(0, 30) })}
-                                                            className="w-full h-[44px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
-                                                            placeholder="E.g. Hari"
-                                                        />
-                                                    </div>
-                                                    <div>
-                                                        <div className="flex items-center justify-between mb-1.5">
-                                                            <label htmlFor="create-user-last-name" className="text-[13px] font-medium text-[#1E293B]">
-                                                                Last Name <span className="text-[#4F46E5]">*</span>
-                                                            </label>
-                                                            <span className="text-[11px] text-[#94A3B8] tabular-nums">
-                                                                {(newUserQuery.lastName || "").length}/30
-                                                            </span>
-                                                        </div>
-                                                        <input
-                                                            id="create-user-last-name"
-                                                            required
-                                                            type="text"
-                                                            maxLength={30}
-                                                            value={newUserQuery.lastName}
                                                             onChange={e => setNewUserQuery({ ...newUserQuery, lastName: e.target.value.slice(0, 30) })}
                                                             className="w-full h-[44px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
                                                             placeholder="E.g. Kalyan"
@@ -6698,8 +6674,6 @@ export default function AdminDashboardPage() {
                                                                     type="text"
                                                                     value={newUserQuery.gstin || ""}
                                                                     onChange={e => setNewUserQuery({ ...newUserQuery, gstin: e.target.value.toUpperCase() })}
-                                                                    className="w-full min-h-[48px] px-4 py-3 bg-white border border-amber-300/80 rounded-xl text-sm font-medium uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-xs"
-                                                                    placeholder="22AAAAA0000A1Z5"
                                                                     className="w-full min-h-[48px] px-4 py-3 bg-white border border-amber-300/80 rounded-xl text-sm font-medium uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-xs"
                                                                     placeholder="22AAAAA0000A1Z5"
                                                                 />
