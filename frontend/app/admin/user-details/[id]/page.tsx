@@ -1,18 +1,19 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef, use } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, useParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { adminApi, documentApi, referenceApi, mailApi } from "@/lib/api";
 import { format } from "date-fns";
 
-export default function AdminUserDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function AdminUserDetailPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const routeParams = useParams<{ id: string }>();
     const requestedTab = searchParams?.get("tab") as "activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch" | null;
     const { user } = useAuth();
-    const { id: userId } = use(params);
+    const userId = typeof routeParams?.id === "string" ? routeParams.id : Array.isArray(routeParams?.id) ? routeParams.id[0] : "";
 
     const [loading, setLoading] = useState(true);
     const [userData, setUserData] = useState<any>(null);
@@ -631,7 +632,7 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                 title="Back to User Management"
                                 aria-label="Back to User Management"
                             >
-                                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                                <span className="material-symbols-outlined text-[18px] pointer-events-none select-none">arrow_back</span>
                             </button>
                             <div className="w-12 h-12 rounded-full bg-[#EEF2FF] text-[#4F46E5] border-2 border-[#E0E7FF] flex items-center justify-center text-base font-bold shrink-0">
                                 {(userData.firstName?.[0] || "U").toUpperCase()}{(userData.lastName?.[0] || "").toUpperCase()}
