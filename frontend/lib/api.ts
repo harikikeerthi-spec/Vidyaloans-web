@@ -1451,6 +1451,11 @@ export const adminApi = {
 
     getUserStats: () =>
         apiFetch(HttpApiPaths.admin.usersStats()),
+    globalSearch: (q: string) =>
+        apiFetch<{
+            success: boolean;
+            data: { students: any[]; staff: any[]; applications: any[] };
+        }>(`${API_URL}/users/admin/global-search?q=${encodeURIComponent(q)}`),
 
     // Users
     getUsers: (limit = 30, offset = 0, search = "", role = "") =>

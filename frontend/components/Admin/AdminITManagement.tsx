@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { itApi } from "@/lib/api";
 import { format } from "date-fns";
+import { Trash2 } from "lucide-react";
 
 interface ITUser {
     id: string;
@@ -405,10 +406,10 @@ export default function AdminITManagement() {
                                                 </button>
                                                 <button
                                                     onClick={() => handleDeleteUser(user)}
-                                                    className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs transition-all"
+                                                    className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                                                     title="Revoke IT access"
                                                 >
-                                                    <span className="material-symbols-outlined text-[16px]">delete</span>
+                                                    <Trash2 className="w-4 h-4" />
                                                 </button>
                                             </div>
                                         </td>
@@ -616,11 +617,10 @@ export default function AdminITManagement() {
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopyPassword(viewPlainPassword)}
-                                                className={`px-3 py-3 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                                                    copiedPassword
-                                                        ? "bg-emerald-50 border-emerald-300 text-emerald-700"
-                                                        : "bg-white border-slate-200 hover:bg-slate-50 text-slate-700"
-                                                }`}
+                                                className={`px-3 py-3 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${copiedPassword
+                                                    ? "bg-emerald-50 border-emerald-300 text-emerald-700"
+                                                    : "bg-white border-slate-200 hover:bg-slate-50 text-slate-700"
+                                                    }`}
                                                 title="Copy password to clipboard"
                                             >
                                                 <span className="material-symbols-outlined text-base">

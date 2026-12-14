@@ -29,7 +29,8 @@ import {
     AlertTriangle,
     Info,
     CheckCircle,
-    ChevronDown
+    ChevronDown,
+    Trash2
 } from 'lucide-react';
 
 // ─── Application Progress & Helpers ──────────────────────────────────────────────
@@ -230,8 +231,8 @@ const AnnouncementItem = ({ ann, onDelete }: { ann: any; onDelete: (id: string) 
                 <span className={`text-[9px] font-medium px-2 py-0.5 rounded ${ann.target === 'all' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>
                     Target: {ann.target === 'all' ? 'System-wide' : ann.target}
                 </span>
-                <button onClick={() => onDelete(ann.id)} className="opacity-0 group-hover:opacity-100 p-1 text-rose-400 hover:text-rose-600 rounded transition-all">
-                    <span className="material-symbols-outlined text-[14px]">delete</span>
+                <button onClick={() => onDelete(ann.id)} className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-all cursor-pointer" title="Delete">
+                    <Trash2 className="w-4 h-4" />
                 </button>
             </div>
         </div>
@@ -364,6 +365,12 @@ export default function AdminDashboardPage() {
     const [systemHealth, setSystemHealth] = useState<{ api: boolean; database: boolean; auth: boolean; publicApi: boolean } | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [lastSearchQuery, setLastSearchQuery] = useState("");
+    const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+    const [globalSearchResults, setGlobalSearchResults] = useState<{ students: any[]; staff: any[]; applications: any[] }>({ students: [], staff: [], applications: [] });
+    const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
+    const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+    const globalSearchRef = useRef<HTMLDivElement>(null);
+    const globalSearchInputRef = useRef<HTMLInputElement>(null);
     const [filterStatus, setFilterStatus] = useState("all");
     const [filterBank, setFilterBank] = useState("all");
     const [filterLoanType, setFilterLoanType] = useState("all");
@@ -1141,6 +1148,60 @@ export default function AdminDashboardPage() {
             if (!isSilent) setLoading(false);
         }
     }, [activeSection, filterStatus, filterBank, filterLoanType, filterStage, filterFromDate, filterToDate, lastSearchQuery, filterBlogTime, currentPage, roleFilter]);
+
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (globalSearchRef.current && !globalSearchRef.current.contains(e.target as Node)) {
+                setGlobalSearchOpen(false);
+            }
+        };
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                globalSearchInputRef.current?.focus();
+                setGlobalSearchOpen(true);
+            } else if (e.key === 'Escape') {
+                setGlobalSearchOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, []);
+
+    useEffect(() => {
+        const q = globalSearchQuery.trim();
+        if (q.length < 2) {
+            setGlobalSearchResults({ students: [], staff: [], applications: [] });
+            setGlobalSearchLoading(false);
+            return;
+        }
+        let cancelled = false;
+        setGlobalSearchLoading(true);
+        const timer = setTimeout(async () => {
+            try {
+                const res = await adminApi.globalSearch(q);
+                if (!cancelled && res?.success && res?.data) {
+                    setGlobalSearchResults({
+                        students: res.data.students || [],
+                        staff: res.data.staff || [],
+                        applications: res.data.applications || [],
+                    });
+                }
+            } catch (err) {
+                console.error("Global search failed:", err);
+            } finally {
+                if (!cancelled) setGlobalSearchLoading(false);
+            }
+        }, 250);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [globalSearchQuery]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -2542,16 +2603,229 @@ export default function AdminDashboardPage() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <div className="relative hidden md:block">
-                            <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[16px]" aria-hidden="true">search</span>
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                placeholder="Search..."
-                                aria-label="Search"
-                                className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded text-[12px] focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 w-56 transition-all text-slate-700 placeholder:text-slate-400"
-                            />
+                        <div ref={globalSearchRef} className="relative">
+                            <div className="relative">
+                                <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[16px]" aria-hidden="true">search</span>
+                                <input
+                                    ref={globalSearchInputRef}
+                                    type="text"
+                                    value={globalSearchQuery}
+                                    onFocus={() => setGlobalSearchOpen(true)}
+                                    onChange={e => {
+                                        setGlobalSearchQuery(e.target.value);
+                                        setGlobalSearchOpen(true);
+                                    }}
+                                    placeholder="Search student, ID, staff, app ID... (Ctrl+K)"
+                                    aria-label="Global search"
+                                    className="pl-8 pr-14 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[12px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white w-48 sm:w-64 lg:w-80 transition-all text-slate-700 placeholder:text-slate-400"
+                                />
+                                {globalSearchQuery ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setGlobalSearchQuery("");
+                                            setGlobalSearchResults({ students: [], staff: [], applications: [] });
+                                        }}
+                                        aria-label="Clear search"
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                                    >
+                                        <span className="material-symbols-outlined text-[15px]">close</span>
+                                    </button>
+                                ) : (
+                                    <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium text-slate-400 bg-white border border-slate-200 rounded absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
+                                        ⌘K
+                                    </kbd>
+                                )}
+                            </div>
+
+                            {globalSearchOpen && globalSearchQuery.trim().length >= 2 && (
+                                <div className="absolute right-0 top-full mt-1.5 w-[340px] sm:w-[440px] max-h-[75vh] overflow-y-auto bg-white rounded-xl shadow-xl border border-slate-200 z-50 divide-y divide-slate-100">
+                                    {globalSearchLoading ? (
+                                        <div className="p-6 text-center text-slate-400 text-xs flex items-center justify-center gap-2">
+                                            <span className="w-4 h-4 border-2 border-indigo-500/30 border-t-indigo-600 rounded-full animate-spin" />
+                                            Searching students, staff &amp; applications...
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {globalSearchResults.students.length === 0 &&
+                                             globalSearchResults.staff.length === 0 &&
+                                             globalSearchResults.applications.length === 0 ? (
+                                                <div className="p-6 text-center text-slate-400 text-xs">
+                                                    No matching students, staff, or applications found for &ldquo;{globalSearchQuery.trim()}&rdquo;.
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    {globalSearchResults.students.length > 0 && (
+                                                        <div className="p-2">
+                                                            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                                                                <span>Students ({globalSearchResults.students.length})</span>
+                                                            </div>
+                                                            <div className="space-y-0.5">
+                                                                {globalSearchResults.students.map((st: any) => {
+                                                                    const fullName = `${st.firstName || ''} ${st.lastName || ''}`.trim() || st.email || 'Student';
+                                                                    return (
+                                                                        <div
+                                                                            key={st.id}
+                                                                            onClick={() => {
+                                                                                setGlobalSearchOpen(false);
+                                                                                handleViewUserProfile(st);
+                                                                            }}
+                                                                            className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-indigo-50/70 cursor-pointer transition-colors group"
+                                                                        >
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <div className="flex items-center gap-2">
+                                                                                    <span className="text-[12px] font-semibold text-slate-800 truncate">{fullName}</span>
+                                                                                    {st.studentId && (
+                                                                                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-mono font-medium shrink-0">
+                                                                                            {st.studentId}
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                                <div className="text-[11px] text-slate-500 truncate">
+                                                                                    {st.email}{st.phoneNumber || st.mobile ? ` · ${st.phoneNumber || st.mobile}` : ''}
+                                                                                </div>
+                                                                            </div>
+                                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        setGlobalSearchOpen(false);
+                                                                                        router.push(`/admin/user-details/${st.id}?tab=activity`);
+                                                                                    }}
+                                                                                    className="px-2 py-1 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded hover:bg-slate-800 hover:text-white transition-colors"
+                                                                                    title="View Account Activity"
+                                                                                >
+                                                                                    Activity
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        setGlobalSearchOpen(false);
+                                                                                        router.push(`/admin/user-details/${st.id}`);
+                                                                                    }}
+                                                                                    className="px-2 py-1 text-[10px] font-medium text-indigo-600 bg-white border border-indigo-200 rounded hover:bg-indigo-600 hover:text-white transition-colors"
+                                                                                    title="Open full student details page"
+                                                                                >
+                                                                                    Full Page
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {globalSearchResults.staff.length > 0 && (
+                                                        <div className="p-2">
+                                                            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                                Staff &amp; Team ({globalSearchResults.staff.length})
+                                                            </div>
+                                                            <div className="space-y-0.5">
+                                                                {globalSearchResults.staff.map((member: any) => {
+                                                                    const fullName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || member.staffProfile?.fullName || member.email || 'Staff';
+                                                                    return (
+                                                                        <div
+                                                                            key={member.id}
+                                                                            onClick={() => {
+                                                                                setGlobalSearchOpen(false);
+                                                                                router.push(`/admin/user-details/${member.id}`);
+                                                                            }}
+                                                                            className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-emerald-50/70 cursor-pointer transition-colors"
+                                                                        >
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <div className="flex items-center gap-2">
+                                                                                    <span className="text-[12px] font-semibold text-slate-800 truncate">{fullName}</span>
+                                                                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold uppercase shrink-0">
+                                                                                        {member.role || 'staff'}
+                                                                                    </span>
+                                                                                    {member.staffId && (
+                                                                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-mono shrink-0">
+                                                                                            {member.staffId}
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                                <div className="text-[11px] text-slate-500 truncate">
+                                                                                    {member.email}{member.officeLocation ? ` · ${member.officeLocation}` : ''}
+                                                                                </div>
+                                                                            </div>
+                                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        setGlobalSearchOpen(false);
+                                                                                        router.push(`/admin/user-details/${member.id}?tab=activity`);
+                                                                                    }}
+                                                                                    className="px-2 py-1 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded hover:bg-slate-800 hover:text-white transition-colors"
+                                                                                    title="View Account Activity"
+                                                                                >
+                                                                                    Activity
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        setGlobalSearchOpen(false);
+                                                                                        handleViewUserProfile(member);
+                                                                                    }}
+                                                                                    className="px-2 py-1 text-[10px] font-medium text-emerald-700 bg-white border border-emerald-200 rounded hover:bg-emerald-600 hover:text-white transition-colors"
+                                                                                >
+                                                                                    Quick View
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {globalSearchResults.applications.length > 0 && (
+                                                        <div className="p-2">
+                                                            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                                Applications ({globalSearchResults.applications.length})
+                                                            </div>
+                                                            <div className="space-y-0.5">
+                                                                {globalSearchResults.applications.map((app: any) => {
+                                                                    const applicantName = `${app.firstName || ''} ${app.lastName || ''}`.trim() || app.email || 'Applicant';
+                                                                    return (
+                                                                        <div
+                                                                            key={app.id}
+                                                                            onClick={() => {
+                                                                                setGlobalSearchOpen(false);
+                                                                                setSelectedApp(app);
+                                                                            }}
+                                                                            className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-amber-50/70 cursor-pointer transition-colors"
+                                                                        >
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <div className="flex items-center gap-2">
+                                                                                    <span className="text-[12px] font-semibold text-slate-800 truncate">{applicantName}</span>
+                                                                                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-mono font-medium shrink-0">
+                                                                                        {app.applicationNumber || app.id?.slice(0, 8)}
+                                                                                    </span>
+                                                                                </div>
+                                                                                <div className="text-[11px] text-slate-500 truncate">
+                                                                                    {app.bank || 'Any Bank'} · {app.loanType || 'Loan'} · ₹{Number(app.amount || 0).toLocaleString('en-IN')}
+                                                                                </div>
+                                                                            </div>
+                                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 capitalize shrink-0">
+                                                                                {(app.status || 'pending').replace(/_/g, ' ')}
+                                                                            </span>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="relative">
@@ -3162,8 +3436,8 @@ export default function AdminDashboardPage() {
                                             </div>
                                             <div className="flex gap-2">
                                                 <button onClick={() => window.open(resource.fileUrl || resource.downloadUrl, '_blank')} className="flex-1 px-3 py-1.5 rounded bg-white border border-slate-200 text-slate-700 text-[10px] font-semibold hover:bg-slate-50 transition-colors shadow-sm">Access</button>
-                                                <button onClick={() => handleDeleteResource(resource.id)} className="w-8 h-8 flex items-center justify-center rounded border border-rose-100 text-rose-600 hover:bg-rose-50 transition-colors">
-                                                    <span className="material-symbols-outlined text-[16px]">delete</span>
+                                                <button onClick={() => handleDeleteResource(resource.id)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer" title="Delete Resource">
+                                                    <Trash2 className="w-4 h-4" />
                                                 </button>
                                             </div>
                                         </div>
@@ -3471,7 +3745,7 @@ export default function AdminDashboardPage() {
                                                     className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded text-[10px] font-semibold uppercase tracking-wider cursor-pointer shadow-xs transition-all flex items-center gap-1"
                                                     title="Delete selected users"
                                                 >
-                                                    <span className="material-symbols-outlined text-[13px]">delete</span>
+                                                    <Trash2 className="w-3.5 h-3.5" />
                                                     {bulkUserActionLoading ? "Working..." : "Delete"}
                                                 </button>
                                                 <button
@@ -3564,18 +3838,18 @@ export default function AdminDashboardPage() {
                                                                             {(["user", "student", ""].includes((item.role || "").toLowerCase())) && (
                                                                                 item.isRegistered ? (
                                                                                     <span
-                                                                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-bold bg-emerald-50 text-emerald-700 "
                                                                                         title="Registered — Email OTP verified"
                                                                                     >
                                                                                         <span className="material-symbols-outlined text-[11px] text-emerald-600">check_circle</span>
-                                                                                        Registered
+
                                                                                     </span>
                                                                                 ) : (
                                                                                     <span
                                                                                         className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
                                                                                         title="Not registered via OTP verification"
                                                                                     >
-                                                                                        Not Registered
+
                                                                                     </span>
                                                                                 )
                                                                             )}
@@ -3756,16 +4030,16 @@ export default function AdminDashboardPage() {
                                                             <td className="px-5 py-3 text-[11px] font-medium text-slate-500 tabular-nums">
                                                                 <div className="flex flex-col gap-1">
                                                                     <span>{item.createdAt ? format(new Date(item.createdAt), 'MMM d, yyyy') : '—'}</span>
-                                                                    {(["user", "student", ""].includes((item.role || "").toLowerCase())) && (
+                                                                    {/* {(["user", "student", ""].includes((item.role || "").toLowerCase())) && (
                                                                         <div className="flex items-center gap-1.5 flex-wrap">
                                                                             {item.isRegistered ? (
                                                                                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                                                                     <span className="material-symbols-outlined text-[11px] text-emerald-600">check_circle</span>
-                                                                                    Registered
+
                                                                                 </span>
                                                                             ) : (
                                                                                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                                                                    Not Registered
+
                                                                                 </span>
                                                                             )}
                                                                             {item.registrationSource && item.registrationSource !== 'unknown' && (
@@ -3774,7 +4048,7 @@ export default function AdminDashboardPage() {
                                                                                 </span>
                                                                             )}
                                                                         </div>
-                                                                    )}
+                                                                    )} */}
                                                                 </div>
                                                             </td>
                                                             <td className="px-5 py-3">
@@ -3799,16 +4073,15 @@ export default function AdminDashboardPage() {
                                                             </td>
                                                             <td className="px-5 py-3 text-right">
                                                                 <div className="flex gap-1.5 items-center justify-end">
-                                                                    {(activeSection === "users_students" || activeSection === "users") && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => router.push(`/admin/user-details/${item.id}`)}
-                                                                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
-                                                                            title="View Account Activity"
-                                                                        >
-                                                                            Account Activity
-                                                                        </button>
-                                                                    )}
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => router.push(`/admin/user-details/${item.id}?tab=activity`)}
+                                                                        className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+                                                                        title="View Dynamic Account Activity"
+                                                                    >
+                                                                        <span className="material-symbols-outlined text-[13px]">history</span>
+                                                                        Account Activity
+                                                                    </button>
                                                                     <div className="flex gap-1 justify-end">
                                                                         {/* <button
                                                                         type="button"
@@ -3827,10 +4100,10 @@ export default function AdminDashboardPage() {
                                                                         </button>
                                                                         <button
                                                                             onClick={() => handleDeleteUser(item.id, `${item.firstName} ${item.lastName}`)}
-                                                                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-all border border-transparent hover:border-rose-100 cursor-pointer"
+                                                                            className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                                                                             title="Delete User"
                                                                         >
-                                                                            <span className="material-symbols-outlined text-[16px]">delete</span>
+                                                                            <Trash2 className="w-4 h-4" />
                                                                         </button>
                                                                     </div>
                                                                 </div>
@@ -6178,6 +6451,30 @@ export default function AdminDashboardPage() {
                                                             type="text"
                                                             maxLength={30}
                                                             value={newUserQuery.lastName}
+                                                            required
+                                                            type="text"
+                                                            maxLength={30}
+                                                            value={newUserQuery.firstName}
+                                                            onChange={e => setNewUserQuery({ ...newUserQuery, firstName: e.target.value.slice(0, 30) })}
+                                                            className="w-full h-[44px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
+                                                            placeholder="E.g. Hari"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <div className="flex items-center justify-between mb-1.5">
+                                                            <label htmlFor="create-user-last-name" className="text-[13px] font-medium text-[#1E293B]">
+                                                                Last Name <span className="text-[#4F46E5]">*</span>
+                                                            </label>
+                                                            <span className="text-[11px] text-[#94A3B8] tabular-nums">
+                                                                {(newUserQuery.lastName || "").length}/30
+                                                            </span>
+                                                        </div>
+                                                        <input
+                                                            id="create-user-last-name"
+                                                            required
+                                                            type="text"
+                                                            maxLength={30}
+                                                            value={newUserQuery.lastName}
                                                             onChange={e => setNewUserQuery({ ...newUserQuery, lastName: e.target.value.slice(0, 30) })}
                                                             className="w-full h-[44px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-sm font-medium text-[#1E293B] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#3730A3] focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)] transition-all placeholder:text-slate-400"
                                                             placeholder="E.g. Kalyan"
@@ -6401,6 +6698,8 @@ export default function AdminDashboardPage() {
                                                                     type="text"
                                                                     value={newUserQuery.gstin || ""}
                                                                     onChange={e => setNewUserQuery({ ...newUserQuery, gstin: e.target.value.toUpperCase() })}
+                                                                    className="w-full min-h-[48px] px-4 py-3 bg-white border border-amber-300/80 rounded-xl text-sm font-medium uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-xs"
+                                                                    placeholder="22AAAAA0000A1Z5"
                                                                     className="w-full min-h-[48px] px-4 py-3 bg-white border border-amber-300/80 rounded-xl text-sm font-medium uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-xs"
                                                                     placeholder="22AAAAA0000A1Z5"
                                                                 />
@@ -7032,10 +7331,10 @@ export default function AdminDashboardPage() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleDeleteOffice(off.id, off.name)}
-                                                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                                            className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                                                             title="Delete office"
                                                         >
-                                                            <span className="material-symbols-outlined text-[16px]">delete</span>
+                                                            <Trash2 className="w-4 h-4" />
                                                         </button>
                                                     </div>
                                                 ))}

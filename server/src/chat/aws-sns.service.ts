@@ -14,6 +14,9 @@ export class AwsSnsService {
   private snsClient: SNSClient | null = null;
   private readonly senderId: string;
   private readonly defaultTopicArn: string;
+  private readonly entityId: string;
+  private readonly templateId: string;
+  private readonly allowMockFallback: boolean;
 
   constructor(private readonly configService: ConfigService) {
     const region =
@@ -31,6 +34,11 @@ export class AwsSnsService {
 
     this.senderId = this.configService.get<string>('AWS_SNS_SENDER_ID') || 'VIDYALN';
     this.defaultTopicArn = this.configService.get<string>('AWS_SNS_TOPIC_ARN') || '';
+    this.entityId = this.configService.get<string>('AWS_SNS_ENTITY_ID') || '';
+    this.templateId = this.configService.get<string>('AWS_SNS_TEMPLATE_ID') || '';
+    this.allowMockFallback =
+      this.configService.get<string>('AWS_SNS_MOCK_FALLBACK') === 'true' &&
+      process.env.NODE_ENV !== 'production';
 
     if (accessKeyId && secretAccessKey && !accessKeyId.startsWith('your_')) {
       try {
@@ -69,19 +77,34 @@ export class AwsSnsService {
 
     if (this.snsClient) {
       try {
+        const messageAttributes: Record<string, { DataType: string; StringValue: string }> = {
+          'AWS.SNS.SMS.SMSType': {
+            DataType: 'String',
+            StringValue: 'Transactional',
+          },
+          'AWS.SNS.SMS.SenderId': {
+            DataType: 'String',
+            StringValue: this.senderId,
+          },
+        };
+
+        if (this.entityId) {
+          messageAttributes['AWS.SNS.SMS.EntityId'] = {
+            DataType: 'String',
+            StringValue: this.entityId,
+          };
+        }
+        if (this.templateId) {
+          messageAttributes['AWS.SNS.SMS.TemplateId'] = {
+            DataType: 'String',
+            StringValue: this.templateId,
+          };
+        }
+
         const command = new PublishCommand({
           PhoneNumber: formattedPhone,
           Message: message,
-          MessageAttributes: {
-            'AWS.SNS.SMS.SMSType': {
-              DataType: 'String',
-              StringValue: 'Transactional',
-            },
-            'AWS.MM.SMS.SenderId': {
-              DataType: 'String',
-              StringValue: this.senderId,
-            },
-          },
+          MessageAttributes: messageAttributes,
         });
 
         const response = await this.snsClient.send(command);
@@ -94,7 +117,7 @@ export class AwsSnsService {
         };
       } catch (err: any) {
         this.logger.error(`[AWS SNS SMS Error] Failed to send SMS to ${formattedPhone}: ${err?.message}`);
-        if (process.env.NODE_ENV !== 'production') {
+        if (this.allowMockFallback) {
           this.logger.warn(
             `[MOCK AWS SNS SMS FALLBACK] Dev mode active — falling back to mock SMS for ${formattedPhone}: "${message}"`,
           );

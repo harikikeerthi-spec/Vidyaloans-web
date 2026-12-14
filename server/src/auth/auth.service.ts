@@ -1946,14 +1946,16 @@ export class AuthService {
       attempts: 0,
     });
 
-    if (process.env.NODE_ENV !== 'production') {
-      console.log('====================================================');
-      console.log(`🔑 [DEV MODE] Mobile OTP for ${normalizedPhone}: >>> ${otp} <<<`);
-      console.log('====================================================');
-    }
-
     const smsMessage = `Your VidyaLoans verification OTP is ${otp}. Valid for 10 minutes. Do not share this code with anyone.`;
-    const result = await this.awsSnsService.sendSMS(normalizedPhone, smsMessage);
+    let result;
+    try {
+      result = await this.awsSnsService.sendSMS(normalizedPhone, smsMessage);
+    } catch (err: any) {
+      this.phoneOtps.delete(key);
+      throw new BadRequestException(
+        err?.message ? `Failed to send SMS OTP: ${err.message}` : 'Failed to send SMS OTP.',
+      );
+    }
 
     return {
       success: true,
@@ -1962,7 +1964,6 @@ export class AuthService {
       message: result.status === 'mocked'
         ? 'OTP generated (SMS mock mode active in dev).'
         : 'OTP sent to your mobile number.',
-      ...(process.env.NODE_ENV === 'development' ? { otp } : {}),
     };
   }
 

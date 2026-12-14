@@ -16,229 +16,45 @@ export interface RenderOtpEmailTemplateOptions {
 
 /**
  * Renders the official VidyaLoans OTP verification email HTML template.
- * Features dark slate OTP hero card, individual digit boxes, soft sky-blue copy pill,
- * Schema.org JSON-LD EmailMessage action markup for Gmail, and responsive table layout.
+ * Uses a clean, single-mention layout so Gmail's built-in OTP parser
+ * automatically generates the native "Code Requested" card at the top.
  */
 export function renderOtpEmailTemplate(options: RenderOtpEmailTemplateOptions): string {
   const {
     userName,
     otpCode,
-    email,
-    portal,
     brandName = 'VidyaLoans',
     expiryMinutes = 2,
-    websiteUrl = 'https://vidyaloans.in',
     customMessage,
-    directLoginUrl,
   } = options;
 
   const cleanOtp = String(otpCode || '').trim();
-  const digits = cleanOtp.padStart(6, '0').slice(0, 6).split('');
-  const d1 = digits[0] || '';
-  const d2 = digits[1] || '';
-  const d3 = digits[2] || '';
-  const d4 = digits[3] || '';
-  const d5 = digits[4] || '';
-  const d6 = digits[5] || '';
-
-  const resolvedLoginUrl = directLoginUrl || (
-    portal === 'admin' ? `${websiteUrl}/admin/login?otp=${cleanOtp}${email ? `&email=${encodeURIComponent(email)}` : ''}` :
-    portal === 'staff' ? `${websiteUrl}/staff/login?otp=${cleanOtp}${email ? `&email=${encodeURIComponent(email)}` : ''}` :
-    portal === 'bank' ? `${websiteUrl}/bank/login?otp=${cleanOtp}${email ? `&email=${encodeURIComponent(email)}` : ''}` :
-    portal === 'agent' ? `${websiteUrl}/agent/login?otp=${cleanOtp}${email ? `&email=${encodeURIComponent(email)}` : ''}` :
-    `${websiteUrl}/login?otp=${cleanOtp}${email ? `&email=${encodeURIComponent(email)}` : ''}`
-  );
+  const introHtml = customMessage
+    ? customMessage
+    : `Please use the verification code below to verify your ${brandName} account:`;
 
   return `<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="color-scheme" content="light dark">
-  <meta name="supported-color-schemes" content="light dark">
-  <title>Your verification code: ${cleanOtp}</title>
-
-  <!-- Gmail Inbox OTP Metadata -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "EmailMessage",
-    "description": "Your verification code is ${cleanOtp}"
-  }
-  </script>
-
-  <style type="text/css">
-    body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
-    table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
-    body {
-      margin: 0;
-      padding: 0;
-      width: 100% !important;
-      background-color: #f4f6f8;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    }
-
-    @media only screen and (max-width: 480px) {
-      .email-container { width: 100% !important; padding: 18px 10px !important; }
-      .otp-card-cell { padding: 22px 10px 20px 10px !important; }
-      .digit-box { width: 42px !important; height: 50px !important; }
-      .digit-text { font-size: 32px !important; line-height: 50px !important; }
-      .digit-cell { padding: 0 2px !important; }
-    }
-  </style>
+  <title>Your ${brandName} verification code</title>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f6f8; margin: 0; padding: 0;">
+<body style="font-family: Arial, sans-serif; background-color: #f8fafc; padding: 24px; margin: 0; color: #1e293b;">
+  <div style="max-width: 480px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 32px; border: 1px solid #e2e8f0;">
+    <h2 style="margin: 0 0 16px; font-size: 20px; color: #0f172a;">${brandName}</h2>
+    <p style="margin: 0 0 16px; font-size: 15px;">Hi ${userName},</p>
+    <p style="margin: 0 0 20px; font-size: 15px;">${introHtml}</p>
 
-  <!-- Hidden Inbox Preheader Snippet -->
-  <div style="display: none; font-size: 1px; color: #ffffff; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
-    Your verification code: ${cleanOtp}. Copy code: ${cleanOtp}
+    <div style="background: #f1f5f9; border-radius: 8px; padding: 16px; text-align: center; margin-bottom: 20px;">
+      <span style="font-size: 28px; font-weight: 700; letter-spacing: 6px; color: #0f172a;">${cleanOtp}</span>
+    </div>
+
+    <p style="margin: 0 0 20px; font-size: 13px; color: #64748b;">
+      This code expires in ${expiryMinutes} minutes. Never share your OTP with anyone.
+    </p>
+    <p style="margin: 0; font-size: 14px; color: #334155;">Regards,<br><strong>Team ${brandName}</strong></p>
   </div>
-
-  <!-- Outer Canvas -->
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f4f6f8; margin: 0; padding: 36px 12px;">
-    <tr>
-      <td align="center">
-
-        <!-- Main White Card -->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-container" style="max-width: 520px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);">
-          <tr>
-            <td style="padding: 32px 28px; background-color: #ffffff;">
-
-              <!-- 1. DARK SLATE OTP HERO CARD -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 440px; margin: 0 auto 32px auto; background-color: #303B3D; border-radius: 22px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.18);">
-                <tr>
-                  <td align="center" class="otp-card-cell" style="padding: 28px 20px 26px 20px; text-align: center; background-color: #303B3D; border-radius: 22px;">
-
-                    <!-- Card Title -->
-                    <div style="font-size: 15px; font-weight: 600; color: #D1D9DB; letter-spacing: 0.3px; margin: 0 0 20px 0; text-align: center;">
-                      Code Requested
-                    </div>
-
-                    <!-- 6 Individual Digit Tiles -->
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 0 auto 22px auto;">
-                      <tr>
-                        <!-- Digit 1 -->
-                        <td align="center" valign="middle" class="digit-cell" style="padding: 0 3px;">
-                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                              <td align="center" valign="middle" width="46" height="56" bgcolor="#101C1E" class="digit-box" style="width: 46px; height: 56px; background-color: #101C1E; border-radius: 10px; text-align: center; vertical-align: middle; border: 1px solid rgba(255,255,255,0.06);">
-                                <span class="digit-text" style="font-size: 38px; font-weight: 800; color: #FFFFFF; line-height: 56px; display: block; user-select: all; -webkit-user-select: all;">${d1}</span>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                        <!-- Digit 2 -->
-                        <td align="center" valign="middle" class="digit-cell" style="padding: 0 3px;">
-                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                              <td align="center" valign="middle" width="46" height="56" bgcolor="#101C1E" class="digit-box" style="width: 46px; height: 56px; background-color: #101C1E; border-radius: 10px; text-align: center; vertical-align: middle; border: 1px solid rgba(255,255,255,0.06);">
-                                <span class="digit-text" style="font-size: 38px; font-weight: 800; color: #FFFFFF; line-height: 56px; display: block; user-select: all; -webkit-user-select: all;">${d2}</span>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                        <!-- Digit 3 -->
-                        <td align="center" valign="middle" class="digit-cell" style="padding: 0 3px;">
-                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                              <td align="center" valign="middle" width="46" height="56" bgcolor="#101C1E" class="digit-box" style="width: 46px; height: 56px; background-color: #101C1E; border-radius: 10px; text-align: center; vertical-align: middle; border: 1px solid rgba(255,255,255,0.06);">
-                                <span class="digit-text" style="font-size: 38px; font-weight: 800; color: #FFFFFF; line-height: 56px; display: block; user-select: all; -webkit-user-select: all;">${d3}</span>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                        <!-- Digit 4 -->
-                        <td align="center" valign="middle" class="digit-cell" style="padding: 0 3px;">
-                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                              <td align="center" valign="middle" width="46" height="56" bgcolor="#101C1E" class="digit-box" style="width: 46px; height: 56px; background-color: #101C1E; border-radius: 10px; text-align: center; vertical-align: middle; border: 1px solid rgba(255,255,255,0.06);">
-                                <span class="digit-text" style="font-size: 38px; font-weight: 800; color: #FFFFFF; line-height: 56px; display: block; user-select: all; -webkit-user-select: all;">${d4}</span>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                        <!-- Digit 5 -->
-                        <td align="center" valign="middle" class="digit-cell" style="padding: 0 3px;">
-                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                              <td align="center" valign="middle" width="46" height="56" bgcolor="#101C1E" class="digit-box" style="width: 46px; height: 56px; background-color: #101C1E; border-radius: 10px; text-align: center; vertical-align: middle; border: 1px solid rgba(255,255,255,0.06);">
-                                <span class="digit-text" style="font-size: 38px; font-weight: 800; color: #FFFFFF; line-height: 56px; display: block; user-select: all; -webkit-user-select: all;">${d5}</span>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                        <!-- Digit 6 -->
-                        <td align="center" valign="middle" class="digit-cell" style="padding: 0 3px;">
-                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                              <td align="center" valign="middle" width="46" height="56" bgcolor="#101C1E" class="digit-box" style="width: 46px; height: 56px; background-color: #101C1E; border-radius: 10px; text-align: center; vertical-align: middle; border: 1px solid rgba(255,255,255,0.06);">
-                                <span class="digit-text" style="font-size: 38px; font-weight: 800; color: #FFFFFF; line-height: 56px; display: block; user-select: all; -webkit-user-select: all;">${d6}</span>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                      </tr>
-                    </table>
-
-                    <!-- Copy Code Pill Element (No navigation / 1-click select) -->
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 0 auto;">
-                      <tr>
-                        <td align="center" bgcolor="#A9D6E7" style="background-color: #A9D6E7; border-radius: 20px; padding: 10px 24px;">
-                          <span style="font-size: 14px; font-weight: 700; color: #0A2540; display: inline-block; letter-spacing: 0.3px; user-select: all; -webkit-user-select: all; -moz-user-select: all;">
-                            <span style="user-select: none; -webkit-user-select: none; -moz-user-select: none;">Copy code: </span><span style="font-family: 'SFMono-Regular', Consolas, Menlo, Monaco, monospace; font-size: 16px; font-weight: 800; letter-spacing: 2px; user-select: all; -webkit-user-select: all; -moz-user-select: all;">${cleanOtp}</span>
-                          </span>
-                        </td>
-                      </tr>
-                    </table>
-
-                  </td>
-                </tr>
-              </table>
-
-              <!-- 2. GREETING & BODY COPY -->
-              <p style="margin: 0 0 14px 0; font-size: 16px; font-weight: 600; color: #1E293B; line-height: 1.5;">
-                Hi ${userName},
-              </p>
-
-              ${customMessage ? `<p style="margin: 0 0 20px 0; font-size: 15px; color: #475569; line-height: 1.6;">${customMessage}</p>` : `
-              <p style="margin: 0 0 14px 0; font-size: 15px; color: #475569; line-height: 1.6;">
-                Here's your OTP to verify your account: <strong style="color: #0F172A; font-family: 'SFMono-Regular', Consolas, Menlo, Monaco, monospace; font-size: 16px; letter-spacing: 1px;">${cleanOtp}</strong>
-              </p>
-              <p style="margin: 0 0 24px 0; font-size: 15px; color: #475569; line-height: 1.6;">
-                Enter it to continue.
-              </p>`}
-
-              <!-- 3. SECURITY NOTICE BOX -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 24px 0; background-color: #F8FAFC; border-left: 3px solid #303B3D; border-radius: 4px;">
-                <tr>
-                  <td style="padding: 12px 16px;">
-                    <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #475569;">
-                      <strong style="color: #1E293B;">Security Notice:</strong> This code expires in ${expiryMinutes} minutes. Never share your OTP with anyone. ${brandName} will never ask you to disclose this code.
-                    </p>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- 4. FOOTER -->
-              <div style="border-top: 1px solid #F1F5F9; padding-top: 18px; margin-top: 20px;">
-                <p style="margin: 0 0 4px 0; font-size: 13px; color: #64748B;">
-                  Regards,<br>
-                  <strong style="color: #1E293B;">Team ${brandName}</strong>
-                </p>
-                <p style="margin: 8px 0 0 0; font-size: 12px; color: #94A3B8;">
-                  &copy; 2026 ${brandName}. All rights reserved.
-                </p>
-              </div>
-
-            </td>
-          </tr>
-        </table>
-
-      </td>
-    </tr>
-  </table>
-
 </body>
 </html>`;
 }
@@ -326,8 +142,8 @@ export class EmailService {
   async sendEmailChangeOtp(email: string, otp: string, type: 'current' | 'new', otherEmail: string) {
     const isCurrent = type === 'current';
     const subject = isCurrent
-      ? `${otp} is your VidyaLoans email change security confirmation code`
-      : `${otp} is your VidyaLoans new email verification code`;
+      ? 'VidyaLoans email change security confirmation code'
+      : 'VidyaLoans new email verification code';
 
     const description = isCurrent
       ? `A request was made to change your VidyaLoans account email to <strong>${otherEmail}</strong>. If you made this request, enter this code to confirm.`
@@ -406,30 +222,18 @@ export class EmailService {
 
     const safeName = this.formatRecipientName(name, email);
     const cleanOtp = String(otp || '').trim();
-    const digits = cleanOtp.padStart(6, '0').slice(0, 6).split('');
-    const d1 = digits[0] || '';
-    const d2 = digits[1] || '';
-    const d3 = digits[2] || '';
-    const d4 = digits[3] || '';
-    const d5 = digits[4] || '';
-    const d6 = digits[5] || '';
 
-    // Subject optimized for Gmail & email clients OTP recognition
-    const subject = `Your verification code: ${cleanOtp}`;
+    // Clean subject without OTP so Gmail doesn't duplicate it above the body
+    const subject = 'Your VidyaLoans verification code';
 
-    // Plain text alternative with clear OTP positioning for client parsers & autofill
-    const text = `Code Requested
+    // Plain text alternative with a single clean OTP mention
+    const text = `Hi ${safeName},
+
+Please use the verification code below to verify your VidyaLoans account:
 
 ${cleanOtp}
 
-Copy code: ${cleanOtp}
-
-Hi ${safeName},
-
-Here's your OTP to verify your account: ${cleanOtp}
-Enter it to continue.
-
-Security Notice: This code expires in ${expiryMinutes} minutes. Never share your OTP with anyone. VidyaLoans will never ask you to disclose this code.
+This code expires in ${expiryMinutes} minutes. Never share your OTP with anyone.
 
 Regards,
 Team VidyaLoans

@@ -2,13 +2,15 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, use } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { adminApi, documentApi, referenceApi, mailApi } from "@/lib/api";
 import { format } from "date-fns";
 
 export default function AdminUserDetailPage({ params }: { params: Promise<{ id: string }> }) {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const requestedTab = searchParams?.get("tab") as "activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch" | null;
     const { user } = useAuth();
     const { id: userId } = use(params);
 
@@ -16,7 +18,7 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
     const [userData, setUserData] = useState<any>(null);
     const [userApplications, setUserApplications] = useState<any[]>([]);
     const [userDocuments, setUserDocuments] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<"activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch">("activity");
+    const [activeTab, setActiveTab] = useState<"activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch">(requestedTab || "activity");
     const [selectedApplication, setSelectedApplication] = useState<any>(null);
     const [activityData, setActivityData] = useState<any>(null);
     const [activityLoading, setActivityLoading] = useState(false);
@@ -77,6 +79,21 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const commandInputRef = useRef<HTMLInputElement>(null);
 
+    const reloadAccountActivity = useCallback(async (targetId: string) => {
+        if (!targetId) return;
+        setActivityLoading(true);
+        try {
+            const actRes: any = await adminApi.getUserActivity(targetId);
+            if (actRes?.success && actRes?.data) {
+                setActivityData(actRes.data);
+            }
+        } catch (err: any) {
+            console.warn("Could not load user activity:", err);
+        } finally {
+            setActivityLoading(false);
+        }
+    }, []);
+
     useEffect(() => {
         const fetchUserDetails = async () => {
             setLoading(true);
@@ -98,20 +115,12 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                 if (foundUser) {
                     setUserData(foundUser);
                     const rLower = (foundUser.role || "user").toLowerCase();
-                    if (rLower !== "user" && rLower !== "student") {
+                    if (!requestedTab && rLower !== "user" && rLower !== "student") {
                         setActiveTab("profile");
                     }
 
                     // Fetch unified 360° activity timeline
-                    setActivityLoading(true);
-                    adminApi.getUserActivity(foundUser.id || userId)
-                        .then((actRes: any) => {
-                            if (actRes?.success && actRes?.data) {
-                                setActivityData(actRes.data);
-                            }
-                        })
-                        .catch((err: any) => console.warn("Could not load user activity:", err))
-                        .finally(() => setActivityLoading(false));
+                    reloadAccountActivity(foundUser.id || userId);
 
                     const rawBank = (foundUser.bank || foundUser.partnerBank || foundUser.bankId || '').toString().trim();
                     const cleanBank = rawBank.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -591,10 +600,11 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
     // Unified tabs structure across Vidyaloans
     const tabs = isStaffUser ? [
         { id: "profile", label: "Staff Identity & Profile", icon: "badge" },
+        { id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline },
         { id: "applications", label: "Assigned Applications & Leads", icon: "assignment_ind", count: userApplications.length },
         { id: "branch", label: "Branch & Station", icon: "apartment" },
     ] : [
-        ...(isStudentOrUser ? [{ id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline }] : []),
+        { id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline },
         { id: "profile", label: "Profile Information", icon: "badge" },
         { id: "applications", label: "Applications", icon: "description", count: userApplications.length },
         { id: "documents", label: "Documents", icon: "folder", count: userDocuments.length },
@@ -851,6 +861,15 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                                             className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                         />
                                     </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => reloadAccountActivity(userData?.id || userId)}
+                                        disabled={activityLoading}
+                                        className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shrink-0"
+                                    >
+                                        <span className={`material-symbols-outlined text-[16px] ${activityLoading ? "animate-spin" : ""}`}>refresh</span>
+                                        Refresh
+                                    </button>
                                     <button
                                         type="button"
                                         onClick={exportActivityJson}

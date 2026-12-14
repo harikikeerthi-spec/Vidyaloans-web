@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { referenceApi } from "@/lib/api";
+import { Trash2 } from "lucide-react";
 
 interface CountryItem {
     id: string;
@@ -538,10 +539,10 @@ export default function AdminCountriesSection() {
                                         <button
                                             type="button"
                                             onClick={() => handleDelete(c.id, c.name)}
-                                            className="w-8 h-8 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-all border-0 bg-transparent cursor-pointer"
+                                            className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                                             title="Delete Destination"
                                         >
-                                            <span className="material-symbols-outlined text-[18px]">delete</span>
+                                            <Trash2 className="w-4 h-4" />
                                         </button>
                                     </div>
                                 </div>
@@ -649,10 +650,10 @@ export default function AdminCountriesSection() {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDelete(c.id, c.name)}
-                                                        className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                                        className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                                                         title="Delete"
                                                     >
-                                                        <span className="material-symbols-outlined text-[17px]">delete</span>
+                                                        <Trash2 className="w-4 h-4" />
                                                     </button>
                                                 </div>
                                             </td>

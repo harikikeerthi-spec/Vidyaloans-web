@@ -145,6 +145,13 @@ export class UsersController {
         return this.usersService.getUserStats();
     }
 
+    @Get('admin/global-search')
+    @UseGuards(StaffGuard)
+    async adminGlobalSearch(@Query('q') q?: string) {
+        const data = await this.usersService.adminGlobalSearch(q || '');
+        return { success: true, data };
+    }
+
     @Get('admin/audit-logs')
     @UseGuards(AdminGuard)
     async getSystemAuditLogs(

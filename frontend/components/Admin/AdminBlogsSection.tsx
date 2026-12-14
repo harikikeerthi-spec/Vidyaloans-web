@@ -5,6 +5,7 @@ import Link from "next/link";
 import { adminApi, blogApi } from "@/lib/api";
 import { formatIST } from "@/lib/utils";
 import AdminBlogBuilder from "@/components/AdminBlogBuilder";
+import { Trash2 } from "lucide-react";
 
 interface AdminBlogsSectionProps {
     blogs: any[];
@@ -470,10 +471,9 @@ export default function AdminBlogsSection({
                                                         disabled={isBusy}
                                                         onClick={() => handleDelete(item)}
                                                         title="Delete blog"
-                                                        className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                                                        className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer disabled:opacity-50"
                                                     >
-                                                        <span className="material-symbols-outlined text-[14px]">delete</span>
-
+                                                        <Trash2 className="w-4 h-4" />
                                                     </button>
                                                 </div>
                                             </td>

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { adminApi } from "@/lib/api";
 import Swal from "sweetalert2";
+import { Trash2 } from "lucide-react";
 
 interface WebmailUser {
   id: string;
@@ -459,9 +460,9 @@ export default function WebmailAdminManager() {
                         <button
                           onClick={() => handleDeleteUser(u)}
                           title="Delete Account"
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                         >
-                          <span className="material-symbols-outlined text-[16px]">delete</span>
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>

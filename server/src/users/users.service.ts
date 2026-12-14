@@ -4495,5 +4495,126 @@ export class UsersService implements OnModuleInit {
       },
     };
   }
+
+  /**
+   * Global search across Students, Staff/Team members, and Loan Applications
+   * for the Admin dashboard top navbar.
+   */
+  async adminGlobalSearch(q: string) {
+    const clean = (q || '').trim();
+    if (!clean) {
+      return { students: [], staff: [], applications: [] };
+    }
+
+    // Strip characters that would break PostgREST .or() filter syntax
+    const safe = clean.replace(/[,()]/g, ' ').trim();
+    if (!safe) {
+      return { students: [], staff: [], applications: [] };
+    }
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(safe);
+
+    const userOrParts = [
+      `firstName.ilike.%${safe}%`,
+      `lastName.ilike.%${safe}%`,
+      `email.ilike.%${safe}%`,
+      `phoneNumber.ilike.%${safe}%`,
+      `mobile.ilike.%${safe}%`,
+      `studentId.ilike.%${safe}%`,
+      `staffId.ilike.%${safe}%`,
+      `referralCode.ilike.%${safe}%`,
+      `bank.ilike.%${safe}%`,
+      `officeLocation.ilike.%${safe}%`,
+    ];
+    if (isUuid) {
+      userOrParts.push(`id.eq.${safe}`);
+    }
+
+    const appOrParts = [
+      `applicationNumber.ilike.%${safe}%`,
+      `lanNumber.ilike.%${safe}%`,
+      `firstName.ilike.%${safe}%`,
+      `lastName.ilike.%${safe}%`,
+      `email.ilike.%${safe}%`,
+      `phone.ilike.%${safe}%`,
+      `universityName.ilike.%${safe}%`,
+      `bank.ilike.%${safe}%`,
+      `userId.ilike.%${safe}%`,
+      `assignedTo.ilike.%${safe}%`,
+    ];
+    if (isUuid) {
+      appOrParts.push(`id.eq.${safe}`);
+    }
+
+    const staffOrParts = [
+      `fullName.ilike.%${safe}%`,
+      `email.ilike.%${safe}%`,
+      `staffId.ilike.%${safe}%`,
+      `phone.ilike.%${safe}%`,
+      `department.ilike.%${safe}%`,
+      `designation.ilike.%${safe}%`,
+    ];
+
+    const [usersRes, staffProfilesRes, appsRes] = await Promise.all([
+      this.db
+        .from('User')
+        .select(
+          'id, email, firstName, lastName, phoneNumber, mobile, role, studentId, staffId, officeLocation, bank, referralCode, isRegistered, emailVerified, phoneVerified, createdAt',
+        )
+        .or(userOrParts.join(','))
+        .order('createdAt', { ascending: false })
+        .limit(25),
+      this.db
+        .from('StaffProfile')
+        .select('id, linkedUserId, staffId, fullName, email, phone, department, designation')
+        .or(staffOrParts.join(','))
+        .limit(10),
+      this.db
+        .from('LoanApplication')
+        .select(
+          'id, applicationNumber, lanNumber, userId, firstName, lastName, email, phone, bank, loanType, amount, status, stage, progress, universityName, country, assignedTo, createdAt',
+        )
+        .or(appOrParts.join(','))
+        .order('createdAt', { ascending: false })
+        .limit(15),
+    ]);
+
+    const users = usersRes.data || [];
+    const students = users.filter((u: any) => !u.role || u.role === 'user');
+    const staffMap = new Map<string, any>();
+
+    for (const u of users) {
+      if (u.role && u.role !== 'user') {
+        staffMap.set(u.id, u);
+      }
+    }
+
+    for (const sp of staffProfilesRes.data || []) {
+      const targetId = sp.linkedUserId || sp.id;
+      const existing = staffMap.get(targetId) || Array.from(staffMap.values()).find((x: any) => x.email && sp.email && x.email.toLowerCase() === sp.email.toLowerCase());
+      if (existing) {
+        existing.staffProfile = sp;
+        if (!existing.staffId && sp.staffId) existing.staffId = sp.staffId;
+      } else {
+        const nameParts = (sp.fullName || '').trim().split(/\s+/);
+        staffMap.set(targetId, {
+          id: targetId,
+          email: sp.email,
+          firstName: nameParts[0] || sp.fullName || '',
+          lastName: nameParts.slice(1).join(' '),
+          phoneNumber: sp.phone,
+          role: 'staff',
+          staffId: sp.staffId,
+          staffProfile: sp,
+        });
+      }
+    }
+
+    return {
+      students: students.slice(0, 10),
+      staff: Array.from(staffMap.values()).slice(0, 10),
+      applications: appsRes.data || [],
+    };
+  }
 }
 
