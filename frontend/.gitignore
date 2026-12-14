@@ -14,11 +14,7 @@
 /coverage
 
 # next.js
-/.next/
-/.next-staging/
-/.next.prev/
-/.next.prev.old/
-/.next.failed/
+/.next*/
 /out/
 
 # production
