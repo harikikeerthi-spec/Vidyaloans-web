@@ -15,6 +15,7 @@ import AdminCountriesSection from "@/components/Admin/AdminCountriesSection";
 import SiteSettingsSection from "@/components/Admin/SiteSettingsSection";
 import RegistrationLeadsSection from "@/components/Admin/RegistrationLeadsSection";
 import AdminErrorLogsSection from "@/components/Admin/AdminErrorLogsSection";
+import AdminStaffRequestsSection from "@/components/Admin/AdminStaffRequestsSection";
 import WebmailAdminManager from "@/components/Admin/WebmailAdminManager";
 import AdminITManagement from "@/components/Admin/AdminITManagement";
 import AdminBlogsSection from "@/components/Admin/AdminBlogsSection";
@@ -261,6 +262,7 @@ const sectionToPathMap: Record<string, string> = {
     site_settings: '/admin/site-settings',
     audit_logs: '/admin/audit-logs',
     error_logs: '/admin/error-logs',
+    staff_requests: '/admin/leave-resignations',
     blogs: '/admin/blogs',
     campaigns_dashboard: '/admin/campaigns',
     campaigns_create: '/admin/campaigns/create',
@@ -307,6 +309,8 @@ const pathToSectionMap: Record<string, string> = {
     '/admin/community': 'community',
     '/admin/audit-logs': 'audit_logs',
     '/admin/error-logs': 'error_logs',
+    '/admin/leave-resignations': 'staff_requests',
+    '/admin/staff-requests': 'staff_requests',
     '/admin/blogs': 'blogs',
     '/admin/campaigns': 'campaigns_dashboard',
     '/admin/campaigns/create': 'campaigns_create',
@@ -389,6 +393,17 @@ export default function AdminDashboardPage() {
     const [filterBlogTime, setFilterBlogTime] = useState("all");
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [unresolvedErrorCount, setUnresolvedErrorCount] = useState<number>(0);
+    const [pendingStaffRequestsCount, setPendingStaffRequestsCount] = useState<number>(0);
+
+    useEffect(() => {
+        staffProfileApi.getAllHrRequests({ status: "pending" })
+            .then((res: any) => {
+                if (typeof res?.counts?.pending === "number") {
+                    setPendingStaffRequestsCount(res.counts.pending);
+                }
+            })
+            .catch(() => { });
+    }, []);
     const [usersExpanded, setUsersExpanded] = useState(true);
     const [supportExpanded, setSupportExpanded] = useState(false);
     const [marketingExpanded, setMarketingExpanded] = useState(false);
@@ -2354,6 +2369,7 @@ export default function AdminDashboardPage() {
         { section: "site_settings", icon: "settings_suggest", label: "Site Settings", badge: 0 },
         { section: "audit_logs", icon: "policy", label: "Audit Logs", badge: 0 },
         { section: "error_logs", icon: "bug_report", label: "Error Logs", badge: unresolvedErrorCount },
+        { section: "staff_requests", icon: "event_busy", label: "Leave & Resignations", badge: pendingStaffRequestsCount },
     ];
 
     // User Directory sub-nav items
@@ -2416,6 +2432,7 @@ export default function AdminDashboardPage() {
         community: 'Community Forum',
         audit_logs: 'Audit Logs',
         error_logs: 'System Error Logs & Diagnostics',
+        staff_requests: 'Staff Leave & Resignations',
 
         // Marketing/Campaigns
         campaigns_dashboard: 'Email Campaigns · Dashboard',
@@ -2648,8 +2665,8 @@ export default function AdminDashboardPage() {
                                     ) : (
                                         <>
                                             {globalSearchResults.students.length === 0 &&
-                                             globalSearchResults.staff.length === 0 &&
-                                             globalSearchResults.applications.length === 0 ? (
+                                                globalSearchResults.staff.length === 0 &&
+                                                globalSearchResults.applications.length === 0 ? (
                                                 <div className="p-6 text-center text-slate-400 text-xs">
                                                     No matching students, staff, or applications found for &ldquo;{globalSearchQuery.trim()}&rdquo;.
                                                 </div>
@@ -3304,6 +3321,14 @@ export default function AdminDashboardPage() {
                     {/* ─── ERROR LOGS & TELEMETRY ───────────────────────────────── */}
                     {activeSection === "error_logs" && (
                         <AdminErrorLogsSection onUnresolvedCountChange={(count) => setUnresolvedErrorCount(count)} />
+                    )}
+
+                    {/* ─── STAFF LEAVE & RESIGNATIONS ────────────────────────────── */}
+                    {activeSection === "staff_requests" && (
+                        <AdminStaffRequestsSection
+                            onPendingCountChange={(count) => setPendingStaffRequestsCount(count)}
+                            onRequestReviewed={() => { loadData(true); }}
+                        />
                     )}
 
                     {/* ─── CHAT ─────────────────────────────────────────────────── */}
@@ -4002,28 +4027,28 @@ export default function AdminDashboardPage() {
                                                                 </span>
                                                                 {(item.role === 'staff' || item.role === 'staff_admin') && (
                                                                     <div className="flex items-center gap-1 mt-1.5">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => handleToggleResigned(item.id, !!(item.isResigned || item.status === 'resigned'))}
-                                                                            className={`px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider rounded border transition-all cursor-pointer ${(item.isResigned || item.status === 'resigned')
-                                                                                ? "bg-rose-600 text-white border-rose-700 shadow-xs"
-                                                                                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-rose-50 hover:text-rose-600"
-                                                                                }`}
-                                                                            title={(item.isResigned || item.status === 'resigned') ? "Staff member is Resigned (Invalid). Click to reinstate." : "Click to mark staff member as Resigned (Invalid)"}
-                                                                        >
-                                                                            {(item.isResigned || item.status === 'resigned') ? '⛔ Resigned' : 'Resign'}
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => handleToggleLeave(item.id, !!item.isOnLeave)}
-                                                                            className={`px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider rounded border transition-all cursor-pointer ${item.isOnLeave
-                                                                                ? "bg-amber-500 text-white border-amber-600 shadow-xs"
-                                                                                : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                                                                                }`}
-                                                                            title={item.isOnLeave ? "Staff member is On Leave. Click to mark available." : "Click to mark staff member On Leave"}
-                                                                        >
-                                                                            {item.isOnLeave ? '🏖️ On Leave' : 'Leave'}
-                                                                        </button>
+                                                                        {(item.isResigned || item.status === 'resigned') ? (
+                                                                            <span
+                                                                                className="px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider rounded border bg-rose-50 text-rose-700 border-rose-200"
+                                                                                title="Approved resignation — status updated automatically"
+                                                                            >
+                                                                                ⛔ Resigned
+                                                                            </span>
+                                                                        ) : item.isOnLeave ? (
+                                                                            <span
+                                                                                className="px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider rounded border bg-amber-50 text-amber-700 border-amber-200"
+                                                                                title="Approved leave — status updated automatically"
+                                                                            >
+                                                                                🏖️ On Leave
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span
+                                                                                className="px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider rounded border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                                title="Active on duty"
+                                                                            >
+                                                                                Active
+                                                                            </span>
+                                                                        )}
                                                                     </div>
                                                                 )}
                                                             </td>

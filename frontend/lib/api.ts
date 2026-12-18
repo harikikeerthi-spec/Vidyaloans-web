@@ -2137,6 +2137,38 @@ export const staffProfileApi = {
             body: JSON.stringify({ isResigned }),
         }),
 
+    // Staff Leave & Resignation Requests
+    getMyHrRequests: () =>
+        apiFetch(HttpApiPaths.staffProfiles.myHrRequests()),
+
+    submitHrRequest: (data: {
+        requestType: 'leave' | 'resign';
+        leaveType?: string;
+        startDate?: string;
+        endDate?: string;
+        lastWorkingDay?: string;
+        reason: string;
+        handoverNotes?: string;
+    }) =>
+        apiFetch(HttpApiPaths.staffProfiles.submitHrRequest(), {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
+    cancelMyHrRequest: (id: string) =>
+        apiFetch(HttpApiPaths.staffProfiles.cancelHrRequest(id), {
+            method: 'PATCH',
+        }),
+
+    getAllHrRequests: (opts?: { status?: string; requestType?: string; search?: string }) =>
+        apiFetch(HttpApiPaths.staffProfiles.allHrRequests(opts)),
+
+    reviewHrRequest: (id: string, decision: 'approved' | 'rejected', adminNote?: string) =>
+        apiFetch(HttpApiPaths.staffProfiles.reviewHrRequest(id), {
+            method: 'PATCH',
+            body: JSON.stringify({ decision, adminNote }),
+        }),
+
     // Share a student profile with a bank or the student (Step 4 of onboarding)
     shareProfile: (studentId: string, data: {
         recipientType: string;

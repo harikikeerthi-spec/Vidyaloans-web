@@ -10,6 +10,7 @@ import { AuditLogService } from '../auth/audit-log.service';
 import { S3Service } from '../document/s3.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EmailService } from '../auth/email.service';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class StaffProfileService {
@@ -2325,6 +2326,305 @@ export class StaffProfileService {
     if (lower.includes('idfc')) return 'idfc';
     if (lower.includes('poonawalla')) return 'poonawalla';
     return lower.split(' ')[0] || 'credila';
+  }
+
+  // ─── Staff Leave & Resignation Requests ──────────────────────────────────
+
+  private formatHrRequest(row: any) {
+    const c = (row?.changes && typeof row.changes === 'object') ? row.changes : {};
+    return {
+      id: row.id,
+      staffUserId: row.entityId || row.initiatedBy,
+      requestType: c.requestType || (row.action === 'STAFF_RESIGN_REQUEST' ? 'resign' : 'leave'),
+      leaveType: c.leaveType || null,
+      startDate: c.startDate || null,
+      endDate: c.endDate || null,
+      lastWorkingDay: c.lastWorkingDay || null,
+      reason: c.reason || '',
+      handoverNotes: c.handoverNotes || '',
+      status: c.status || 'pending',
+      staffName: c.staffName || 'Staff Member',
+      staffEmail: c.staffEmail || '',
+      staffId: c.staffId || '',
+      department: c.department || '',
+      designation: c.designation || '',
+      reviewedBy: c.reviewedBy || null,
+      reviewedByName: c.reviewedByName || null,
+      reviewedAt: c.reviewedAt || null,
+      adminNote: c.adminNote || '',
+      createdAt: row.createdAt,
+    };
+  }
+
+  async submitHrRequest(
+    staffUser: any,
+    body: {
+      requestType: 'leave' | 'resign';
+      leaveType?: string;
+      startDate?: string;
+      endDate?: string;
+      lastWorkingDay?: string;
+      reason: string;
+      handoverNotes?: string;
+    },
+  ) {
+    const userId = staffUser?.id || staffUser?.sub;
+    if (!userId) throw new BadRequestException('Authenticated staff user ID is required');
+    if (!body?.requestType || !['leave', 'resign'].includes(body.requestType)) {
+      throw new BadRequestException('requestType must be "leave" or "resign"');
+    }
+    const reason = (body.reason || '').trim();
+    if (!reason) throw new BadRequestException('Reason is required');
+
+    if (body.requestType === 'leave') {
+      if (!body.startDate || !body.endDate) {
+        throw new BadRequestException('Start date and end date are required for leave requests');
+      }
+      if (new Date(body.endDate) < new Date(body.startDate)) {
+        throw new BadRequestException('End date cannot be earlier than start date');
+      }
+    } else if (!body.lastWorkingDay) {
+      throw new BadRequestException('Last working day is required for resignation requests');
+    }
+
+    const { data: userRow } = await this.db
+      .from('User')
+      .select('id, firstName, lastName, email, staffId, department, designation')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const staffName =
+      [userRow?.firstName, userRow?.lastName].filter(Boolean).join(' ').trim() ||
+      [staffUser?.firstName, staffUser?.lastName].filter(Boolean).join(' ').trim() ||
+      staffUser?.email ||
+      'Staff Member';
+
+    const changes = {
+      requestType: body.requestType,
+      leaveType: body.requestType === 'leave' ? body.leaveType || 'casual' : null,
+      startDate: body.requestType === 'leave' ? body.startDate : null,
+      endDate: body.requestType === 'leave' ? body.endDate : null,
+      lastWorkingDay: body.requestType === 'resign' ? body.lastWorkingDay : null,
+      reason,
+      handoverNotes: (body.handoverNotes || '').trim(),
+      status: 'pending',
+      staffName,
+      staffEmail: userRow?.email || staffUser?.email || '',
+      staffId: userRow?.staffId || '',
+      department: userRow?.department || '',
+      designation: userRow?.designation || '',
+    };
+
+    const { data, error } = await this.db
+      .from('AuditLog')
+      .insert({
+        id: randomUUID(),
+        action: body.requestType === 'resign' ? 'STAFF_RESIGN_REQUEST' : 'STAFF_LEAVE_REQUEST',
+        entityType: 'staff_hr_request',
+        entityId: userId,
+        initiatedBy: userId,
+        changes,
+        createdAt: new Date().toISOString(),
+      })
+      .select('id, action, entityId, initiatedBy, changes, createdAt')
+      .single();
+
+    if (error) {
+      throw new BadRequestException(`Failed to submit request: ${error.message}`);
+    }
+
+    return this.formatHrRequest(data);
+  }
+
+  async getMyHrRequests(staffUser: any) {
+    const userId = staffUser?.id || staffUser?.sub;
+    if (!userId) throw new BadRequestException('Authenticated staff user ID is required');
+
+    const [{ data: rows, error }, { data: userRow }, { data: profileRow }] = await Promise.all([
+      this.db
+        .from('AuditLog')
+        .select('id, action, entityId, initiatedBy, changes, createdAt')
+        .eq('entityType', 'staff_hr_request')
+        .eq('entityId', userId)
+        .order('createdAt', { ascending: false })
+        .limit(100),
+      this.db
+        .from('User')
+        .select('id, firstName, lastName, email, staffId, department, designation, isOnLeave, isResigned, status')
+        .eq('id', userId)
+        .maybeSingle(),
+      this.db
+        .from('StaffProfile')
+        .select('isOnLeave, isResigned, isAvailable, status')
+        .eq('linkedUserId', userId)
+        .maybeSingle(),
+    ]);
+
+    if (error) throw new BadRequestException(`Failed to load requests: ${error.message}`);
+
+    return {
+      requests: (rows || []).map((r: any) => this.formatHrRequest(r)),
+      staffStatus: {
+        isOnLeave: Boolean(profileRow?.isOnLeave ?? userRow?.isOnLeave),
+        isResigned: Boolean(profileRow?.isResigned ?? userRow?.isResigned ?? userRow?.status === 'resigned'),
+        status: userRow?.status || profileRow?.status || 'active',
+        staffId: userRow?.staffId || '',
+        department: userRow?.department || '',
+        designation: userRow?.designation || '',
+      },
+    };
+  }
+
+  async cancelMyHrRequest(requestId: string, staffUser: any) {
+    const userId = staffUser?.id || staffUser?.sub;
+    const { data: row, error } = await this.db
+      .from('AuditLog')
+      .select('id, action, entityId, initiatedBy, changes, createdAt')
+      .eq('id', requestId)
+      .eq('entityType', 'staff_hr_request')
+      .maybeSingle();
+
+    if (error || !row) throw new NotFoundException('Request not found');
+    if (row.entityId !== userId) throw new BadRequestException('You can only cancel your own requests');
+    if ((row.changes?.status || 'pending') !== 'pending') {
+      throw new BadRequestException('Only pending requests can be cancelled');
+    }
+
+    const updatedChanges = {
+      ...(row.changes || {}),
+      status: 'cancelled',
+      cancelledAt: new Date().toISOString(),
+    };
+
+    const { data: updated, error: updErr } = await this.db
+      .from('AuditLog')
+      .update({ changes: updatedChanges })
+      .eq('id', requestId)
+      .select('id, action, entityId, initiatedBy, changes, createdAt')
+      .single();
+
+    if (updErr) throw new BadRequestException(`Failed to cancel request: ${updErr.message}`);
+    return this.formatHrRequest(updated);
+  }
+
+  async getAllHrRequests(filters?: { status?: string; requestType?: string; search?: string }) {
+    const { data: rows, error } = await this.db
+      .from('AuditLog')
+      .select('id, action, entityId, initiatedBy, changes, createdAt')
+      .eq('entityType', 'staff_hr_request')
+      .order('createdAt', { ascending: false })
+      .limit(200);
+
+    if (error) throw new BadRequestException(`Failed to load HR requests: ${error.message}`);
+
+    const all = (rows || []).map((r: any) => this.formatHrRequest(r));
+    const counts = {
+      total: all.length,
+      pending: all.filter((r) => r.status === 'pending').length,
+      approved: all.filter((r) => r.status === 'approved').length,
+      rejected: all.filter((r) => r.status === 'rejected').length,
+      leave: all.filter((r) => r.requestType === 'leave').length,
+      resign: all.filter((r) => r.requestType === 'resign').length,
+    };
+
+    let filtered = all;
+    if (filters?.status && filters.status !== 'all') {
+      filtered = filtered.filter((r) => r.status === filters.status);
+    }
+    if (filters?.requestType && filters.requestType !== 'all') {
+      filtered = filtered.filter((r) => r.requestType === filters.requestType);
+    }
+    if (filters?.search) {
+      const q = filters.search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (r) =>
+          r.staffName.toLowerCase().includes(q) ||
+          r.staffEmail.toLowerCase().includes(q) ||
+          r.staffId.toLowerCase().includes(q) ||
+          r.reason.toLowerCase().includes(q) ||
+          r.department.toLowerCase().includes(q),
+      );
+    }
+
+    return { requests: filtered, counts };
+  }
+
+  async reviewHrRequest(
+    requestId: string,
+    adminUser: any,
+    body: { decision: 'approved' | 'rejected'; adminNote?: string },
+  ) {
+    if (!body?.decision || !['approved', 'rejected'].includes(body.decision)) {
+      throw new BadRequestException('decision must be "approved" or "rejected"');
+    }
+
+    const { data: row, error } = await this.db
+      .from('AuditLog')
+      .select('id, action, entityId, initiatedBy, changes, createdAt')
+      .eq('id', requestId)
+      .eq('entityType', 'staff_hr_request')
+      .maybeSingle();
+
+    if (error || !row) throw new NotFoundException('HR request not found');
+
+    const reviewerName =
+      [adminUser?.firstName, adminUser?.lastName].filter(Boolean).join(' ').trim() ||
+      adminUser?.email ||
+      'Admin';
+
+    const updatedChanges = {
+      ...(row.changes || {}),
+      status: body.decision,
+      reviewedBy: adminUser?.id || adminUser?.sub || 'admin',
+      reviewedByName: reviewerName,
+      reviewedAt: new Date().toISOString(),
+      adminNote: (body.adminNote || '').trim(),
+    };
+
+    const { data: updated, error: updErr } = await this.db
+      .from('AuditLog')
+      .update({ changes: updatedChanges })
+      .eq('id', requestId)
+      .select('id, action, entityId, initiatedBy, changes, createdAt')
+      .single();
+
+    if (updErr) throw new BadRequestException(`Failed to update HR request: ${updErr.message}`);
+
+    const targetUserId = row.entityId;
+    const reqType = updatedChanges.requestType;
+
+    if (body.decision === 'approved' && targetUserId) {
+      if (reqType === 'leave') {
+        await this.db.from('User').update({ isOnLeave: true }).eq('id', targetUserId);
+        await this.db
+          .from('StaffProfile')
+          .update({ isOnLeave: true, isAvailable: false })
+          .or(`id.eq.${targetUserId},linkedUserId.eq.${targetUserId}`);
+      } else if (reqType === 'resign') {
+        await this.db.from('User').update({ isResigned: true, status: 'resigned' }).eq('id', targetUserId);
+        await this.db
+          .from('StaffProfile')
+          .update({ isResigned: true, isAvailable: false, status: 'resigned' })
+          .or(`id.eq.${targetUserId},linkedUserId.eq.${targetUserId}`);
+      }
+    }
+
+    this.auditLog
+      .logAction(
+        body.decision === 'approved' ? 'STAFF_HR_REQUEST_APPROVED' : 'STAFF_HR_REQUEST_REJECTED',
+        'user',
+        targetUserId,
+        adminUser || { id: 'admin' },
+        {
+          requestId,
+          requestType: reqType,
+          decision: body.decision,
+          adminNote: updatedChanges.adminNote,
+        },
+      )
+      .catch(() => {});
+
+    return this.formatHrRequest(updated);
   }
 }
 

@@ -26,17 +26,17 @@ const NavItem = ({ icon, label, path, active, collapsed, badge }: any) => {
         <Link
             href={path}
             title={label}
-            className={`w-full text-left px-3.5 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold relative ${active
+            className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium relative ${active
                 ? "bg-indigo-500/10 text-indigo-400 font-bold"
                 : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                 }`}
         >
-            <span className={`material-symbols-outlined text-[19px] flex-shrink-0 ${active ? "text-indigo-400" : "text-slate-400"}`}>
+            <span className={`material-symbols-outlined text-[18px] flex-shrink-0 ${active ? "text-indigo-400" : "text-slate-400"}`}>
                 {icon}
             </span>
 
             {!collapsed && (
-                <span className="flex-1 tracking-wide whitespace-nowrap truncate font-sans">
+                <span className="flex-1 whitespace-nowrap truncate font-sans">
                     {label}
                 </span>
             )}
@@ -419,7 +419,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
                         className="w-full px-3 py-2 rounded bg-slate-800 hover:bg-rose-500/10 hover:text-rose-400 text-slate-300 border border-slate-700 hover:border-rose-500/30 transition-all text-[11px] font-semibold flex items-center justify-center gap-2"
                         title="Sign Out"
                     >
-                        <span className="material-symbols-outlined text-[16px]">logout</span>
+                        <span className="material-symbols-outlined text-[14px]">logout</span>
                         {isOpened && <span>Sign Out</span>}
                     </button>
                 </div>

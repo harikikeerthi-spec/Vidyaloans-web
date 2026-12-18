@@ -11,7 +11,7 @@ const NavItem = ({ href, icon, label, badge, active, expanded }: any) => (
     <Link
         href={href}
         title={label}
-        className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold ${
+        className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium ${
             active
                 ? "bg-indigo-500/10 text-indigo-400 font-bold"
                 : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
@@ -131,7 +131,7 @@ export default function AnalystLayout({ children }: { children: React.ReactNode 
                         className="w-7 h-7 object-contain flex-shrink-0"
                     />
                     <span
-                        className={`font-semibold text-[14px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${
+                        className={`font-semibold text-[13px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${
                             sidebarOpen ? "opacity-100" : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto"
                         }`}
                     >
@@ -167,7 +167,7 @@ export default function AnalystLayout({ children }: { children: React.ReactNode 
                     <Link
                         href="/admin"
                         title="Admin Dashboard"
-                        className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                        className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                     >
                         <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
                             <span className="material-symbols-outlined text-[18px] text-indigo-400">admin_panel_settings</span>
@@ -183,7 +183,7 @@ export default function AnalystLayout({ children }: { children: React.ReactNode 
                     <Link
                         href="/staff"
                         title="Staff CRM"
-                        className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                        className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                     >
                         <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
                             <span className="material-symbols-outlined text-[18px] text-blue-400">support_agent</span>
@@ -199,7 +199,7 @@ export default function AnalystLayout({ children }: { children: React.ReactNode 
                     <Link
                         href="/marketing"
                         title="Marketing Hub"
-                        className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                        className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                     >
                         <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
                             <span className="material-symbols-outlined text-[18px] text-purple-400">campaign</span>

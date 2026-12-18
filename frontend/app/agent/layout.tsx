@@ -112,11 +112,11 @@ function AgentLayoutInner({ children }: { children: React.ReactNode }) {
                                     <Link
                                         href={`/agent/${item.section}`}
                                         onClick={() => setSidebarOpen(false)}
-                                        className={`w-full text-left px-3 py-1.5 rounded flex items-center gap-3 transition-colors text-xs font-medium relative ${isActive ? "bg-indigo-500/10 text-indigo-400 font-bold" : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"}`}
+                                        className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium relative ${isActive ? "bg-indigo-500/10 text-indigo-400 font-bold" : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"}`}
                                         title={item.label}
                                     >
-                                        <div className="w-5 h-5 flex items-center justify-center flex-shrink-0 relative">
-                                            <span className={`material-symbols-outlined text-[17px] ${isActive ? "text-indigo-400" : "text-slate-400"}`}>{item.icon}</span>
+                                        <div className="w-6 h-6 flex items-center justify-center flex-shrink-0 relative">
+                                            <span className={`material-symbols-outlined text-[18px] ${isActive ? "text-indigo-400" : "text-slate-400"}`}>{item.icon}</span>
                                             {item.badge && item.badge > 0 && (
                                                 <span className={`absolute -top-1 -right-1 w-2 h-2 rounded-full ${isActive ? 'bg-indigo-400' : 'bg-indigo-500'} ${!sidebarCollapsed ? 'hidden' : 'inline-block group-hover/sidebar:hidden'}`} />
                                             )}
@@ -125,7 +125,7 @@ function AgentLayoutInner({ children }: { children: React.ReactNode }) {
                                             {item.label}
                                         </span>
                                         {item.badge && item.badge > 0 && (
-                                            <span className={`px-1.5 py-0.5 rounded-sm text-[9px] font-medium transition-all duration-200 shrink-0 ${isActive ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-300'} ${!sidebarCollapsed ? 'inline-block' : 'hidden group-hover/sidebar:inline-block'}`}>
+                                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold transition-all duration-200 shrink-0 ${isActive ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-300'} ${!sidebarCollapsed ? 'inline-flex' : 'hidden group-hover/sidebar:inline-flex'}`}>
                                                 {item.badge}
                                             </span>
                                         )}

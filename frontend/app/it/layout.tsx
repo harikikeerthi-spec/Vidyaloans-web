@@ -23,7 +23,7 @@ const NavItem = ({ icon, label, path, active, expanded, badge, onClick }: NavIte
             href={path}
             onClick={onClick}
             title={label}
-            className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold ${active
+            className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium ${active
                 ? "bg-indigo-500/10 text-indigo-400 font-bold"
                 : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                 }`}
@@ -231,7 +231,7 @@ export default function ITLayout({ children }: { children: React.ReactNode }) {
                         className="w-7 h-7 object-contain flex-shrink-0"
                     />
                     <span
-                        className={`font-semibold text-[14px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${sidebarOpen ? "opacity-100" : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto"
+                        className={`font-semibold text-[13px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${sidebarOpen ? "opacity-100" : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto"
                             }`}
                     >
                         {siteSettings?.siteName || "VidyaLoans"}<span className="text-indigo-400"> IT</span>

@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+  import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';
+import { SNSClient, PublishCommand, SetSMSAttributesCommand } from '@aws-sdk/client-sns';
 
 export interface SnsPublishResult {
   messageId: string;
@@ -17,6 +17,7 @@ export class AwsSnsService {
   private readonly entityId: string;
   private readonly templateId: string;
   private readonly allowMockFallback: boolean;
+  private smsDefaultsConfigured = false;
 
   constructor(private readonly configService: ConfigService) {
     const region =
@@ -70,32 +71,57 @@ export class AwsSnsService {
   }
 
   /**
+   * Ensure account-level SNS SMS default is set to Transactional (best-effort, non-fatal).
+   */
+  private async ensureTransactionalDefault(): Promise<void> {
+    if (!this.snsClient || this.smsDefaultsConfigured) return;
+    this.smsDefaultsConfigured = true;
+    try {
+      await this.snsClient.send(
+        new SetSMSAttributesCommand({
+          attributes: {
+            DefaultSMSType: 'Transactional',
+            ...(this.senderId ? { DefaultSenderID: this.senderId } : {}),
+          },
+        }),
+      );
+    } catch (err: any) {
+      // Non-fatal if IAM policy only allows sns:Publish
+      this.logger.debug(`[AWS SNS] SetSMSAttributes skipped: ${err?.message}`);
+    }
+  }
+
+  /**
    * Send a direct transactional SMS to an Indian or international mobile number
    */
   async sendSMS(phoneNumber: string, message: string): Promise<SnsPublishResult> {
     const formattedPhone = this.formatE164(phoneNumber);
 
     if (this.snsClient) {
+      await this.ensureTransactionalDefault();
       try {
         const messageAttributes: Record<string, { DataType: string; StringValue: string }> = {
           'AWS.SNS.SMS.SMSType': {
             DataType: 'String',
             StringValue: 'Transactional',
           },
-          'AWS.SNS.SMS.SenderId': {
-            DataType: 'String',
-            StringValue: this.senderId,
-          },
         };
 
+        if (this.senderId) {
+          messageAttributes['AWS.SNS.SMS.SenderID'] = {
+            DataType: 'String',
+            StringValue: this.senderId,
+          };
+        }
+
         if (this.entityId) {
-          messageAttributes['AWS.SNS.SMS.EntityId'] = {
+          messageAttributes['AWS.MM.SMS.EntityId'] = {
             DataType: 'String',
             StringValue: this.entityId,
           };
         }
         if (this.templateId) {
-          messageAttributes['AWS.SNS.SMS.TemplateId'] = {
+          messageAttributes['AWS.MM.SMS.TemplateId'] = {
             DataType: 'String',
             StringValue: this.templateId,
           };
@@ -119,7 +145,7 @@ export class AwsSnsService {
         this.logger.error(`[AWS SNS SMS Error] Failed to send SMS to ${formattedPhone}: ${err?.message}`);
         if (this.allowMockFallback) {
           this.logger.warn(
-            `[MOCK AWS SNS SMS FALLBACK] Dev mode active — falling back to mock SMS for ${formattedPhone}: "${message}"`,
+            `[MOCK AWS SNS SMS FALLBACK] Dev mode active — falling back to mock SMS for ${formattedPhone} (message redacted)`,
           );
           return {
             messageId: `mock_sns_${Date.now()}`,
@@ -132,7 +158,7 @@ export class AwsSnsService {
     }
 
     // Mock
-    this.logger.log(`[MOCK AWS SNS SMS] SMS to ${formattedPhone}: "${message}"`);
+    this.logger.log(`[MOCK AWS SNS SMS] Mock SMS prepared for ${formattedPhone} (message redacted)`);
     return {
       messageId: `mock_sns_${Date.now()}`,
       status: 'mocked',

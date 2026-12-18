@@ -67,7 +67,7 @@ const NavItem = ({ section, icon, label, badge, maxBadge = 99, active, expanded 
         <Link
             href={path}
             title={label}
-            className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold ${isActive
+            className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium ${isActive
                 ? 'bg-indigo-500/10 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                 }`}
@@ -143,7 +143,6 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     const activeSection = useMemo(() => {
         if (pathname.includes("/staff/inbox")) return "inbox";
         if (pathname.includes("/staff/inactive-pipeline")) return "inactive_applications";
-        if (pathname.includes("/staff/registration-leads")) return "registration_leads";
         if (pathname.includes("/staff/incoming-queue")) return "incoming_queue";
         if (pathname.includes("/staff/applications")) return "applications";
         if (pathname.includes("/staff/users")) return "users";
@@ -153,6 +152,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         if (pathname.includes("/staff/chat-customer")) return "chat_customer";
         if (pathname.includes("/staff/support-tickets")) return "support_tickets";
         if (pathname.includes("/staff/my-profile")) return "my_profile";
+        if (pathname.includes("/staff/leave-resign")) return "leave_resign";
         if (pathname.includes("/staff/onboarding")) return "onboarding";
         if (pathname.includes("/staff/dashboard")) return "dashboard";
         return "dashboard";
@@ -397,7 +397,6 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     const navItems = [
         { section: "dashboard", path: "/staff/dashboard", icon: "dashboard", label: "Dashboard", badge: 0 },
         { section: "incoming_queue", path: "/staff/incoming-queue", icon: "move_to_inbox", label: "Incoming Queue", badge: incomingCount, maxBadge: 9 },
-        { section: "registration_leads", path: "/staff/registration-leads", icon: "contact_phone", label: "Assigned Leads", badge: assignedLeadsCount, maxBadge: 99 },
         { section: "applications", path: "/staff/applications", icon: "folder_open", label: "Active Pipeline", badge: pendingCount, maxBadge: 9 },
         { section: "inactive_applications", path: "/staff/inactive-pipeline", icon: "archive", label: "Inactive Pipeline", badge: 0 },
         { section: "users", path: "/staff/users", icon: "group", label: "Bank & Staff Members", badge: 0 },
@@ -407,6 +406,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { section: "communications", path: "/staff/communications", icon: "mail", label: "Outreach Center", badge: 0 },
         { section: "chat_customer", path: "/staff/chat-customer", icon: "support_agent", label: "Support Chat", badge: unreadChatCount },
         { section: "my_profile", path: "/staff/my-profile", icon: "badge", label: "My Profile", badge: 0 },
+        { section: "leave_resign", path: "/staff/leave-resign", icon: "event_available", label: "Leave & Resign", badge: 0 },
     ];
 
     const contextValue = useMemo(() => ({
@@ -462,7 +462,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                             alt={`${siteSettings?.siteName || "VidyaLoans"} Logo`}
                             className="w-7 h-7 object-contain flex-shrink-0"
                         />
-                        <span className={`font-semibold text-[14px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${sidebarOpen ? 'opacity-100' : 'opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto'}`}>
+                        <span className={`font-semibold text-[13px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${sidebarOpen ? 'opacity-100' : 'opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto'}`}>
                             {siteSettings?.siteName || "VidyaLoans"}<span className="text-indigo-400"> Staff</span>
                         </span>
                     </div>
@@ -493,7 +493,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                             className={`w-full px-3 py-2 rounded bg-slate-800 hover:bg-rose-500/10 hover:text-rose-400 text-slate-300 border border-slate-700 hover:border-rose-500/30 transition-all text-[11px] font-semibold flex items-center justify-center gap-2 ${sidebarOpen ? 'opacity-100' : 'opacity-0 group-hover/sidebar:opacity-100'}`}
                             title="Sign Out"
                         >
-                            <span className="material-symbols-outlined text-[16px]">logout</span>
+                            <span className="material-symbols-outlined text-[14px]">logout</span>
                             <span className={`whitespace-nowrap transition-all duration-300 ${sidebarOpen ? 'inline' : 'hidden group-hover/sidebar:inline'}`}>Sign Out</span>
                         </button>
                     </div>

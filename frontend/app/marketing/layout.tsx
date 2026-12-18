@@ -11,7 +11,7 @@ const NavItem = ({ href, icon, label, badge, active, expanded }: any) => (
     <Link
         href={href}
         title={label}
-        className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-sm font-semibold ${
+        className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium ${
             active
                 ? "bg-indigo-500/10 text-indigo-400 font-bold"
                 : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
@@ -130,7 +130,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
                         className="w-7 h-7 object-contain flex-shrink-0"
                     />
                     <span
-                        className={`font-semibold text-[14px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${
+                        className={`font-semibold text-[13px] text-white tracking-wide whitespace-nowrap transition-all duration-300 ${
                             sidebarOpen ? "opacity-100" : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:w-auto"
                         }`}
                     >

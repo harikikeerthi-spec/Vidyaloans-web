@@ -135,6 +135,12 @@ export const HttpApiPaths = {
         search: (q: string) => `${HTTP_API_PREFIX}/staff-profiles/dashboard/search${httpApiQuery({ q })}`,
         predict: (id: string) => `${HTTP_API_PREFIX}/staff-profiles/dashboard/predict/${enc(id)}`,
         calendar: () => `${HTTP_API_PREFIX}/staff-profiles/dashboard/calendar`,
+        myHrRequests: () => `${HTTP_API_PREFIX}/staff-profiles/hr-requests/my`,
+        submitHrRequest: () => `${HTTP_API_PREFIX}/staff-profiles/hr-requests`,
+        cancelHrRequest: (id: string) => `${HTTP_API_PREFIX}/staff-profiles/hr-requests/${enc(id)}/cancel`,
+        allHrRequests: (opts?: { status?: string; requestType?: string; search?: string }) =>
+            `${HTTP_API_PREFIX}/staff-profiles/hr-requests/all${httpApiQuery(opts || {})}`,
+        reviewHrRequest: (id: string) => `${HTTP_API_PREFIX}/staff-profiles/hr-requests/${enc(id)}/review`,
     },
 
     chat: {

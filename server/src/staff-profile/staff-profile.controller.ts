@@ -17,6 +17,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { StaffProfileService } from './staff-profile.service';
 import { StaffGuard } from '../auth/staff.guard';
+import { AdminGuard } from '../auth/admin.guard';
 
 const uploadStorage = memoryStorage();
 
@@ -47,6 +48,47 @@ export class StaffProfileController {
     if (!body.linked_user_id) throw new BadRequestException('linked_user_id is required');
     const profile = await this.svc.createProfile(req.user, body);
     return { success: true, data: profile };
+  }
+
+  // ─── Staff Leave & Resignation Requests (placed before :id) ───────────────
+  @Get('hr-requests/my')
+  async getMyHrRequests(@Req() req: any) {
+    const data = await this.svc.getMyHrRequests(req.user);
+    return { success: true, ...data };
+  }
+
+  @Post('hr-requests')
+  async submitHrRequest(@Req() req: any, @Body() body: any) {
+    const data = await this.svc.submitHrRequest(req.user, body);
+    return { success: true, data };
+  }
+
+  @Patch('hr-requests/:id/cancel')
+  async cancelMyHrRequest(@Param('id') id: string, @Req() req: any) {
+    const data = await this.svc.cancelMyHrRequest(id, req.user);
+    return { success: true, data };
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('hr-requests/all')
+  async getAllHrRequests(
+    @Query('status') status?: string,
+    @Query('requestType') requestType?: string,
+    @Query('search') search?: string,
+  ) {
+    const data = await this.svc.getAllHrRequests({ status, requestType, search });
+    return { success: true, ...data };
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch('hr-requests/:id/review')
+  async reviewHrRequest(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body: { decision: 'approved' | 'rejected'; adminNote?: string },
+  ) {
+    const data = await this.svc.reviewHrRequest(id, req.user, body);
+    return { success: true, data };
   }
 
   // ─── Check if a profile exists for a linked user ──────────────────────────
