@@ -40,7 +40,6 @@ export default function LoginWall({ children }: { children: React.ReactNode }) {
         "/admit-predictor",
         "/compare-universities",
         "/grade-converter",
-        "/emi",
         "/loan-eligibility",
         "/bank",
         "/bank-reviews",

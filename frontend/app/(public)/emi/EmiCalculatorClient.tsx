@@ -195,6 +195,17 @@ export default function EmiCalculatorClient() {
         try {
             await generateEmiPdf(o, result);
             setToast("PDF downloaded.");
+            fetch("/api/ai/track-usage", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({
+                    toolKey: "emi_calculator",
+                    toolName: "EMI Calculator",
+                    route: "/emi",
+                    summary: `Downloaded EMI schedule PDF (${words(o.amt)} at ${o.rate}% · EMI ${inr(result.emi)})`,
+                }),
+            }).catch(() => {});
         } catch {
             setToast("The PDF tool could not load. Check your connection and reload.");
         } finally {

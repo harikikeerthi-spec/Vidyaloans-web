@@ -6,6 +6,7 @@ import { useRouter, useSearchParams, useParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { adminApi, documentApi, referenceApi, mailApi } from "@/lib/api";
 import { format } from "date-fns";
+import { formatIST } from "@/lib/utils";
 
 export default function AdminUserDetailPage() {
     const router = useRouter();
@@ -764,20 +765,18 @@ export default function AdminUserDetailPage() {
                             <button
                                 key={tab.id}
                                 onClick={() => setActiveTab(tab.id as any)}
-                                className={`py-3.5 font-semibold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
-                                    isActive
-                                        ? "border-[#4F46E5] text-[#4F46E5]"
-                                        : "border-transparent text-[#64748B] hover:text-[#0F172A]"
-                                }`}
+                                className={`py-3.5 font-semibold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${isActive
+                                    ? "border-[#4F46E5] text-[#4F46E5]"
+                                    : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+                                    }`}
                             >
                                 <span className="material-symbols-outlined text-[17px]">{tab.icon}</span>
                                 <span>{tab.label}</span>
                                 {tab.count !== undefined && (
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                                        isActive
-                                            ? "bg-[#EEF2FF] text-[#4F46E5]"
-                                            : "bg-[#F1F5F9] text-[#64748B]"
-                                    }`}>
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${isActive
+                                        ? "bg-[#EEF2FF] text-[#4F46E5]"
+                                        : "bg-[#F1F5F9] text-[#64748B]"
+                                        }`}>
                                         {tab.count}
                                     </span>
                                 )}
@@ -831,14 +830,24 @@ export default function AdminUserDetailPage() {
                         <div className="space-y-6 animate-fade-in">
                             {/* KPI Summary Strip */}
                             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                                {[
-                                    { label: "Applications", value: counts.applications ?? userApplications.length, icon: "description", color: "text-purple-600" },
-                                    { label: "Documents", value: counts.documents ?? userDocuments.length, icon: "folder_open", color: "text-blue-600" },
-                                    { label: "AI & Eligibility", value: (counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0), icon: "psychology", color: "text-emerald-600" },
-                                    { label: "Support & Calls", value: (counts.supportTickets || 0) + (counts.callbackRequests || 0), icon: "support_agent", color: "text-amber-600" },
-                                    { label: "Community", value: (counts.forumPosts || 0) + (counts.forumComments || 0) + (counts.mentorBookings || 0), icon: "groups", color: "text-pink-600" },
-                                    { label: "Audit Events", value: counts.auditLogs || 0, icon: "policy", color: "text-slate-700" },
-                                ].map((kpi) => (
+                                {(isStaffUser || isBankUser
+                                    ? [
+                                          { label: isBankUser ? "Bank Cases" : "Assigned Cases", value: counts.assignedApplications ?? (sections.assignedApplications || []).length, icon: "assignment_ind", color: "text-indigo-600" },
+                                          { label: "Leave / HR", value: counts.hrRequests ?? (sections.hrRequests || []).length, icon: "event_available", color: "text-emerald-600" },
+                                          { label: "Support & Calls", value: (counts.supportTickets || 0) + (counts.callbackRequests || 0), icon: "support_agent", color: "text-amber-600" },
+                                          { label: "Documents", value: counts.documents ?? userDocuments.length, icon: "folder_open", color: "text-blue-600" },
+                                          { label: "AI & Tools", value: counts.aiToolsTotal ?? ((counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0)), icon: "psychology", color: "text-purple-600" },
+                                          { label: "Audit Events", value: counts.auditLogs || 0, icon: "policy", color: "text-slate-700" },
+                                      ]
+                                    : [
+                                          { label: "Applications", value: counts.applications ?? userApplications.length, icon: "description", color: "text-purple-600" },
+                                          { label: "Documents", value: counts.documents ?? userDocuments.length, icon: "folder_open", color: "text-blue-600" },
+                                          { label: "AI & Eligibility", value: counts.aiToolsTotal ?? ((counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0)), icon: "psychology", color: "text-emerald-600" },
+                                          { label: "Support & Calls", value: (counts.supportTickets || 0) + (counts.callbackRequests || 0), icon: "support_agent", color: "text-amber-600" },
+                                          { label: "Community", value: (counts.forumPosts || 0) + (counts.forumComments || 0) + (counts.mentorBookings || 0), icon: "groups", color: "text-pink-600" },
+                                          { label: "Audit Events", value: counts.auditLogs || 0, icon: "policy", color: "text-slate-700" },
+                                      ]
+                                ).map((kpi) => (
                                     <div key={kpi.label} className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
                                         <div className="flex items-center justify-between">
                                             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{kpi.label}</span>
@@ -891,8 +900,8 @@ export default function AdminUserDetailPage() {
                                                 type="button"
                                                 onClick={() => setActivityCategoryFilter(key)}
                                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${active
-                                                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                                                     }`}
                                             >
                                                 <span className="material-symbols-outlined text-[14px]">{meta.icon}</span>
@@ -988,12 +997,39 @@ export default function AdminUserDetailPage() {
 
                                 {/* AI Tools & Eligibility Checks */}
                                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
-                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-[16px] text-emerald-600">psychology</span>
-                                        Eligibility & AI Visa Interviews ({(sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length})
+                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center justify-between gap-2">
+                                        <span className="flex items-center gap-2">
+                                            <span className="material-symbols-outlined text-[16px] text-emerald-600">psychology</span>
+                                            AI Tools & Eligibility ({counts.aiToolsTotal ?? ((sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length)})
+                                        </span>
+                                        {(sections.aiToolsUsage || []).length > 0 && (
+                                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                                {(sections.aiToolsUsage || []).length} tool{(sections.aiToolsUsage || []).length === 1 ? "" : "s"} used
+                                            </span>
+                                        )}
                                     </h4>
-                                    {((sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length) > 0 ? (
-                                        <div className="space-y-2 max-h-64 overflow-y-auto">
+                                    {((sections.aiToolsUsage || []).length > 0 || (sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length > 0) ? (
+                                        <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                                            {(sections.aiToolsUsage || []).length > 0 && (
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                    {(sections.aiToolsUsage || []).map((tool: any) => (
+                                                        <div key={tool.toolKey} className="p-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100 text-xs">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <span className="font-bold text-slate-900 truncate">{tool.toolName}</span>
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">
+                                                                    {tool.usageCount}x
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[11px] text-slate-600 mt-1 truncate">
+                                                                {tool.recentRuns?.[0]?.summary || tool.route}
+                                                            </p>
+                                                            <p className="text-[10px] text-slate-400 mt-0.5">
+                                                                Last used: {formatIST(tool.lastUsedAt)} IST
+                                                            </p>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
                                             {(sections.eligibilityChecks || []).map((c: any) => (
                                                 <div key={c.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
                                                     <div className="flex items-center justify-between">
@@ -1014,10 +1050,76 @@ export default function AdminUserDetailPage() {
                                             ))}
                                         </div>
                                     ) : (
-                                        <p className="text-xs text-slate-400 italic">No eligibility checks or AI mock interviews recorded.</p>
+                                        <p className="text-xs text-slate-400 italic">No AI tools, eligibility checks, or mock interviews recorded.</p>
                                     )}
                                 </div>
                             </div>
+
+                            {(isStaffUser || isBankUser) && (
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                                            <span className="material-symbols-outlined text-[16px] text-indigo-600">assignment_ind</span>
+                                            {isBankUser ? "Handled Bank Cases" : "Assigned Loan Applications"} ({(sections.assignedApplications || []).length})
+                                        </h4>
+                                        {(sections.assignedApplications || []).length > 0 ? (
+                                            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                                {(sections.assignedApplications || []).map((app: any) => (
+                                                    <div key={app.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-bold text-slate-900">
+                                                                {[app.firstName, app.lastName].filter(Boolean).join(" ") || app.email || "Applicant"}
+                                                            </span>
+                                                            <span className="px-2 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                                {app.status || "pending"}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-500 mt-0.5">
+                                                            {app.applicationNumber || app.id} · {app.bank || "Bank Pending"} · ₹{Number(app.amount || 0).toLocaleString("en-IN")}
+                                                        </p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-slate-400 italic">No assigned loan applications or bank cases found.</p>
+                                        )}
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                                            <span className="material-symbols-outlined text-[16px] text-emerald-600">event_available</span>
+                                            Leave & Resignation Activity ({(sections.hrRequests || []).length})
+                                        </h4>
+                                        {(sections.hrRequests || []).length > 0 ? (
+                                            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                                {(sections.hrRequests || []).map((hr: any) => (
+                                                    <div key={hr.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-bold text-slate-900 capitalize">
+                                                                {hr.requestType === "resign" ? "Resignation Request" : `${hr.leaveType || "Leave"} Leave`}
+                                                            </span>
+                                                            <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase border ${
+                                                                hr.status === "approved"
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : hr.status === "rejected"
+                                                                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                      : "bg-amber-50 text-amber-700 border-amber-200"
+                                                            }`}>
+                                                                {hr.status}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-500 mt-0.5">
+                                                            {hr.requestType === "resign" ? `Last Working Day: ${hr.lastWorkingDay || "—"}` : `${hr.startDate || "—"} → ${hr.endDate || "—"}`} · {formatIST(hr.createdAt)} IST
+                                                        </p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-slate-400 italic">No leave or resignation requests submitted.</p>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     );
                 })()}

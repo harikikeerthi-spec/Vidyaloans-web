@@ -4163,15 +4163,26 @@ export class UsersService implements OnModuleInit {
       safeRows(() =>
         this.db.from('LoanApplication').select('*').or(userIdFilter).order('createdAt', { ascending: false }).limit(50),
       ),
-      user.role === 'staff' || user.role === 'staff_admin' || user.role === 'bank'
-        ? safeRows(() =>
-            this.db
+      ['staff', 'staff_admin', 'support', 'bank', 'partner_bank'].includes((user.role || '').toLowerCase()) ||
+      (user.role || '').toLowerCase().startsWith('bank_')
+        ? safeRows(() => {
+            const isBankRole =
+              ['bank', 'partner_bank'].includes((user.role || '').toLowerCase()) ||
+              (user.role || '').toLowerCase().startsWith('bank_');
+            const q = this.db
               .from('LoanApplication')
-              .select('id, applicationNumber, bank, amount, country, status, firstName, lastName, email, createdAt, updatedAt')
+              .select('id, applicationNumber, bank, amount, country, status, firstName, lastName, email, createdAt, updatedAt');
+            if (isBankRole && user.bank) {
+              return q
+                .or(`assignedStaffId.eq.${internalId},bank.ilike.%${String(user.bank).trim()}%`)
+                .order('updatedAt', { ascending: false })
+                .limit(50);
+            }
+            return q
               .eq('assignedStaffId', internalId)
               .order('updatedAt', { ascending: false })
-              .limit(50),
-          )
+              .limit(50);
+          })
         : Promise.resolve([]),
       safeRows(() =>
         this.db.from('UserDocument').select('*').or(userIdFilter).order('uploadedAt', { ascending: false }).limit(100),
@@ -4436,7 +4447,143 @@ export class UsersService implements OnModuleInit {
       });
     }
 
+    const aiToolsMap = new Map<
+      string,
+      {
+        toolKey: string;
+        toolName: string;
+        route: string;
+        usageCount: number;
+        lastUsedAt: string;
+        recentRuns: Array<{ id: string; summary: string; timestamp: string }>;
+      }
+    >();
+
+    const recordAiTool = (
+      toolKey: string,
+      toolName: string,
+      route: string,
+      id: string,
+      summary: string,
+      timestamp: string,
+    ) => {
+      const existing = aiToolsMap.get(toolKey);
+      if (!existing) {
+        aiToolsMap.set(toolKey, {
+          toolKey,
+          toolName,
+          route,
+          usageCount: 1,
+          lastUsedAt: timestamp,
+          recentRuns: [{ id, summary, timestamp }],
+        });
+      } else {
+        existing.usageCount += 1;
+        if (new Date(timestamp).getTime() > new Date(existing.lastUsedAt).getTime()) {
+          existing.lastUsedAt = timestamp;
+        }
+        if (existing.recentRuns.length < 10) {
+          existing.recentRuns.push({ id, summary, timestamp });
+        }
+      }
+    };
+
+    for (const check of eligibilityChecks) {
+      recordAiTool(
+        'eligibility_checker',
+        'Eligibility Checker',
+        '/loan-eligibility',
+        `elig-${check.id}`,
+        `${check.study || 'Study Abroad'} · Loan ₹${Number(check.loan || 0).toLocaleString('en-IN')}`,
+        check.createdAt || new Date().toISOString(),
+      );
+    }
+
+    for (const interview of visaMockInterviews) {
+      recordAiTool(
+        'visa_interview',
+        'AI Visa Interview Prep',
+        '/visa-mock-interview',
+        `visa-${interview.id}`,
+        `Score: ${interview.overallScore ?? 'N/A'} · ${interview.visaType || 'F1 Student Visa'}`,
+        interview.createdAt || new Date().toISOString(),
+      );
+    }
+
+    for (const app of assignedApplications) {
+      const applicantName = [app.firstName, app.lastName].filter(Boolean).join(' ').trim() || app.email || 'Applicant';
+      timeline.push({
+        id: `assigned-app-${app.id}`,
+        category: 'loans',
+        type: 'ASSIGNED_APPLICATION',
+        title: `Assigned Loan Case · ${app.applicationNumber || app.id?.slice(0, 8)}`,
+        description: `${applicantName} · ${app.bank || 'Bank Pending'} · ₹${Number(app.amount || 0).toLocaleString('en-IN')}`,
+        status: app.status || 'pending',
+        timestamp: app.updatedAt || app.createdAt || new Date().toISOString(),
+        metadata: { applicationId: app.id, bank: app.bank, amount: app.amount },
+      });
+    }
+
+    let aiToolAuditCount = 0;
+    const hrRequests: any[] = [];
     for (const log of auditLogs) {
+      if (log.entityType === 'staff_hr_request') {
+        const c = (log.changes && typeof log.changes === 'object') ? log.changes : {};
+        const reqType = c.requestType === 'resign' ? 'Resignation Request' : `${c.leaveType || 'Leave'} Request`;
+        const dateInfo = c.requestType === 'resign'
+          ? `Last working day: ${c.lastWorkingDay || '—'}`
+          : `${c.startDate || '—'} → ${c.endDate || '—'}`;
+        hrRequests.push({
+          id: log.id,
+          requestType: c.requestType || 'leave',
+          leaveType: c.leaveType || null,
+          startDate: c.startDate || null,
+          endDate: c.endDate || null,
+          lastWorkingDay: c.lastWorkingDay || null,
+          reason: c.reason || '',
+          status: c.status || 'pending',
+          reviewedByName: c.reviewedByName || null,
+          createdAt: log.createdAt,
+        });
+        timeline.push({
+          id: `hr-${log.id}`,
+          category: 'account',
+          type: c.requestType === 'resign' ? 'STAFF_RESIGN_REQUEST' : 'STAFF_LEAVE_REQUEST',
+          title: reqType,
+          description: `${dateInfo}${c.reason ? ` · ${String(c.reason).slice(0, 100)}` : ''}`,
+          status: c.status || 'pending',
+          timestamp: log.createdAt || new Date().toISOString(),
+        });
+        continue;
+      }
+
+      if (log.entityType === 'ai_tool' || log.action === 'AI_TOOL_USED') {
+        aiToolAuditCount += 1;
+        const c = (log.changes && typeof log.changes === 'object') ? log.changes : {};
+        const toolKey = c.toolKey || 'ai_tool';
+        const toolName = c.toolName || 'AI Tool';
+        const route = c.route || '/';
+        const summary = c.summary || `Used ${toolName}`;
+        const ts = log.createdAt || new Date().toISOString();
+
+        // Avoid double-counting eligibility_checker / visa_interview if already recorded from dedicated tables
+        if (!['eligibility_checker', 'visa_interview'].includes(toolKey) || !aiToolsMap.has(toolKey)) {
+          recordAiTool(toolKey, toolName, route, `ai-${log.id}`, summary, ts);
+        }
+
+        timeline.push({
+          id: `ai-${log.id}`,
+          category: 'ai_tools',
+          type: 'AI_TOOL_USED',
+          title: toolName,
+          description: summary,
+          status: 'used',
+          timestamp: ts,
+          metadata: { toolKey, route, ...(c.metadata || {}) },
+        });
+        continue;
+      }
+
       timeline.push({
         id: `audit-${log.id}`,
         category: 'audit',
@@ -4453,6 +4600,10 @@ export class UsersService implements OnModuleInit {
       });
     }
 
+    const aiToolsUsage = Array.from(aiToolsMap.values()).sort(
+      (a, b) => new Date(b.lastUsedAt).getTime() - new Date(a.lastUsedAt).getTime(),
+    );
+
     timeline.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
     return {
@@ -4466,6 +4617,9 @@ export class UsersService implements OnModuleInit {
           documents: documents.length,
           eligibilityChecks: eligibilityChecks.length,
           visaMockInterviews: visaMockInterviews.length,
+          aiToolsTotal: aiToolsUsage.reduce((sum, t) => sum + t.usageCount, 0),
+          aiToolsUnique: aiToolsUsage.length,
+          aiToolAuditCount,
           universityInquiries: universityInquiries.length,
           callbackRequests: callbackRequests.length,
           forumPosts: forumPosts.length,
@@ -4473,6 +4627,7 @@ export class UsersService implements OnModuleInit {
           supportTickets: supportTickets.length,
           referrals: referrals.length,
           mentorBookings: mentorBookings.length,
+          hrRequests: hrRequests.length,
           auditLogs: auditLogs.length,
         },
         timeline: timeline.slice(0, 150),
@@ -4483,6 +4638,7 @@ export class UsersService implements OnModuleInit {
           eligibilityChecks,
           onboarding: onboardingRows,
           visaMockInterviews,
+          aiToolsUsage,
           universityInquiries,
           callbackRequests,
           forumPosts,
@@ -4490,6 +4646,7 @@ export class UsersService implements OnModuleInit {
           supportTickets,
           referrals,
           mentorBookings,
+          hrRequests,
           auditLogs,
         },
       },

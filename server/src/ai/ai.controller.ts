@@ -1,4 +1,6 @@
-import { Controller, Post, Body, BadRequestException, Get, Param, Req } from '@nestjs/common';
+import { Controller, Post, Body, BadRequestException, Get, Param, Req, UseGuards } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { OptionalUserGuard } from '../auth/optional-user.guard';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { EmailService } from '../chat/email.service';
@@ -13,6 +15,7 @@ import { UniversitySearchService, University, UniversityDetails } from './servic
 import { VisaInterviewService, InterviewMessage, EvaluationResult } from './services/visa-interview.service';
 import { SupabaseService } from '../supabase/supabase.service';
 
+@UseGuards(OptionalUserGuard)
 @Controller('ai')
 export class AiController {
   constructor(
@@ -103,6 +106,84 @@ export class AiController {
     return null;
   }
 
+  private async logAiToolUsage(
+    req: any,
+    body: any,
+    toolKey: string,
+    toolName: string,
+    route: string,
+    summary: string,
+    metadata?: Record<string, any>,
+  ): Promise<void> {
+    try {
+      let userId: string | undefined = req?.user?.id || body?.userId || body?.profile?.userId;
+      if (!userId) {
+        const email = (req?.user?.email || body?.email || body?.userEmail || body?.studentEmail || '')
+          .toString()
+          .trim()
+          .toLowerCase();
+        if (email && email.includes('@')) {
+          const { data: u } = await this.supabase
+            .getClient()
+            .from('User')
+            .select('id')
+            .eq('email', email)
+            .maybeSingle();
+          userId = u?.id;
+        }
+      }
+      if (!userId) return;
+
+      await this.supabase
+        .getClient()
+        .from('AuditLog')
+        .insert({
+          id: randomUUID(),
+          action: 'AI_TOOL_USED',
+          entityType: 'ai_tool',
+          entityId: userId,
+          initiatedBy: userId,
+          changes: {
+            toolKey,
+            toolName,
+            route,
+            summary,
+            ...(metadata ? { metadata } : {}),
+          },
+          createdAt: new Date().toISOString(),
+        });
+    } catch {
+      // Never fail an AI tool request due to telemetry logging
+    }
+  }
+
+  @Post('track-usage')
+  async trackUsage(
+    @Req() req: any,
+    @Body()
+    body: {
+      toolKey: string;
+      toolName: string;
+      route: string;
+      summary?: string;
+      metadata?: Record<string, any>;
+    },
+  ) {
+    if (!body?.toolKey || !body?.toolName) {
+      throw new BadRequestException('toolKey and toolName are required');
+    }
+    await this.logAiToolUsage(
+      req,
+      body,
+      body.toolKey,
+      body.toolName,
+      body.route || '/',
+      body.summary || `Used ${body.toolName}`,
+      body.metadata,
+    );
+    return { success: true };
+  }
+
   @Post('eligibility-check')
   async checkEligibility(
     @Req() req: any,
@@ -159,6 +240,16 @@ export class AiController {
       }
     }
 
+    this.logAiToolUsage(
+      req,
+      data,
+      'eligibility_checker',
+      'Eligibility Checker',
+      '/loan-eligibility',
+      `Score: ${eligibilityResult.score}/100 (${eligibilityResult.status})`,
+      { score: eligibilityResult.score, status: eligibilityResult.status },
+    );
+
     return {
       success: true,
       eligibility: eligibilityResult,
@@ -196,6 +287,16 @@ export class AiController {
       }
     }
 
+    this.logAiToolUsage(
+      req,
+      data,
+      'sop_analyzer',
+      'SOP Analyzer',
+      '/sop-analyzer',
+      `SOP Score: ${result.totalScore}/100 (${result.quality})`,
+      { totalScore: result.totalScore, quality: result.quality, plagiarismScore: result.plagiarismScore },
+    );
+
     return {
       success: true,
       analysis: result,
@@ -229,6 +330,15 @@ export class AiController {
         console.error('Failed to send SOP humanizer result email:', err);
       }
     }
+
+    this.logAiToolUsage(
+      req,
+      data,
+      'sop_writer',
+      'AI SOP Writer & Humanizer',
+      '/sop-writer',
+      `Humanized SOP (${(data.text || '').trim().split(/\s+/).filter(Boolean).length} words)`,
+    );
 
     return {
       success: true,
@@ -269,6 +379,16 @@ export class AiController {
         console.error('Failed to send grade conversion result email:', err);
       }
     }
+
+    this.logAiToolUsage(
+      req,
+      data,
+      'grade_converter',
+      'Grade Converter',
+      '/grade-converter',
+      `Converted ${data.inputValue} (${data.inputType}) → ${result.convertedValue ?? result.gpa ?? result.cgpa ?? result.percentage ?? ''} (${data.outputType})`,
+      { inputType: data.inputType, outputType: data.outputType, gradingSystem: data.gradingSystem },
+    );
 
     return {
       success: true,
@@ -352,6 +472,7 @@ export class AiController {
 
   @Post('compare-grades')
   async compareGrades(
+    @Req() req: any,
     @Body()
     data: {
       assessments: Array<{
@@ -361,6 +482,14 @@ export class AiController {
     },
   ): Promise<any> {
     const result = await this.gradeConversionService.comparePerformance(data.assessments);
+    this.logAiToolUsage(
+      req,
+      data,
+      'grade_converter',
+      'Grade Converter & Analyzer',
+      '/grade-converter',
+      `Compared ${(data.assessments || []).length} assessment(s)`,
+    );
     return {
       success: true,
       comparison: result,
@@ -369,6 +498,7 @@ export class AiController {
 
   @Post('compare-universities')
   async compareUniversities(
+    @Req() req: any,
     @Body()
     data: {
       uni1: string;
@@ -383,6 +513,15 @@ export class AiController {
       data.program1,
       data.program2
     );
+    this.logAiToolUsage(
+      req,
+      data,
+      'compare_universities',
+      'Compare Universities',
+      '/compare-universities',
+      `Compared ${data.uni1} vs ${data.uni2}`,
+      { uni1: data.uni1, uni2: data.uni2 },
+    );
     return {
       success: true,
       data: result,
@@ -391,6 +530,7 @@ export class AiController {
 
   @Post('compare-shortlist')
   async compareShortlist(
+    @Req() req: any,
     @Body()
     data: {
       shortlist: Array<{ name: string; course: string }>;
@@ -400,6 +540,14 @@ export class AiController {
     const result = await this.universityComparisonService.compareShortlist(
       data.shortlist,
       data.profile
+    );
+    this.logAiToolUsage(
+      req,
+      data,
+      'compare_universities',
+      'Compare Universities',
+      '/compare-universities',
+      `Compared ${(data.shortlist || []).length} shortlisted universities`,
     );
     return {
       success: true,
@@ -430,6 +578,16 @@ export class AiController {
         console.error('Failed to send admission prediction result email:', err);
       }
     }
+
+    this.logAiToolUsage(
+      req,
+      body,
+      'admit_predictor',
+      'Admit Predictor',
+      '/admit-predictor',
+      `${result.university || 'University'}: ${result.probability ?? '—'}% admit probability`,
+      { university: result.university, probability: result.probability },
+    );
 
     return {
       success: true,
@@ -484,12 +642,24 @@ export class AiController {
   }
 
   @Post('search')
-  async search(@Body() data: any) {
+  async search(@Req() req: any, @Body() data: any) {
     try {
       const type = data.type || 'university';
       const query = data.query || '';
       const country = data.country || data.context?.country;
       const course = data.course || data.context?.course;
+
+      if (query) {
+        this.logAiToolUsage(
+          req,
+          data,
+          'ai_university_search',
+          'AI Search & Loan Assistant',
+          '/loan-assistant',
+          `AI ${type} search: "${String(query).slice(0, 80)}"`,
+          { type, country },
+        );
+      }
 
       console.log(`AI Search requested: type=${type}, query="${query}", country=${country}`);
 
@@ -773,12 +943,24 @@ Respond strictly in valid JSON format:
 
   @Post('search-universities')
   async searchUniversities(
+    @Req() req: any,
     @Body()
     data: any,
   ): Promise<{ success: boolean; universities: any[]; totalCount: number; source: string; message?: string }> {
     try {
       // If query is provided (including empty string)
       if (data && typeof data.query === 'string') {
+        if (data.query.trim()) {
+          this.logAiToolUsage(
+            req,
+            data,
+            'ai_university_search',
+            'AI University Search',
+            '/search-universities',
+            `Searched universities: "${data.query.trim().slice(0, 80)}"${data.country ? ` (${data.country})` : ''}`,
+            { country: data.country, degree: data.degree },
+          );
+        }
         const degree = data.degree || "Master's";
         const country = data.country;
         
@@ -903,6 +1085,7 @@ Respond strictly in valid JSON format:
 
   @Post('visa-interview/start')
   async startVisaInterview(
+    @Req() req: any,
     @Body() data: { userProfile: Record<string, any>; visaType?: string; agentType?: string },
   ) {
     try {
@@ -910,6 +1093,14 @@ Respond strictly in valid JSON format:
         data.userProfile || {},
         data.visaType || 'F1 Student Visa',
         data.agentType || 'agent_michael'
+      );
+      this.logAiToolUsage(
+        req,
+        data,
+        'visa_interview',
+        'AI Visa Interview Prep',
+        '/visa-mock-interview',
+        `Started ${data.visaType || 'F1 Student Visa'} mock interview`,
       );
       return {
         success: true,
