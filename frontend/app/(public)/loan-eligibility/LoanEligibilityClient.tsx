@@ -1,21 +1,31 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { aiApi } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { useRouter, usePathname } from "next/navigation";
 
 export default function LoanEligibilityPage() {
     const { isAuthenticated } = useAuth();
+    const { settings: siteSettings } = useSiteSettings();
     const router = useRouter();
     const pathname = usePathname();
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState<any>(null);
     const [userId, setUserId] = useState<string | null>(null);
+    const [savedEmiPlan, setSavedEmiPlan] = useState<{ amt?: string; rate?: string; course?: string; ten?: string } | null>(null);
 
     useEffect(() => {
         if (typeof window !== "undefined") {
             setUserId(localStorage.getItem("userId"));
+            try {
+                const emiRaw = localStorage.getItem("vidyaloans-emi-v3");
+                if (emiRaw) setSavedEmiPlan(JSON.parse(emiRaw));
+            } catch {
+                // ignore storage errors
+            }
         }
     }, []);
 
@@ -93,6 +103,77 @@ export default function LoanEligibilityPage() {
             [name]: type === "number" ? Number(value) : value
         }));
     };
+
+    const isEligibilityEnabled = Boolean((siteSettings as any)?.eligibilityCheckerEnabled);
+
+    if (!isEligibilityEnabled) {
+        return (
+            <main className="relative z-10 pt-32 pb-24 px-6 bg-transparent">
+                <section className="max-w-3xl mx-auto">
+                    <div className="bg-white/90 backdrop-blur-md border border-purple-100 rounded-3xl p-8 sm:p-12 shadow-xl text-center space-y-6">
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-extrabold uppercase tracking-wider">
+                            <span className="material-symbols-outlined text-[16px]">schedule</span>
+                            Coming Soon
+                        </div>
+
+                        <div className="w-16 h-16 rounded-2xl bg-[#6605c7]/10 text-[#6605c7] flex items-center justify-center mx-auto">
+                            <span className="material-symbols-outlined text-[34px]">smart_toy</span>
+                        </div>
+
+                        <div className="space-y-3">
+                            <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">
+                                AI Loan Eligibility Checker
+                            </h1>
+                            <p className="text-sm sm:text-base text-gray-600 max-w-xl mx-auto leading-relaxed">
+                                We&apos;re upgrading our AI Eligibility Pre-Check with live bank underwriting criteria, co-applicant scoring, and instant lender matching.
+                            </p>
+                        </div>
+
+                        {savedEmiPlan?.amt && (
+                            <div className="bg-[#f6f1fc] border border-[#e3d2f7] rounded-2xl p-4 max-w-lg mx-auto text-left">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-[#5f04bb] mb-2">
+                                    Your Saved EMI Plan
+                                </p>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                                    <div>
+                                        <span className="text-gray-500 block">Loan Amount</span>
+                                        <strong className="text-gray-900">₹{savedEmiPlan.amt}</strong>
+                                    </div>
+                                    <div>
+                                        <span className="text-gray-500 block">Rate</span>
+                                        <strong className="text-gray-900">{savedEmiPlan.rate || "10.5"}%</strong>
+                                    </div>
+                                    <div>
+                                        <span className="text-gray-500 block">Course</span>
+                                        <strong className="text-gray-900">{savedEmiPlan.course || "2"} yrs</strong>
+                                    </div>
+                                    <div>
+                                        <span className="text-gray-500 block">Tenure</span>
+                                        <strong className="text-gray-900">{savedEmiPlan.ten || "120"} mos</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                            <Link
+                                href="/emi"
+                                className="px-6 py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold uppercase tracking-wider transition-all"
+                            >
+                                ← Back to EMI Calculator
+                            </Link>
+                            <Link
+                                href="/apply-loan"
+                                className="px-6 py-3 rounded-xl bg-[#6605c7] hover:bg-[#5504a6] text-white text-xs font-bold uppercase tracking-wider shadow-lg shadow-purple-500/20 transition-all"
+                            >
+                                Apply for Education Loan
+                            </Link>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        );
+    }
 
     return (
         <main className="relative z-10 pt-28 pb-20 bg-transparent">

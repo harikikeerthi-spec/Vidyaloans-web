@@ -697,8 +697,28 @@ export default function EmiCalculatorClient() {
                             <button type="button" className="btn-calc pri" disabled={isGeneratingPdf} onClick={handleDownloadPdf}>
                                 {isGeneratingPdf ? "Generating PDF..." : "Download PDF"}
                             </button>
-                            <Link href="/loan-eligibility" className="btn-calc">
-                                Check Eligibility
+                            <Link
+                                href="/loan-eligibility"
+                                className="btn-calc"
+                                title="Eligibility Checker — Coming Soon"
+                                style={{ gap: 8 }}
+                            >
+                                <span>Check Eligibility</span>
+                                <span
+                                    style={{
+                                        fontSize: 10,
+                                        fontWeight: 800,
+                                        textTransform: "uppercase",
+                                        letterSpacing: "0.06em",
+                                        padding: "2px 8px",
+                                        borderRadius: 999,
+                                        background: "#fef3c7",
+                                        color: "#b45309",
+                                        border: "1px solid #fde68a",
+                                    }}
+                                >
+                                    Coming Soon
+                                </span>
                             </Link>
                             <p className="toast" aria-live="polite">
                                 {toast}

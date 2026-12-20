@@ -816,16 +816,6 @@ export default function AdminUserDetailPage() {
                         audit: { label: "Audit Trail", icon: "policy", badge: "bg-slate-100 text-slate-700 border-slate-300" },
                     };
 
-                    const exportActivityJson = () => {
-                        const blob = new Blob([JSON.stringify({ user: userData, activity: activityData }, null, 2)], { type: "application/json" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `user-activity-${userData?.id || userId}.json`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                    };
-
                     return (
                         <div className="space-y-6 animate-fade-in">
                             {/* KPI Summary Strip */}
@@ -879,15 +869,6 @@ export default function AdminUserDetailPage() {
                                     >
                                         <span className={`material-symbols-outlined text-[16px] ${activityLoading ? "animate-spin" : ""}`}>refresh</span>
                                         Refresh
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={exportActivityJson}
-                                        disabled={!activityData}
-                                        className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shrink-0"
-                                    >
-                                        <span className="material-symbols-outlined text-[16px]">download</span>
-                                        Export Activity JSON
                                     </button>
                                 </div>
 
