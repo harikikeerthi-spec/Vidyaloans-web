@@ -2508,12 +2508,22 @@ export class StaffProfileService {
   }
 
   async getAllHrRequests(filters?: { status?: string; requestType?: string; search?: string }) {
-    const { data: rows, error } = await this.db
-      .from('AuditLog')
-      .select('id, action, entityId, initiatedBy, changes, createdAt')
-      .eq('entityType', 'staff_hr_request')
-      .order('createdAt', { ascending: false })
-      .limit(200);
+    const [{ data: rows, error }, { data: staffUsers }, { data: staffProfiles }] = await Promise.all([
+      this.db
+        .from('AuditLog')
+        .select('id, action, entityId, initiatedBy, changes, createdAt')
+        .eq('entityType', 'staff_hr_request')
+        .order('createdAt', { ascending: false })
+        .limit(200),
+      this.db
+        .from('User')
+        .select('id, firstName, lastName, email, staffId, department, designation, role, isOnLeave, isResigned, status')
+        .in('role', ['staff', 'staff_admin'])
+        .order('firstName', { ascending: true }),
+      this.db
+        .from('StaffProfile')
+        .select('linkedUserId, isOnLeave, isResigned, status'),
+    ]);
 
     if (error) throw new BadRequestException(`Failed to load HR requests: ${error.message}`);
 
@@ -2525,6 +2535,60 @@ export class StaffProfileService {
       rejected: all.filter((r) => r.status === 'rejected').length,
       leave: all.filter((r) => r.requestType === 'leave').length,
       resign: all.filter((r) => r.requestType === 'resign').length,
+    };
+
+    // Today's date in IST (YYYY-MM-DD)
+    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const profileMap = new Map<string, any>();
+    for (const sp of staffProfiles || []) {
+      if (sp.linkedUserId) profileMap.set(sp.linkedUserId, sp);
+    }
+
+    const approvedTodayLeaveByUser = new Map<string, any>();
+    for (const r of all) {
+      if (
+        r.requestType === 'leave' &&
+        r.status === 'approved' &&
+        r.startDate &&
+        r.endDate &&
+        r.startDate <= todayIst &&
+        todayIst <= r.endDate
+      ) {
+        if (!approvedTodayLeaveByUser.has(r.staffUserId)) {
+          approvedTodayLeaveByUser.set(r.staffUserId, r);
+        }
+      }
+    }
+
+    const activeStaffList = (staffUsers || [])
+      .filter((u: any) => {
+        const sp = profileMap.get(u.id);
+        const resigned = Boolean(u.isResigned || sp?.isResigned || u.status === 'resigned' || sp?.status === 'resigned');
+        return !resigned;
+      })
+      .map((u: any) => {
+        const sp = profileMap.get(u.id);
+        const leaveReq = approvedTodayLeaveByUser.get(u.id);
+        const onLeave = Boolean(u.isOnLeave || sp?.isOnLeave || leaveReq);
+        return {
+          id: u.id,
+          name: [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.email || 'Staff Member',
+          email: u.email || '',
+          staffId: u.staffId || '',
+          department: u.department || '',
+          designation: u.designation || '',
+          isOnLeave: onLeave,
+          leaveDates: leaveReq ? `${leaveReq.startDate} → ${leaveReq.endDate}` : null,
+          leaveType: leaveReq?.leaveType || null,
+        };
+      });
+
+    const todaySummary = {
+      date: todayIst,
+      totalStaff: activeStaffList.length,
+      onLeaveCount: activeStaffList.filter((s: any) => s.isOnLeave).length,
+      presentCount: activeStaffList.filter((s: any) => !s.isOnLeave).length,
+      staffList: activeStaffList,
     };
 
     let filtered = all;
@@ -2546,7 +2610,7 @@ export class StaffProfileService {
       );
     }
 
-    return { requests: filtered, counts };
+    return { requests: filtered, counts, todaySummary };
   }
 
   async reviewHrRequest(

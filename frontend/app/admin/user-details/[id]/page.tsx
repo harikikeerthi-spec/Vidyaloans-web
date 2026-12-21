@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams, useParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
-import { adminApi, documentApi, referenceApi, mailApi } from "@/lib/api";
+import { adminApi, documentApi, referenceApi, mailApi, staffProfileApi } from "@/lib/api";
 import { format } from "date-fns";
 import { formatIST } from "@/lib/utils";
 
@@ -12,7 +12,7 @@ export default function AdminUserDetailPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const routeParams = useParams<{ id: string }>();
-    const requestedTab = searchParams?.get("tab") as "activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch" | null;
+    const requestedTab = searchParams?.get("tab") as "activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch" | "leave_requests" | null;
     const { user } = useAuth();
     const userId = typeof routeParams?.id === "string" ? routeParams.id : Array.isArray(routeParams?.id) ? routeParams.id[0] : "";
 
@@ -20,7 +20,7 @@ export default function AdminUserDetailPage() {
     const [userData, setUserData] = useState<any>(null);
     const [userApplications, setUserApplications] = useState<any[]>([]);
     const [userDocuments, setUserDocuments] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<"activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch">(requestedTab || "activity");
+    const [activeTab, setActiveTab] = useState<"activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch" | "leave_requests">(requestedTab || "activity");
     const [selectedApplication, setSelectedApplication] = useState<any>(null);
     const [activityData, setActivityData] = useState<any>(null);
     const [activityLoading, setActivityLoading] = useState(false);
@@ -38,6 +38,22 @@ export default function AdminUserDetailPage() {
     const [loadingFolders, setLoadingFolders] = useState(false);
     const [showEditStaffModal, setShowEditStaffModal] = useState(false);
     const [savingStaff, setSavingStaff] = useState(false);
+    const [showEditUserModal, setShowEditUserModal] = useState(false);
+    const [savingUser, setSavingUser] = useState(false);
+    const [userEditForm, setUserEditForm] = useState({
+        firstName: "",
+        lastName: "",
+        phoneNumber: "",
+        dateOfBirth: "",
+        gender: "",
+        maritalStatus: "",
+        studyDestination: "",
+        courseName: "",
+        targetUniversity: "",
+        intakeSeason: "",
+    });
+    const [hrReviewNote, setHrReviewNote] = useState<Record<string, string>>({});
+    const [hrReviewingId, setHrReviewingId] = useState<string | null>(null);
     const [staffForm, setStaffForm] = useState({
         staffId: "",
         firstName: "",
@@ -488,6 +504,78 @@ export default function AdminUserDetailPage() {
         }
     };
 
+    const openEditUserModal = () => {
+        if (!userData) return;
+        setUserEditForm({
+            firstName: userData.firstName || "",
+            lastName: userData.lastName || "",
+            phoneNumber: userData.phoneNumber || userData.mobile || "",
+            dateOfBirth: userData.dateOfBirth ? String(userData.dateOfBirth).slice(0, 10) : "",
+            gender: userData.gender || "",
+            maritalStatus: userData.maritalStatus || "",
+            studyDestination: userData.studyDestination || "",
+            courseName: userData.courseName || "",
+            targetUniversity: userData.targetUniversity || "",
+            intakeSeason: userData.intakeSeason || "",
+        });
+        setShowEditUserModal(true);
+    };
+
+    const handleSaveUserProfile = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        if (!userData) return;
+        setSavingUser(true);
+        try {
+            const payload: any = {
+                userId: userData.id,
+                email: userData.email,
+                firstName: userEditForm.firstName.trim(),
+                lastName: userEditForm.lastName.trim(),
+                phoneNumber: userEditForm.phoneNumber.trim(),
+                mobile: userEditForm.phoneNumber.trim(),
+                dateOfBirth: userEditForm.dateOfBirth || undefined,
+                gender: userEditForm.gender || undefined,
+                maritalStatus: userEditForm.maritalStatus || undefined,
+                studyDestination: userEditForm.studyDestination.trim() || undefined,
+                courseName: userEditForm.courseName.trim() || undefined,
+                targetUniversity: userEditForm.targetUniversity.trim() || undefined,
+                intakeSeason: userEditForm.intakeSeason.trim() || undefined,
+            };
+            const res: any = await adminApi.updateUserDetails(payload);
+            if (res && res.success === false) {
+                throw new Error(res.message || "Failed to update user profile");
+            }
+            setUserData((prev: any) => ({ ...prev, ...payload }));
+            setShowEditUserModal(false);
+            reloadAccountActivity(userData.id);
+        } catch (err: any) {
+            alert("Failed to update profile: " + (err?.message || err));
+        } finally {
+            setSavingUser(false);
+        }
+    };
+
+    const handleReviewStaffHrRequest = async (reqId: string, decision: "approved" | "rejected") => {
+        if (!userData) return;
+        setHrReviewingId(reqId);
+        try {
+            await staffProfileApi.reviewHrRequest(reqId, decision, hrReviewNote[reqId] || "");
+            await reloadAccountActivity(userData.id);
+            const targetReq = (activityData?.sections?.hrRequests || []).find((r: any) => r.id === reqId);
+            if (decision === "approved" && targetReq) {
+                if (targetReq.requestType === "leave") {
+                    setUserData((prev: any) => ({ ...prev, isOnLeave: true }));
+                } else if (targetReq.requestType === "resign") {
+                    setUserData((prev: any) => ({ ...prev, isResigned: true, status: "resigned" }));
+                }
+            }
+        } catch (err: any) {
+            alert("Failed to review request: " + (err?.message || err));
+        } finally {
+            setHrReviewingId(null);
+        }
+    };
+
     const handleToggleLeaveQuick = async () => {
         if (!userData) return;
         const nextState = !userData.isOnLeave;
@@ -603,6 +691,7 @@ export default function AdminUserDetailPage() {
     const tabs = isStaffUser ? [
         { id: "profile", label: "Staff Identity & Profile", icon: "badge" },
         { id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline },
+        { id: "leave_requests", label: "Leave & Resignations", icon: "event_available", count: (activityData?.sections?.hrRequests || []).length },
         { id: "applications", label: "Assigned Applications & Leads", icon: "assignment_ind", count: userApplications.length },
         { id: "branch", label: "Branch & Station", icon: "apartment" },
     ] : [
@@ -744,10 +833,10 @@ export default function AdminUserDetailPage() {
                                         )}
                                         <button
                                             type="button"
-                                            onClick={() => setActiveTab("profile")}
+                                            onClick={openEditUserModal}
                                             className="px-3.5 py-2 bg-[#4F46E5] hover:bg-[#4338CA] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
                                         >
-                                            <span className="material-symbols-outlined text-[15px]">person</span>
+                                            <span className="material-symbols-outlined text-[15px]">edit</span>
                                             Edit Profile
                                         </button>
                                     </>
@@ -1101,6 +1190,145 @@ export default function AdminUserDetailPage() {
                                     </div>
                                 </div>
                             )}
+                        </div>
+                    );
+                })()}
+
+                {/* ═══════════════════════════════════════════════════════════════════════ */}
+                {/* STAFF LEAVE & RESIGNATIONS TAB                                          */}
+                {/* ═══════════════════════════════════════════════════════════════════════ */}
+                {isStaffUser && activeTab === "leave_requests" && (() => {
+                    const hrList: any[] = Array.isArray(activityData?.sections?.hrRequests) ? activityData.sections.hrRequests : [];
+                    const pendingHr = hrList.filter((r) => r.status === "pending").length;
+                    const approvedHr = hrList.filter((r) => r.status === "approved").length;
+                    const rejectedHr = hrList.filter((r) => r.status === "rejected").length;
+                    return (
+                        <div className="space-y-6 animate-fade-in">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Requests</span>
+                                    <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{hrList.length}</p>
+                                </div>
+                                <div className="bg-white rounded-xl border border-amber-200 p-4 shadow-2xs">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Pending</span>
+                                    <p className="text-2xl font-black text-amber-700 mt-1 tabular-nums">{pendingHr}</p>
+                                </div>
+                                <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-2xs">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Approved</span>
+                                    <p className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">{approvedHr}</p>
+                                </div>
+                                <div className="bg-white rounded-xl border border-rose-200 p-4 shadow-2xs">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">Rejected</span>
+                                    <p className="text-2xl font-black text-rose-700 mt-1 tabular-nums">{rejectedHr}</p>
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+                                <div className="flex items-center justify-between gap-3">
+                                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-[16px] text-indigo-600">event_available</span>
+                                        Staff Leave & Resignation History ({hrList.length})
+                                    </h3>
+                                    <button
+                                        type="button"
+                                        onClick={() => reloadAccountActivity(userData?.id || userId)}
+                                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <span className="material-symbols-outlined text-[15px]">refresh</span>
+                                        Refresh
+                                    </button>
+                                </div>
+
+                                {hrList.length === 0 ? (
+                                    <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl">
+                                        <p className="text-xs text-slate-400">No leave or resignation requests submitted by this staff member.</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {hrList.map((hr: any) => (
+                                            <div key={hr.id} className="rounded-xl border border-slate-200 p-4 space-y-2.5">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
+                                                            hr.requestType === "resign"
+                                                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                        }`}>
+                                                            {hr.requestType === "resign" ? "Resignation" : `${hr.leaveType || "Leave"} Leave`}
+                                                        </span>
+                                                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                                                            hr.status === "approved"
+                                                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                : hr.status === "rejected"
+                                                                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                  : hr.status === "cancelled"
+                                                                    ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                                        }`}>
+                                                            {hr.status}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[11px] text-slate-400">
+                                                        Submitted {formatIST(hr.createdAt)} IST
+                                                    </span>
+                                                </div>
+
+                                                <div className="text-xs font-semibold text-slate-700">
+                                                    {hr.requestType === "resign"
+                                                        ? `Proposed Last Working Day: ${hr.lastWorkingDay || "—"}`
+                                                        : `Leave Dates: ${hr.startDate || "—"} → ${hr.endDate || "—"}`}
+                                                </div>
+
+                                                {hr.reason && <p className="text-xs text-slate-700">{hr.reason}</p>}
+
+                                                {hr.handoverNotes && (
+                                                    <p className="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
+                                                        <span className="font-semibold">Handover:</span> {hr.handoverNotes}
+                                                    </p>
+                                                )}
+
+                                                {hr.status === "pending" ? (
+                                                    <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                                                        <input
+                                                            type="text"
+                                                            value={hrReviewNote[hr.id] || ""}
+                                                            onChange={(e) => setHrReviewNote((prev) => ({ ...prev, [hr.id]: e.target.value }))}
+                                                            placeholder="Optional admin note..."
+                                                            className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900"
+                                                        />
+                                                        <div className="flex gap-2">
+                                                            <button
+                                                                type="button"
+                                                                disabled={hrReviewingId === hr.id}
+                                                                onClick={() => handleReviewStaffHrRequest(hr.id, "approved")}
+                                                                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                                                            >
+                                                                Approve
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={hrReviewingId === hr.id}
+                                                                onClick={() => handleReviewStaffHrRequest(hr.id, "rejected")}
+                                                                className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                                                            >
+                                                                Reject
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    (hr.reviewedByName || hr.adminNote) && (
+                                                        <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-600">
+                                                            Reviewed by <span className="font-semibold">{hr.reviewedByName || "Admin"}</span>
+                                                            {hr.reviewedAt ? ` on ${formatIST(hr.reviewedAt)} IST` : ""}
+                                                            {hr.adminNote ? ` — "${hr.adminNote}"` : ""}
+                                                        </div>
+                                                    )
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     );
                 })()}
@@ -2761,6 +2989,125 @@ export default function AdminUserDetailPage() {
                             </button>
                         </div>
                     </div>
+                </div>
+            )}
+            {/* ── Edit User Profile Modal (Non-Staff) ─────────────────────────────── */}
+            {showEditUserModal && (
+                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+                    <form
+                        onSubmit={handleSaveUserProfile}
+                        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5"
+                    >
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                            <div>
+                                <h3 className="text-base font-bold text-slate-900">Edit User Profile</h3>
+                                <p className="text-xs text-slate-500">{userData?.email}</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowEditUserModal(false)}
+                                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <span className="material-symbols-outlined text-[18px]">close</span>
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">First Name</label>
+                                <input
+                                    type="text"
+                                    value={userEditForm.firstName}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, firstName: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Last Name</label>
+                                <input
+                                    type="text"
+                                    value={userEditForm.lastName}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, lastName: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Phone Number</label>
+                                <input
+                                    type="text"
+                                    value={userEditForm.phoneNumber}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, phoneNumber: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Date of Birth</label>
+                                <input
+                                    type="date"
+                                    value={userEditForm.dateOfBirth}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, dateOfBirth: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Gender</label>
+                                <select
+                                    value={userEditForm.gender}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, gender: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900"
+                                >
+                                    <option value="">Select</option>
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Study Destination</label>
+                                <input
+                                    type="text"
+                                    value={userEditForm.studyDestination}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, studyDestination: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Course Name</label>
+                                <input
+                                    type="text"
+                                    value={userEditForm.courseName}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, courseName: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Target University</label>
+                                <input
+                                    type="text"
+                                    value={userEditForm.targetUniversity}
+                                    onChange={(e) => setUserEditForm({ ...userEditForm, targetUniversity: e.target.value })}
+                                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                            <button
+                                type="button"
+                                onClick={() => setShowEditUserModal(false)}
+                                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={savingUser}
+                                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                            >
+                                {savingUser ? "Saving..." : "Save Profile"}
+                            </button>
+                        </div>
+                    </form>
                 </div>
             )}
         </div>

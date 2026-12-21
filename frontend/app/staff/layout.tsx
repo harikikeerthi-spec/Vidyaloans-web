@@ -135,7 +135,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     useEffect(() => {
         const intervalId = setInterval(() => {
             setNowTime(new Date());
-        }, 1000);
+        }, 60000);
         return () => clearInterval(intervalId);
     }, []);
 
@@ -322,11 +322,11 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
 
     // Poll badge counts periodically
     useEffect(() => {
-        if (isLoading || !isAuthenticated || !isStaff) return;
+        if (isLoading || !isAuthenticated || !isStaff || pathname === "/staff/login") return;
         fetchBadgeStats();
         const interval = setInterval(fetchBadgeStats, 15000);
         return () => clearInterval(interval);
-    }, [isLoading, isAuthenticated, isStaff, fetchBadgeStats]);
+    }, [isLoading, isAuthenticated, isStaff, pathname, fetchBadgeStats]);
 
     // WebSocket implementation
     useEffect(() => {
@@ -568,9 +568,10 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                         {/* Right: Time + User Profile + Notifications */}
                         <div className="flex items-center gap-3.5">
                             {/* Real-time IST Clock */}
-                            <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl">
-                                <span className="text-[16px] text-black font-mono">
-                                    {format(nowTime, 'MMM dd, HH:mm:ss')}
+                            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl">
+                                <span className="material-symbols-outlined text-[14px] text-slate-400">calendar_today</span>
+                                <span className="text-xs font-medium text-slate-600">
+                                    {format(nowTime, 'MMM dd, hh:mm a')}
                                 </span>
                             </div>
 

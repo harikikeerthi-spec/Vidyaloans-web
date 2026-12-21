@@ -4541,8 +4541,11 @@ export class UsersService implements OnModuleInit {
           endDate: c.endDate || null,
           lastWorkingDay: c.lastWorkingDay || null,
           reason: c.reason || '',
+          handoverNotes: c.handoverNotes || '',
           status: c.status || 'pending',
           reviewedByName: c.reviewedByName || null,
+          reviewedAt: c.reviewedAt || null,
+          adminNote: c.adminNote || '',
           createdAt: log.createdAt,
         });
         timeline.push({

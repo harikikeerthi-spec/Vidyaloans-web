@@ -41,19 +41,44 @@ export class StaffGuard implements CanActivate {
             }
         }
 
+        const xPortal = String(request.headers['x-portal'] || '').toLowerCase();
+        const candidateKeys =
+            xPortal === 'staff'
+                ? [
+                      'staffAccessToken',
+                      'adminAccessToken',
+                      'superAdminAccessToken',
+                      'itAccessToken',
+                      'bankAccessToken',
+                      'agentAccessToken',
+                      'analystAccessToken',
+                      'accessToken',
+                      'token',
+                      'jwt',
+                      'auth_token',
+                  ]
+                : [
+                      'bankAccessToken',
+                      'itAccessToken',
+                      'staffAccessToken',
+                      'adminAccessToken',
+                      'superAdminAccessToken',
+                      'agentAccessToken',
+                      'analystAccessToken',
+                      'accessToken',
+                      'token',
+                      'jwt',
+                      'auth_token',
+                  ];
+
         // Check cookies if token is still missing
         if (!token && request.cookies) {
-            token =
-                request.cookies.bankAccessToken ||
-                request.cookies.itAccessToken ||
-                request.cookies.staffAccessToken ||
-                request.cookies.adminAccessToken ||
-                request.cookies.agentAccessToken ||
-                request.cookies.analystAccessToken ||
-                request.cookies.accessToken ||
-                request.cookies.token ||
-                request.cookies.jwt ||
-                request.cookies.auth_token;
+            for (const key of candidateKeys) {
+                if (request.cookies[key]) {
+                    token = request.cookies[key];
+                    break;
+                }
+            }
         }
 
         if (!token && request.headers['x-access-token']) {
@@ -61,28 +86,19 @@ export class StaffGuard implements CanActivate {
         }
 
         if (!token && request.headers.cookie) {
-            const rawCookies = request.headers.cookie.split(';');
-            const candidateKeys = [
-                'bankAccessToken',
-                'itAccessToken',
-                'staffAccessToken',
-                'adminAccessToken',
-                'agentAccessToken',
-                'analystAccessToken',
-                'accessToken',
-                'token',
-                'jwt',
-                'auth_token'
-            ];
-            for (const c of rawCookies) {
+            const cookieMap: Record<string, string> = {};
+            for (const c of request.headers.cookie.split(';')) {
                 const eqIdx = c.indexOf('=');
                 if (eqIdx !== -1) {
                     const k = c.slice(0, eqIdx).trim();
                     const v = c.slice(eqIdx + 1).trim();
-                    if (candidateKeys.includes(k)) {
-                        token = decodeURIComponent(v);
-                        break;
-                    }
+                    if (k) cookieMap[k] = decodeURIComponent(v);
+                }
+            }
+            for (const key of candidateKeys) {
+                if (cookieMap[key]) {
+                    token = cookieMap[key];
+                    break;
                 }
             }
         }
