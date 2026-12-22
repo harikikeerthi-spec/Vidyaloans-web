@@ -6,7 +6,7 @@ import { useRouter, useSearchParams, useParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { adminApi, documentApi, referenceApi, mailApi, staffProfileApi } from "@/lib/api";
 import { format } from "date-fns";
-import { formatIST } from "@/lib/utils";
+import { formatIST, parseUTCDate } from "@/lib/utils";
 
 export default function AdminUserDetailPage() {
     const router = useRouter();
@@ -95,6 +95,8 @@ export default function AdminUserDetailPage() {
     const [commandQuery, setCommandQuery] = useState("");
     const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+    const [showMoreCategories, setShowMoreCategories] = useState(false);
+    const [expandedJsonIds, setExpandedJsonIds] = useState<Record<string, boolean>>({});
     const commandInputRef = useRef<HTMLInputElement>(null);
 
     const reloadAccountActivity = useCallback(async (targetId: string) => {
@@ -111,6 +113,13 @@ export default function AdminUserDetailPage() {
             setActivityLoading(false);
         }
     }, []);
+
+    useEffect(() => {
+        if (!userData) return;
+        const fullName = [userData.firstName, userData.lastName].filter(Boolean).join(" ").trim() || userData.email || "User";
+        const refId = userData.studentId || userData.staffId || userData.id?.slice(0, 8) || "";
+        document.title = refId ? `${fullName} (${refId}) · Admin | VidyaLoans` : `${fullName} · Admin | VidyaLoans`;
+    }, [userData]);
 
     useEffect(() => {
         const fetchUserDetails = async () => {
@@ -228,9 +237,29 @@ export default function AdminUserDetailPage() {
                             });
                             setUserApplications(staffApps);
                         } else {
-                            const userApps = allApps.filter((app: any) =>
-                                app.userId === userId || app.user_id === userId || app.applicantId === userId || app.studentId === userId
+                            const targetIds = new Set(
+                                [userId, foundUser.id, foundUser.studentId]
+                                    .filter(Boolean)
+                                    .map((v: any) => String(v).trim().toLowerCase())
                             );
+                            const targetEmail = (foundUser.email || '').trim().toLowerCase();
+                            const userApps = allApps.filter((app: any) => {
+                                const candidates = [
+                                    app.userId,
+                                    app.user_id,
+                                    app.applicantId,
+                                    app.studentId,
+                                    app.user?.id,
+                                    app.user?.studentId,
+                                ]
+                                    .filter(Boolean)
+                                    .map((v: any) => String(v).trim().toLowerCase());
+                                const appEmail = (app.email || app.user?.email || '').trim().toLowerCase();
+                                return (
+                                    candidates.some((c: string) => targetIds.has(c)) ||
+                                    (targetEmail && appEmail === targetEmail)
+                                );
+                            });
                             setUserApplications(userApps);
                         }
                     } catch (e) {
@@ -313,7 +342,7 @@ export default function AdminUserDetailPage() {
         if (!text) return;
         navigator.clipboard.writeText(text);
         setCopiedSnippet(label);
-        setTimeout(() => setCopiedSnippet(null), 2200);
+        setTimeout(() => setCopiedSnippet(null), 1500);
     };
 
     // Helper to determine whether an assigned case is a bank application or an intake lead
@@ -400,6 +429,41 @@ export default function AdminUserDetailPage() {
             return true;
         });
     }, [userApplications, caseTypeFilter, caseStatusFilter, caseSearchTerm]);
+
+    const getFileAgeInfo = (dateVal: any, status?: string) => {
+        const d = parseUTCDate(dateVal);
+        if (!dateVal || isNaN(d.getTime())) {
+            return { label: "—", days: null as number | null, tone: "slate" as const };
+        }
+        const diffMs = Math.max(0, Date.now() - d.getTime());
+        const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+        const totalDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+        let label = "";
+        if (totalHours < 1) {
+            label = "Just now";
+        } else if (totalHours < 24) {
+            label = `${totalHours} hr${totalHours === 1 ? "" : "s"}`;
+        } else if (totalDays < 30) {
+            label = `${totalDays} day${totalDays === 1 ? "" : "s"}`;
+        } else {
+            const months = Math.floor(totalDays / 30);
+            const remDays = totalDays % 30;
+            label = remDays > 0 ? `${totalDays}d (${months}mo ${remDays}d)` : `${totalDays}d (${months}mo)`;
+        }
+
+        const s = (status || "").toLowerCase();
+        const isClosed = ["approved", "sanctioned", "disbursed", "disbursement_confirmed", "rejected", "cancelled"].includes(s);
+        const tone = isClosed
+            ? ("slate" as const)
+            : totalDays >= 30
+                ? ("rose" as const)
+                : totalDays >= 14
+                    ? ("amber" as const)
+                    : ("emerald" as const);
+
+        return { label, days: totalDays, tone };
+    };
 
     const handleOpenCaseDrawer = (app: any) => {
         setSelectedApplication(app);
@@ -692,7 +756,7 @@ export default function AdminUserDetailPage() {
         { id: "profile", label: "Staff Identity & Profile", icon: "badge" },
         { id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline },
         { id: "leave_requests", label: "Leave & Resignations", icon: "event_available", count: (activityData?.sections?.hrRequests || []).length },
-        { id: "applications", label: "Assigned Applications & Leads", icon: "assignment_ind", count: userApplications.length },
+        { id: "applications", label: "Assigned Applications", icon: "assignment_ind", count: userApplications.length },
         { id: "branch", label: "Branch & Station", icon: "apartment" },
     ] : [
         { id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline },
@@ -724,35 +788,41 @@ export default function AdminUserDetailPage() {
                             >
                                 <span className="material-symbols-outlined text-[18px] pointer-events-none select-none">arrow_back</span>
                             </button>
-                            <div className="w-12 h-12 rounded-full bg-[#EEF2FF] text-[#4F46E5] border-2 border-[#E0E7FF] flex items-center justify-center text-base font-bold shrink-0">
+                            <div className="w-11 h-11 rounded-full bg-[#EEF2FF] text-[#4F46E5] ring-1 ring-[#C7D2FE] flex items-center justify-center text-sm font-bold shrink-0">
                                 {(userData.firstName?.[0] || "U").toUpperCase()}{(userData.lastName?.[0] || "").toUpperCase()}
                             </div>
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h1 className="text-lg sm:text-xl font-bold text-[#0F172A] tracking-tight truncate">
+                                    <h1 className="text-[20px] font-semibold text-[#0F172A] tracking-tight truncate capitalize">
                                         {userData.firstName || "—"} {userData.lastName || ""}
                                     </h1>
-                                    <button
-                                        type="button"
-                                        onClick={() => copyToClipboard(userData.staffId || userData.studentId || userId, "ID")}
-                                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#F8FAFC] hover:bg-[#EEF2FF] border border-[#E2E8F0] hover:border-[#C7D2FE] text-[11px] font-mono font-semibold text-[#475569] hover:text-[#4F46E5] transition-colors cursor-pointer"
-                                        title="Copy User ID"
-                                    >
-                                        <span>{userData.staffId || userData.studentId || userId}</span>
-                                        <span className="material-symbols-outlined text-[13px]">
-                                            {copiedSnippet === (userData.staffId || userData.studentId || userId) ? "check" : "content_copy"}
-                                        </span>
-                                    </button>
-                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#EEF2FF] text-[#3730A3] border border-[#C7D2FE]">
                                         {userData.role?.replace("_", " ") || "USER"}
                                     </span>
                                 </div>
 
-                                <div className="flex items-center gap-3 mt-1.5 flex-wrap text-[11px] text-[#64748B]">
-                                    {(userData.createdAt || userData.created_at) && (
-                                        <span>
-                                            Joined {new Date(userData.createdAt || userData.created_at).toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })} IST
+                                <div className="flex items-center gap-2.5 mt-1 flex-wrap text-xs text-[#64748B]">
+                                    <button
+                                        type="button"
+                                        onClick={() => copyToClipboard(userData.staffId || userData.studentId || userId, "ID")}
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-50 hover:bg-[#EEF2FF] border border-slate-200 hover:border-[#C7D2FE] text-[11px] font-mono font-semibold text-slate-600 hover:text-[#4F46E5] transition-colors duration-150 cursor-pointer tabular-nums"
+                                        title={copiedSnippet === "ID" ? "Copied!" : "Copy User ID"}
+                                    >
+                                        <span>{userData.staffId || userData.studentId || userId}</span>
+                                        <span className="material-symbols-outlined w-[14px] h-[14px] text-[14px] leading-none flex items-center justify-center">
+                                            {copiedSnippet === "ID" ? "check" : "content_copy"}
                                         </span>
+                                        {copiedSnippet === "ID" && (
+                                            <span className="text-[10px] font-sans font-semibold text-[#4F46E5]">Copied!</span>
+                                        )}
+                                    </button>
+                                    {(userData.createdAt || userData.created_at) && (
+                                        <>
+                                            <span className="text-[#CBD5E1]">•</span>
+                                            <span className="tabular-nums">
+                                                Joined {formatIST(userData.createdAt || userData.created_at, false)}
+                                            </span>
+                                        </>
                                     )}
                                     {isStaffUser && (
                                         <>
@@ -780,37 +850,10 @@ export default function AdminUserDetailPage() {
                             </div>
                         </div>
 
-                        {/* Top Right: Micro-KPIs + Quick Actions */}
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#475569]">
-                                    <span className="text-[#64748B]">Loans</span>
-                                    <span className="font-bold text-[#0F172A] tabular-nums">{userApplications.length}</span>
-                                </span>
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#475569]">
-                                    <span className="text-[#64748B]">Verified Docs</span>
-                                    <span className="font-bold text-[#0F172A] tabular-nums">
-                                        {userDocuments.filter((d: any) => (d.status || "").toLowerCase() === "verified").length}/{userDocuments.length}
-                                    </span>
-                                </span>
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF2FF] border border-[#E0E7FF] text-[11px] font-bold text-[#4338CA]">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5]" />
-                                    {userData.isResigned ? "Inactive" : "Active"}
-                                </span>
-                            </div>
-
-                            <div className="flex items-center gap-2">
+                        {/* Top Right: Actions */}
+                        <div className="flex items-center gap-2 shrink-0">
                                 {isStaffUser ? (
                                     <>
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsCommandPaletteOpen(true)}
-                                            className="px-3 py-2 bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-xs text-[#475569] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                                            title="Command Palette (Ctrl + K)"
-                                        >
-                                            <span className="material-symbols-outlined text-[15px] text-[#4F46E5]">terminal</span>
-                                            <span>Quick Actions</span>
-                                        </button>
                                         <button
                                             type="button"
                                             onClick={() => setShowEditStaffModal(true)}
@@ -841,7 +884,6 @@ export default function AdminUserDetailPage() {
                                         </button>
                                     </>
                                 )}
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -875,13 +917,20 @@ export default function AdminUserDetailPage() {
                 </div>
             </div>
 
-            {/* ── Main Content Area: max-w-7xl mx-auto px-6 py-5 ──────────────────── */}
-            <div className="max-w-7xl mx-auto px-6 py-5 space-y-6">
+            {/* ── Main Content Area: max-w-7xl mx-auto px-6 py-5 pb-16 ────────────── */}
+            <div className="max-w-7xl mx-auto px-6 py-5 pb-16 space-y-6">
                 {activeTab === "activity" && (() => {
                     const counts = activityData?.counts || {};
                     const rawTimeline: any[] = Array.isArray(activityData?.timeline) ? activityData.timeline : [];
                     const sections = activityData?.sections || {};
                     const q = activitySearch.trim().toLowerCase();
+
+                    const categoryCounts = rawTimeline.reduce<Record<string, number>>((acc, ev) => {
+                        const cat = ev.category || "other";
+                        acc[cat] = (acc[cat] || 0) + 1;
+                        acc.all = (acc.all || 0) + 1;
+                        return acc;
+                    }, { all: 0 });
 
                     const filteredTimeline = rawTimeline.filter((ev) => {
                         const matchCat = activityCategoryFilter === "all" || ev.category === activityCategoryFilter;
@@ -893,303 +942,638 @@ export default function AdminUserDetailPage() {
                         return matchCat && matchQuery;
                     });
 
-                    const categoryMeta: Record<string, { label: string; icon: string; badge: string }> = {
-                        all: { label: "All Activity", icon: "history", badge: "bg-slate-100 text-slate-700" },
-                        account: { label: "Account", icon: "person", badge: "bg-indigo-50 text-indigo-700 border-indigo-200" },
-                        loans: { label: "Loans & Leads", icon: "account_balance", badge: "bg-purple-50 text-purple-700 border-purple-200" },
-                        documents: { label: "Documents", icon: "folder", badge: "bg-blue-50 text-blue-700 border-blue-200" },
-                        ai_tools: { label: "AI & Tools", icon: "psychology", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-                        support: { label: "Support", icon: "support_agent", badge: "bg-amber-50 text-amber-700 border-amber-200" },
-                        community: { label: "Community", icon: "forum", badge: "bg-pink-50 text-pink-700 border-pink-200" },
-                        referrals: { label: "Referrals", icon: "share", badge: "bg-teal-50 text-teal-700 border-teal-200" },
-                        audit: { label: "Audit Trail", icon: "policy", badge: "bg-slate-100 text-slate-700 border-slate-300" },
+                    const categoryMeta: Record<string, { label: string; icon: string }> = {
+                        all: { label: "All", icon: "history" },
+                        account: { label: "Account", icon: "person" },
+                        loans: { label: "Loans & Leads", icon: "account_balance" },
+                        documents: { label: "Documents", icon: "folder" },
+                        ai_tools: { label: "AI & Tools", icon: "psychology" },
+                        support: { label: "Support", icon: "support_agent" },
+                        community: { label: "Community", icon: "forum" },
+                        referrals: { label: "Referrals", icon: "share" },
+                        audit: { label: "Audit Trail", icon: "policy" },
                     };
 
+                    const primaryCategories = Object.entries(categoryMeta).filter(([key]) => key === "all" || (categoryCounts[key] || 0) > 0 || activityCategoryFilter === key);
+                    const emptyCategories = Object.entries(categoryMeta).filter(([key]) => key !== "all" && (categoryCounts[key] || 0) === 0 && activityCategoryFilter !== key);
+
+                    const getISTDateGroup = (ts: any) => {
+                        const d = parseUTCDate(ts);
+                        if (isNaN(d.getTime())) return "UNKNOWN DATE";
+                        return d.toLocaleDateString("en-GB", {
+                            timeZone: "Asia/Kolkata",
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                        }).toUpperCase();
+                    };
+
+                    const getISTTimeLabel = (ts: any) => {
+                        const d = parseUTCDate(ts);
+                        if (isNaN(d.getTime())) return "—";
+                        return `${d.toLocaleTimeString("en-US", {
+                            timeZone: "Asia/Kolkata",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                        })} IST`;
+                    };
+
+                    const humanizeEventTitle = (ev: any): string => {
+                        const rawType = String(ev.type || "").toUpperCase();
+                        const rawTitle = String(ev.title || "");
+                        const upperTitle = rawTitle.toUpperCase();
+                        if (rawType === "USER_DETAILS_UPDATED_BY_ADMIN" || upperTitle.includes("USER_DETAILS_UPDATED_BY_ADMIN")) {
+                            return "Admin updated user profile";
+                        }
+                        if (rawType === "SIGNUP" || upperTitle.startsWith("SIGNUP")) {
+                            return "Account signup";
+                        }
+                        if (rawType === "LOGIN" || upperTitle.startsWith("LOGIN")) {
+                            return "User signed in";
+                        }
+                        if (rawType === "ACCOUNT_CREATED") {
+                            return "Account registered";
+                        }
+                        if (rawType === "LAST_LOGIN") {
+                            return "Most recent sign-in";
+                        }
+                        // Convert SCREAMING_SNAKE_CASE titles (e.g. "PASSWORD_RESET · User")
+                        if (/^[A-Z0-9_]+(\s*·\s*.*)?$/.test(rawTitle)) {
+                            const mainPart = rawTitle.split("·")[0].trim().toLowerCase().replace(/_/g, " ");
+                            return mainPart.charAt(0).toUpperCase() + mainPart.slice(1);
+                        }
+                        return rawTitle || "Activity recorded";
+                    };
+
+                    const humanizeStatusLabel = (ev: any): string | null => {
+                        if (!ev.status) return null;
+                        const s = String(ev.status).toLowerCase();
+                        if (s === "user_details_updated_by_admin" || String(ev.type || "").toUpperCase() === "USER_DETAILS_UPDATED_BY_ADMIN") {
+                            return "Profile Update";
+                        }
+                        if (s === "signup") return "Signup";
+                        if (s === "login") return "Login";
+                        if (s === "used") return "Used";
+                        if (s === "completed") return "Completed";
+                        if (s === "verified") return "Verified";
+                        return s.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+                    };
+
+                    const parseDescriptionPayload = (ev: any): { summary: string; chips: { label: string; value: string }[]; rawJson: string | null } => {
+                        const desc = (ev.description || "").trim();
+                        if (desc.startsWith("{") && desc.endsWith("}")) {
+                            try {
+                                const parsed = JSON.parse(desc);
+                                if (parsed && typeof parsed === "object") {
+                                    const rawJson = JSON.stringify(parsed, null, 2);
+                                    const isUpdate = String(ev.type || ev.title || "").toUpperCase().includes("USER_DETAILS_UPDATED_BY_ADMIN") || (parsed.updated && typeof parsed.updated === "object");
+
+                                    if (isUpdate) {
+                                        const src = parsed.updated && typeof parsed.updated === "object" ? parsed.updated : parsed;
+                                        const chips: { label: string; value: string }[] = [];
+                                        const fullName = [src.firstName, src.lastName].filter(Boolean).join(" ").trim() || src.name;
+                                        if (fullName) chips.push({ label: "Name", value: String(fullName) });
+                                        const phoneVal = src.phoneNumber || src.mobile || src.phone;
+                                        if (phoneVal) chips.push({ label: "Phone", value: String(phoneVal) });
+                                        if (src.email) chips.push({ label: "Email", value: String(src.email) });
+                                        const labelMap: Record<string, string> = {
+                                            studyDestination: "Destination",
+                                            courseName: "Course",
+                                            targetUniversity: "University",
+                                            intakeSeason: "Intake",
+                                            dateOfBirth: "DOB",
+                                            gender: "Gender",
+                                            maritalStatus: "Marital Status",
+                                            role: "Role",
+                                            department: "Department",
+                                            officeLocation: "Office",
+                                        };
+                                        const handled = new Set(["firstName", "lastName", "name", "phoneNumber", "mobile", "phone", "email", "updated", "updatedBy", "userId", "id"]);
+                                        Object.entries(src).forEach(([k, v]) => {
+                                            if (handled.has(k) || v === null || v === undefined || v === "" || typeof v === "object") return;
+                                            const label = labelMap[k] || k.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+                                            chips.push({ label, value: String(v) });
+                                        });
+                                        return {
+                                            summary: chips.length > 0 ? "" : "Profile details updated by administrator",
+                                            chips,
+                                            rawJson,
+                                        };
+                                    }
+
+                                    const isLogin = String(ev.type || ev.title || "").toLowerCase().includes("login");
+                                    const isSignup = String(ev.type || ev.title || "").toLowerCase().includes("signup");
+                                    const emailPart = parsed.email ? String(parsed.email) : "";
+                                    const rolePart = parsed.role ? String(parsed.role) : "";
+                                    let summary = "";
+                                    if (isLogin) {
+                                        summary = ["User signed in", emailPart, rolePart ? `Role: ${rolePart}` : ""].filter(Boolean).join(" · ");
+                                    } else if (isSignup) {
+                                        summary = ["Account created", emailPart, rolePart ? `Role: ${rolePart}` : ""].filter(Boolean).join(" · ");
+                                    } else {
+                                        summary = Object.entries(parsed)
+                                            .filter(([, v]) => v !== null && v !== undefined && v !== "")
+                                            .slice(0, 4)
+                                            .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
+                                            .join(" · ");
+                                    }
+                                    return {
+                                        summary: summary || "System audit event recorded",
+                                        chips: [],
+                                        rawJson,
+                                    };
+                                }
+                            } catch {
+                                // Not valid JSON; render as plain text
+                            }
+                        }
+                        return { summary: desc, chips: [], rawJson: null };
+                    };
+
+                    const getStatusChipStyle = (status?: string, category?: string) => {
+                        const s = (status || "").toLowerCase();
+                        if (["verified", "active", "completed", "eligible", "used", "approved", "disbursed", "sanctioned", "user_details_updated_by_admin"].includes(s)) {
+                            return { bg: "bg-[#EEF2FF] text-[#4338CA] border-[#C7D2FE]", dot: "bg-[#4F46E5]" };
+                        }
+                        if (category === "audit" || ["login", "signup", "system"].includes(s)) {
+                            return { bg: "bg-slate-50 text-slate-600 border-slate-300", dot: "bg-slate-500" };
+                        }
+                        return { bg: "bg-slate-100 text-slate-600 border-slate-200", dot: "bg-slate-500" };
+                    };
+
+                    // Group filtered events by IST date
+                    const groupedTimeline: { dateLabel: string; events: any[] }[] = [];
+                    filteredTimeline.forEach((ev) => {
+                        const dateLabel = getISTDateGroup(ev.timestamp);
+                        const lastGroup = groupedTimeline[groupedTimeline.length - 1];
+                        if (lastGroup && lastGroup.dateLabel === dateLabel) {
+                            lastGroup.events.push(ev);
+                        } else {
+                            groupedTimeline.push({ dateLabel, events: [ev] });
+                        }
+                    });
+
+                    const verifiedDocsCount = userDocuments.filter((d: any) => (d.status || "").toLowerCase() === "verified").length;
+                    const totalDocsCount = userDocuments.length;
+                    const docsProgressPct = totalDocsCount > 0 ? Math.round((verifiedDocsCount / totalDocsCount) * 100) : 0;
+                    const aiToolsList: any[] = Array.isArray(sections.aiToolsUsage) ? sections.aiToolsUsage : [];
+                    const aiToolsCount = counts.aiToolsTotal ?? (aiToolsList.length > 0 ? aiToolsList.reduce((sum: number, t: any) => sum + (t.usageCount || 1), 0) : (counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0));
+
                     return (
-                        <div className="space-y-6 animate-fade-in">
-                            {/* KPI Summary Strip */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                                {(isStaffUser || isBankUser
-                                    ? [
-                                          { label: isBankUser ? "Bank Cases" : "Assigned Cases", value: counts.assignedApplications ?? (sections.assignedApplications || []).length, icon: "assignment_ind", color: "text-indigo-600" },
-                                          { label: "Leave / HR", value: counts.hrRequests ?? (sections.hrRequests || []).length, icon: "event_available", color: "text-emerald-600" },
-                                          { label: "Support & Calls", value: (counts.supportTickets || 0) + (counts.callbackRequests || 0), icon: "support_agent", color: "text-amber-600" },
-                                          { label: "Documents", value: counts.documents ?? userDocuments.length, icon: "folder_open", color: "text-blue-600" },
-                                          { label: "AI & Tools", value: counts.aiToolsTotal ?? ((counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0)), icon: "psychology", color: "text-purple-600" },
-                                          { label: "Audit Events", value: counts.auditLogs || 0, icon: "policy", color: "text-slate-700" },
-                                      ]
-                                    : [
-                                          { label: "Applications", value: counts.applications ?? userApplications.length, icon: "description", color: "text-purple-600" },
-                                          { label: "Documents", value: counts.documents ?? userDocuments.length, icon: "folder_open", color: "text-blue-600" },
-                                          { label: "AI & Eligibility", value: counts.aiToolsTotal ?? ((counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0)), icon: "psychology", color: "text-emerald-600" },
-                                          { label: "Support & Calls", value: (counts.supportTickets || 0) + (counts.callbackRequests || 0), icon: "support_agent", color: "text-amber-600" },
-                                          { label: "Community", value: (counts.forumPosts || 0) + (counts.forumComments || 0) + (counts.mentorBookings || 0), icon: "groups", color: "text-pink-600" },
-                                          { label: "Audit Events", value: counts.auditLogs || 0, icon: "policy", color: "text-slate-700" },
-                                      ]
-                                ).map((kpi) => (
-                                    <div key={kpi.label} className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{kpi.label}</span>
-                                            <span className={`material-symbols-outlined text-[18px] ${kpi.color}`}>{kpi.icon}</span>
+                        <div className="space-y-5 transition-all duration-150 ease-out">
+                            {/* Inline 4-Card KPI Strip (Indigo + Slate) */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Loans</span>
+                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[18px]">account_balance</span>
                                         </div>
-                                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{kpi.value}</p>
                                     </div>
-                                ))}
-                            </div>
-
-                            {/* Filter & Search Toolbar */}
-                            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="relative flex-1">
-                                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
-                                        <input
-                                            type="text"
-                                            value={activitySearch}
-                                            onChange={(e) => setActivitySearch(e.target.value)}
-                                            placeholder="Search everything this user has done (applications, docs, tickets, logins, audit logs)..."
-                                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                        />
+                                    <div className="flex items-baseline justify-between mt-2">
+                                        <p className="text-2xl font-semibold text-slate-900 tabular-nums">{userApplications.length}</p>
+                                        <span className="text-xs text-slate-500">
+                                            {userApplications.length === 1 ? "Active application" : "Applications"}
+                                        </span>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => reloadAccountActivity(userData?.id || userId)}
-                                        disabled={activityLoading}
-                                        className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shrink-0"
-                                    >
-                                        <span className={`material-symbols-outlined text-[16px] ${activityLoading ? "animate-spin" : ""}`}>refresh</span>
-                                        Refresh
-                                    </button>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                    {Object.entries(categoryMeta).map(([key, meta]) => {
-                                        const active = activityCategoryFilter === key;
-                                        return (
-                                            <button
-                                                key={key}
-                                                type="button"
-                                                onClick={() => setActivityCategoryFilter(key)}
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${active
-                                                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                                                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                                                    }`}
-                                            >
-                                                <span className="material-symbols-outlined text-[14px]">{meta.icon}</span>
-                                                <span>{meta.label}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-
-                            {/* Unified Chronological Timeline */}
-                            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
-                                <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
-                                    <div>
-                                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">Chronological Activity Feed</h3>
-                                        <p className="text-xs text-slate-500 mt-0.5">
-                                            Showing {filteredTimeline.length} of {rawTimeline.length} recorded actions
+                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Verified Docs</span>
+                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[18px]">folder_open</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-baseline justify-between mt-2">
+                                        <p className="text-2xl font-semibold text-slate-900 tabular-nums">
+                                            {verifiedDocsCount} <span className="text-sm font-medium text-slate-500">/ {totalDocsCount}</span>
                                         </p>
+                                        <span className="text-xs font-semibold text-[#4338CA] tabular-nums">{docsProgressPct}%</span>
+                                    </div>
+                                    <div className="w-full h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden mt-2">
+                                        <div className="h-full bg-[#4F46E5] rounded-full transition-all duration-300" style={{ width: `${docsProgressPct}%` }} />
                                     </div>
                                 </div>
 
-                                {activityLoading ? (
-                                    <div className="py-12 text-center">
-                                        <div className="w-8 h-8 border-2 border-slate-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-3" />
-                                        <p className="text-xs font-medium text-slate-500">Aggregating user activity across all modules...</p>
+                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Account Status</span>
+                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[18px]">verified_user</span>
+                                        </div>
                                     </div>
-                                ) : filteredTimeline.length > 0 ? (
-                                    <div className="space-y-3">
-                                        {filteredTimeline.map((ev) => {
-                                            const meta = categoryMeta[ev.category] || categoryMeta.all;
-                                            return (
-                                                <div key={ev.id} className="flex items-start gap-3.5 p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50/60 transition-colors">
-                                                    <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${meta.badge}`}>
-                                                        <span className="material-symbols-outlined text-[18px]">{meta.icon}</span>
-                                                    </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                            <div className="flex items-center gap-2 flex-wrap">
-                                                                <p className="text-xs font-bold text-slate-900">{ev.title}</p>
-                                                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider border ${meta.badge}`}>
-                                                                    {meta.label}
+                                    <div className="flex items-center gap-2 mt-2.5">
+                                        <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-xs font-semibold text-[#3730A3]">
+                                            <span className="w-2 h-2 rounded-full bg-[#4F46E5]" />
+                                            {userData.isResigned ? "Inactive" : userData.isOnLeave ? "On Leave" : "Active"}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">AI Tools Used</span>
+                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[18px]">psychology</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-baseline justify-between gap-2 mt-2">
+                                        <p className="text-2xl font-semibold text-slate-900 tabular-nums">{aiToolsCount}</p>
+                                        <span className="text-xs text-slate-500 truncate">
+                                            {aiToolsList[0]?.toolName || (aiToolsCount > 0 ? "Eligibility / Visa AI" : "None yet")}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* 68% / 32% Two-Column Desktop Split */}
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                                {/* Main Column (68% -> 8 cols) */}
+                                <div className="lg:col-span-8">
+                                    {/* Connected Vertical Timeline Card (with merged Search & Filter Header) */}
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xs">
+                                        <div className="px-5 py-4 border-b border-slate-200 space-y-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-600">
+                                                    Chronological Activity Feed
+                                                </h3>
+                                                <span className="text-xs text-slate-500 tabular-nums">
+                                                    Showing {filteredTimeline.length} of {rawTimeline.length}
+                                                </span>
+                                            </div>
+
+                                            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                                <div className="relative flex-1">
+                                                    <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[17px]">search</span>
+                                                    <input
+                                                        type="text"
+                                                        value={activitySearch}
+                                                        onChange={(e) => setActivitySearch(e.target.value)}
+                                                        placeholder="Search everything this user has done..."
+                                                        className="w-full pl-9 pr-8 py-2 bg-[#F8FAFC] border border-slate-200 rounded-lg text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5] transition-all duration-150"
+                                                    />
+                                                    {activitySearch && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setActivitySearch("")}
+                                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                                            title="Clear search"
+                                                        >
+                                                            <span className="material-symbols-outlined text-[15px]">close</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    {primaryCategories.map(([key, meta]) => {
+                                                        const active = activityCategoryFilter === key;
+                                                        const catCount = categoryCounts[key] || 0;
+                                                        return (
+                                                            <button
+                                                                key={key}
+                                                                type="button"
+                                                                onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
+                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ease-out cursor-pointer ${active
+                                                                    ? "bg-[#4F46E5] text-white shadow-xs"
+                                                                    : "bg-[#F8FAFC] text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                                                                    }`}
+                                                            >
+                                                                <span>{meta.label}</span>
+                                                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${active
+                                                                    ? "bg-white/20 text-white"
+                                                                    : "bg-slate-200/70 text-slate-600"
+                                                                    }`}>
+                                                                    {catCount}
                                                                 </span>
-                                                                {ev.status && (
-                                                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">
-                                                                        {String(ev.status).replace(/_/g, " ")}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <span className="text-[11px] font-medium text-slate-400 tabular-nums shrink-0">
-                                                                {ev.timestamp ? format(new Date(ev.timestamp), "dd MMM yyyy, hh:mm a") : "—"}
+                                                            </button>
+                                                        );
+                                                    })}
+
+                                                    {emptyCategories.length > 0 && (
+                                                        <div className="relative">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowMoreCategories((prev) => !prev)}
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F8FAFC] text-slate-500 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 transition-colors duration-150 cursor-pointer"
+                                                            >
+                                                                <span>More</span>
+                                                                <span className="material-symbols-outlined text-[15px]">expand_more</span>
+                                                            </button>
+                                                            {showMoreCategories && (
+                                                                <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-20">
+                                                                    {emptyCategories.map(([key, meta]) => (
+                                                                        <button
+                                                                            key={key}
+                                                                            type="button"
+                                                                            onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
+                                                                            className="w-full px-3 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                                                                        >
+                                                                            <span className="flex items-center gap-2">
+                                                                                <span className="material-symbols-outlined text-[14px] text-slate-400">{meta.icon}</span>
+                                                                                {meta.label}
+                                                                            </span>
+                                                                            <span className="text-[10px] text-slate-400 tabular-nums">0</span>
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => reloadAccountActivity(userData?.id || userId)}
+                                                        disabled={activityLoading}
+                                                        className="p-2 rounded-lg bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer disabled:opacity-40 transition-colors duration-150 shrink-0"
+                                                        title="Refresh activity"
+                                                    >
+                                                        <span className={`material-symbols-outlined text-[16px] block ${activityLoading ? "animate-spin" : ""}`}>refresh</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {activityLoading ? (
+                                            <div className="py-12 text-center">
+                                                <div className="w-7 h-7 border-2 border-slate-200 border-t-[#4F46E5] rounded-full animate-spin mx-auto mb-3" />
+                                                <p className="text-xs font-medium text-slate-500">Loading chronological activity...</p>
+                                            </div>
+                                        ) : groupedTimeline.length > 0 ? (
+                                            <div className="divide-y divide-slate-200">
+                                                {groupedTimeline.map((group) => (
+                                                    <div key={group.dateLabel} className="px-5 py-4">
+                                                        {/* Date Group Micro-Header */}
+                                                        <div className="pb-2 mb-3 border-b border-slate-100">
+                                                            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 tabular-nums">
+                                                                {group.dateLabel}
                                                             </span>
                                                         </div>
-                                                        {ev.description && (
-                                                            <p className="text-xs text-slate-600 mt-1 break-words">{ev.description}</p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                ) : (
-                                    <div className="py-12 text-center bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
-                                        <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">history_toggle_off</span>
-                                        <p className="text-xs font-bold text-slate-500">No activity matching the current filter</p>
-                                    </div>
-                                )}
-                            </div>
 
-                            {/* Detailed Module Snapshots */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                {/* Support Tickets */}
-                                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
-                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-[16px] text-amber-600">support_agent</span>
-                                        Support Tickets ({(sections.supportTickets || []).length})
-                                    </h4>
-                                    {(sections.supportTickets || []).length > 0 ? (
-                                        <div className="space-y-2 max-h-64 overflow-y-auto">
-                                            {(sections.supportTickets || []).map((t: any) => (
-                                                <div key={t.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className="font-bold text-slate-900 truncate">{t.ticketNumber || "Ticket"} · {t.subject}</span>
-                                                        <span className="px-2 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800">{t.status}</span>
+                                                        {/* Vertical Spine & Nodes */}
+                                                        <div className="relative pl-10 space-y-4 before:content-[''] before:absolute before:left-[15px] before:top-2 before:bottom-2 before:w-[1.5px] before:bg-slate-200">
+                                                            {group.events.map((ev) => {
+                                                                const meta = categoryMeta[ev.category] || categoryMeta.all;
+                                                                const isAudit = ev.category === "audit";
+                                                                const chipStyle = getStatusChipStyle(ev.status, ev.category);
+                                                                const { summary, chips, rawJson } = parseDescriptionPayload(ev);
+                                                                const isJsonOpen = !!expandedJsonIds[ev.id];
+                                                                const readableTitle = humanizeEventTitle(ev);
+                                                                const statusLabel = humanizeStatusLabel(ev);
+
+                                                                return (
+                                                                    <div key={ev.id} className="relative group">
+                                                                        {/* 32px Circular Timeline Node */}
+                                                                        <div className={`absolute -left-10 top-0.5 w-8 h-8 rounded-full border flex items-center justify-center z-10 ${isAudit
+                                                                            ? "bg-slate-100 border-slate-300 text-slate-500"
+                                                                            : "bg-[#EEF2FF] border-[#C7D2FE] text-[#4F46E5]"
+                                                                            }`}>
+                                                                            <span className="material-symbols-outlined text-[16px]">{meta.icon}</span>
+                                                                        </div>
+
+                                                                        <div className="rounded-lg px-3 py-2 -mx-3 hover:bg-slate-50/90 transition-colors duration-150">
+                                                                            {/* Line 1: Readable Title + Single Concise Status Pill + Exact IST Time */}
+                                                                            <div className="flex items-center justify-between gap-3 flex-wrap">
+                                                                                <div className="flex items-center gap-2 flex-wrap">
+                                                                                    <p className="text-sm font-semibold text-slate-900">{readableTitle}</p>
+                                                                                    {statusLabel && (
+                                                                                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${chipStyle.bg}`}>
+                                                                                            <span className={`w-1.5 h-1.5 rounded-full ${chipStyle.dot}`} />
+                                                                                            {statusLabel}
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                                <span className="text-xs text-slate-500 tabular-nums shrink-0">
+                                                                                    {getISTTimeLabel(ev.timestamp)}
+                                                                                </span>
+                                                                            </div>
+
+                                                                            {/* Line 2: Humanized chips / summary + right-aligned View JSON toggle */}
+                                                                            {(chips.length > 0 || summary || rawJson) && (
+                                                                                <div className="mt-1.5 flex items-start justify-between gap-3">
+                                                                                    <div className="flex-1 min-w-0">
+                                                                                        {chips.length > 0 && (
+                                                                                            <div className="inline-flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-md px-2.5 py-1.5 text-xs text-slate-600 max-w-full">
+                                                                                                {chips.map((c, cIdx) => (
+                                                                                                    <span key={cIdx} className="inline-flex items-center gap-1 break-all">
+                                                                                                        <span className="font-medium text-slate-500">{c.label}:</span>
+                                                                                                        <span className="text-slate-800">{c.value}</span>
+                                                                                                        {cIdx < chips.length - 1 && <span className="text-slate-300 mx-0.5">·</span>}
+                                                                                                    </span>
+                                                                                                ))}
+                                                                                            </div>
+                                                                                        )}
+                                                                                        {summary && (
+                                                                                            <p className="text-xs text-slate-600 break-words">{summary}</p>
+                                                                                        )}
+                                                                                    </div>
+                                                                                    {rawJson && (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => setExpandedJsonIds((prev) => ({ ...prev, [ev.id]: !prev[ev.id] }))}
+                                                                                            className="whitespace-nowrap text-xs font-medium text-indigo-600 hover:text-indigo-700 shrink-0 cursor-pointer transition-colors duration-150"
+                                                                                        >
+                                                                                            {isJsonOpen ? "Hide JSON" : "View JSON"}
+                                                                                        </button>
+                                                                                    )}
+                                                                                </div>
+                                                                            )}
+                                                                            {rawJson && isJsonOpen && (
+                                                                                <pre className="mt-2 break-all whitespace-pre-wrap overflow-x-auto bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs font-mono text-slate-600 transition-all duration-150 ease-out">
+                                                                                    {rawJson}
+                                                                                </pre>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500 mt-1">{t.category} · Priority: {t.priority}</p>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <p className="text-xs text-slate-400 italic">No support tickets recorded.</p>
-                                    )}
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="py-10 text-center">
+                                                <span className="material-symbols-outlined text-3xl text-slate-300 block mb-2">history_toggle_off</span>
+                                                <p className="text-xs font-semibold text-slate-600">No activity matching the current filter</p>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
 
-                                {/* AI Tools & Eligibility Checks */}
-                                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
-                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center justify-between gap-2">
-                                        <span className="flex items-center gap-2">
-                                            <span className="material-symbols-outlined text-[16px] text-emerald-600">psychology</span>
-                                            AI Tools & Eligibility ({counts.aiToolsTotal ?? ((sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length)})
-                                        </span>
-                                        {(sections.aiToolsUsage || []).length > 0 && (
-                                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                                {(sections.aiToolsUsage || []).length} tool{(sections.aiToolsUsage || []).length === 1 ? "" : "s"} used
+                                {/* Right Sidebar (32% -> 4 cols) */}
+                                <div className="lg:col-span-4 space-y-4">
+                                    {/* AI Tools & Eligibility */}
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h4 className="text-[13px] font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+                                                <span className="material-symbols-outlined text-[17px] text-[#4F46E5]">psychology</span>
+                                                AI Tools & Eligibility
+                                            </h4>
+                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEF2FF] text-[#3730A3] border border-[#C7D2FE] tabular-nums">
+                                                {aiToolsCount}
                                             </span>
-                                        )}
-                                    </h4>
-                                    {((sections.aiToolsUsage || []).length > 0 || (sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length > 0) ? (
-                                        <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                                            {(sections.aiToolsUsage || []).length > 0 && (
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                    {(sections.aiToolsUsage || []).map((tool: any) => (
-                                                        <div key={tool.toolKey} className="p-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100 text-xs">
+                                        </div>
+
+                                        {(aiToolsList.length > 0 || (sections.eligibilityChecks || []).length + (sections.visaMockInterviews || []).length > 0) ? (
+                                            <div className="space-y-3 max-h-96 overflow-y-auto pr-0.5">
+                                                {aiToolsList.map((tool: any) => {
+                                                    const summaryText = tool.recentRuns?.[0]?.summary || tool.route || "";
+                                                    const pctMatch = summaryText.match(/(\d{1,3})%/);
+                                                    const pctVal = pctMatch ? Math.min(100, Math.max(0, Number(pctMatch[1]))) : null;
+                                                    return (
+                                                        <div key={tool.toolKey} className="p-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-2">
                                                             <div className="flex items-center justify-between gap-2">
-                                                                <span className="font-bold text-slate-900 truncate">{tool.toolName}</span>
-                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">
+                                                                <span className="text-xs font-semibold text-slate-900 truncate">{tool.toolName}</span>
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE] tabular-nums shrink-0">
                                                                     {tool.usageCount}x
                                                                 </span>
                                                             </div>
-                                                            <p className="text-[11px] text-slate-600 mt-1 truncate">
-                                                                {tool.recentRuns?.[0]?.summary || tool.route}
-                                                            </p>
-                                                            <p className="text-[10px] text-slate-400 mt-0.5">
-                                                                Last used: {formatIST(tool.lastUsedAt)} IST
+                                                            {summaryText && (
+                                                                <p className="text-xs text-slate-600">{summaryText}</p>
+                                                            )}
+                                                            {pctVal !== null && (
+                                                                <div className="w-full h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden">
+                                                                    <div className="h-full bg-[#4F46E5] rounded-full" style={{ width: `${pctVal}%` }} />
+                                                                </div>
+                                                            )}
+                                                            <p className="text-[11px] text-slate-500 tabular-nums">
+                                                                Last used: {formatIST(tool.lastUsedAt, true)}
                                                             </p>
                                                         </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                            {(sections.eligibilityChecks || []).map((c: any) => (
-                                                <div key={c.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="font-bold text-slate-900">Eligibility Check · {c.study || "Study Abroad"}</span>
-                                                        <span className="text-[10px] font-semibold text-slate-500">₹{Number(c.loan || 0).toLocaleString("en-IN")}</span>
+                                                    );
+                                                })}
+
+                                                {(sections.eligibilityChecks || []).map((c: any) => (
+                                                    <div key={c.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs">
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="font-semibold text-slate-900">Eligibility · {c.study || "Study Abroad"}</span>
+                                                            <span className="font-semibold text-[#4338CA] tabular-nums">₹{Number(c.loan || 0).toLocaleString("en-IN")}</span>
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-500 mt-1">Income: ₹{Number(c.income || 0).toLocaleString("en-IN")} · Credit: {c.credit}</p>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500 mt-0.5">Income: ₹{Number(c.income || 0).toLocaleString("en-IN")} · Credit: {c.credit}</p>
-                                                </div>
-                                            ))}
-                                            {(sections.visaMockInterviews || []).map((v: any) => (
-                                                <div key={v.id} className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 text-xs">
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="font-bold text-slate-900">Visa Mock Interview · {v.country || "Global"}</span>
-                                                        <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800">{v.verdict || "Completed"}</span>
+                                                ))}
+
+                                                {(sections.visaMockInterviews || []).map((v: any) => (
+                                                    <div key={v.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs">
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="font-semibold text-slate-900">Visa Mock · {v.country || "Global"}</span>
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE]">
+                                                                {v.verdict || "Completed"}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-500 mt-1">{v.university || "Practice Session"}{v.overallScore !== undefined ? ` · Score: ${v.overallScore}/100` : ""}</p>
                                                     </div>
-                                                    <p className="text-[11px] text-slate-500 mt-0.5">{v.university || "Practice Session"}{v.overallScore !== undefined ? ` · Score: ${v.overallScore}/100` : ""}</p>
-                                                </div>
-                                            ))}
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="py-4 px-3 text-center rounded-lg bg-[#F8FAFC] border border-slate-200">
+                                                <span className="material-symbols-outlined text-xl text-slate-300 block mb-1">psychology</span>
+                                                <p className="text-xs font-medium text-slate-600">No AI tools used yet</p>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">Eligibility checks will appear here once the student runs a tool.</p>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Support Tickets */}
+                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h4 className="text-[13px] font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+                                                <span className="material-symbols-outlined text-[17px] text-[#4F46E5]">support_agent</span>
+                                                Support Tickets
+                                            </h4>
+                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 tabular-nums">
+                                                {(sections.supportTickets || []).length}
+                                            </span>
                                         </div>
-                                    ) : (
-                                        <p className="text-xs text-slate-400 italic">No AI tools, eligibility checks, or mock interviews recorded.</p>
+
+                                        {(sections.supportTickets || []).length > 0 ? (
+                                            <div className="space-y-2.5 max-h-64 overflow-y-auto">
+                                                {(sections.supportTickets || []).map((t: any) => (
+                                                    <div key={t.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-semibold text-slate-900 truncate">{t.ticketNumber || "Ticket"} · {t.subject}</span>
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE]">
+                                                                {t.status}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-500 mt-1">{t.category} · Priority: {t.priority}</p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="py-4 px-3 text-center rounded-lg bg-[#F8FAFC] border border-slate-200">
+                                                <span className="material-symbols-outlined text-xl text-slate-300 block mb-1">confirmation_number</span>
+                                                <p className="text-xs font-medium text-slate-600">0 open tickets</p>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">Any support requests raised by this user will appear here.</p>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {(isStaffUser || isBankUser) && (
+                                        <>
+                                            <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-3">
+                                                <h4 className="text-[13px] font-semibold uppercase tracking-wider text-[#475569] flex items-center gap-2">
+                                                    <span className="material-symbols-outlined text-[17px] text-[#4F46E5]">assignment_ind</span>
+                                                    {isBankUser ? "Handled Bank Cases" : "Assigned Cases"} ({(sections.assignedApplications || []).length})
+                                                </h4>
+                                                {(sections.assignedApplications || []).length > 0 ? (
+                                                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                                                        {(sections.assignedApplications || []).map((app: any) => (
+                                                            <div key={app.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span className="font-semibold text-[#0F172A]">
+                                                                        {[app.firstName, app.lastName].filter(Boolean).join(" ") || app.email || "Applicant"}
+                                                                    </span>
+                                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE]">
+                                                                        {app.status || "pending"}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-[11px] text-[#64748B] mt-1">
+                                                                    {app.applicationNumber || app.id} · {app.bank || "Bank Pending"} · ₹{Number(app.amount || 0).toLocaleString("en-IN")}
+                                                                </p>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-xs text-[#64748B]">No assigned cases found.</p>
+                                                )}
+                                            </div>
+
+                                            <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-3">
+                                                <h4 className="text-[13px] font-semibold uppercase tracking-wider text-[#475569] flex items-center gap-2">
+                                                    <span className="material-symbols-outlined text-[17px] text-[#4F46E5]">event_available</span>
+                                                    Leave & Resignation ({(sections.hrRequests || []).length})
+                                                </h4>
+                                                {(sections.hrRequests || []).length > 0 ? (
+                                                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                                                        {(sections.hrRequests || []).map((hr: any) => (
+                                                            <div key={hr.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span className="font-semibold text-[#0F172A] capitalize">
+                                                                        {hr.requestType === "resign" ? "Resignation" : `${hr.leaveType || "Leave"} Leave`}
+                                                                    </span>
+                                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase border ${hr.status === "approved"
+                                                                        ? "bg-[#EEF2FF] text-[#4338CA] border-[#C7D2FE]"
+                                                                        : "bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]"
+                                                                        }`}>
+                                                                        {hr.status}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-[11px] text-[#64748B] mt-1">
+                                                                    {hr.requestType === "resign" ? `Last Working Day: ${hr.lastWorkingDay || "—"}` : `${hr.startDate || "—"} → ${hr.endDate || "—"}`} · {formatIST(hr.createdAt, true)}
+                                                                </p>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-xs text-[#64748B]">No leave or resignation requests.</p>
+                                                )}
+                                            </div>
+                                        </>
                                     )}
                                 </div>
                             </div>
-
-                            {(isStaffUser || isBankUser) && (
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                                    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
-                                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                                            <span className="material-symbols-outlined text-[16px] text-indigo-600">assignment_ind</span>
-                                            {isBankUser ? "Handled Bank Cases" : "Assigned Loan Applications"} ({(sections.assignedApplications || []).length})
-                                        </h4>
-                                        {(sections.assignedApplications || []).length > 0 ? (
-                                            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                                                {(sections.assignedApplications || []).map((app: any) => (
-                                                    <div key={app.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="font-bold text-slate-900">
-                                                                {[app.firstName, app.lastName].filter(Boolean).join(" ") || app.email || "Applicant"}
-                                                            </span>
-                                                            <span className="px-2 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                                                {app.status || "pending"}
-                                                            </span>
-                                                        </div>
-                                                        <p className="text-[11px] text-slate-500 mt-0.5">
-                                                            {app.applicationNumber || app.id} · {app.bank || "Bank Pending"} · ₹{Number(app.amount || 0).toLocaleString("en-IN")}
-                                                        </p>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        ) : (
-                                            <p className="text-xs text-slate-400 italic">No assigned loan applications or bank cases found.</p>
-                                        )}
-                                    </div>
-
-                                    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
-                                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                                            <span className="material-symbols-outlined text-[16px] text-emerald-600">event_available</span>
-                                            Leave & Resignation Activity ({(sections.hrRequests || []).length})
-                                        </h4>
-                                        {(sections.hrRequests || []).length > 0 ? (
-                                            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                                                {(sections.hrRequests || []).map((hr: any) => (
-                                                    <div key={hr.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="font-bold text-slate-900 capitalize">
-                                                                {hr.requestType === "resign" ? "Resignation Request" : `${hr.leaveType || "Leave"} Leave`}
-                                                            </span>
-                                                            <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase border ${
-                                                                hr.status === "approved"
-                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                                    : hr.status === "rejected"
-                                                                      ? "bg-rose-50 text-rose-700 border-rose-200"
-                                                                      : "bg-amber-50 text-amber-700 border-amber-200"
-                                                            }`}>
-                                                                {hr.status}
-                                                            </span>
-                                                        </div>
-                                                        <p className="text-[11px] text-slate-500 mt-0.5">
-                                                            {hr.requestType === "resign" ? `Last Working Day: ${hr.lastWorkingDay || "—"}` : `${hr.startDate || "—"} → ${hr.endDate || "—"}`} · {formatIST(hr.createdAt)} IST
-                                                        </p>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        ) : (
-                                            <p className="text-xs text-slate-400 italic">No leave or resignation requests submitted.</p>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     );
                 })()}
@@ -1199,30 +1583,8 @@ export default function AdminUserDetailPage() {
                 {/* ═══════════════════════════════════════════════════════════════════════ */}
                 {isStaffUser && activeTab === "leave_requests" && (() => {
                     const hrList: any[] = Array.isArray(activityData?.sections?.hrRequests) ? activityData.sections.hrRequests : [];
-                    const pendingHr = hrList.filter((r) => r.status === "pending").length;
-                    const approvedHr = hrList.filter((r) => r.status === "approved").length;
-                    const rejectedHr = hrList.filter((r) => r.status === "rejected").length;
                     return (
                         <div className="space-y-6 animate-fade-in">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Requests</span>
-                                    <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{hrList.length}</p>
-                                </div>
-                                <div className="bg-white rounded-xl border border-amber-200 p-4 shadow-2xs">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Pending</span>
-                                    <p className="text-2xl font-black text-amber-700 mt-1 tabular-nums">{pendingHr}</p>
-                                </div>
-                                <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-2xs">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Approved</span>
-                                    <p className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">{approvedHr}</p>
-                                </div>
-                                <div className="bg-white rounded-xl border border-rose-200 p-4 shadow-2xs">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">Rejected</span>
-                                    <p className="text-2xl font-black text-rose-700 mt-1 tabular-nums">{rejectedHr}</p>
-                                </div>
-                            </div>
-
                             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
                                 <div className="flex items-center justify-between gap-3">
                                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
@@ -1787,10 +2149,6 @@ export default function AdminUserDetailPage() {
                                     <p className="font-semibold text-slate-900 mt-1">{userData.department || "Loan Verification & Operations"}</p>
                                 </div>
                                 <div>
-                                    <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Designation / Role</p>
-                                    <p className="font-bold text-slate-900 mt-1">{userData.designation || "Senior Education Loan Advisor"}</p>
-                                </div>
-                                <div>
                                     <p className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Assigned Branch Office</p>
                                     <p className="font-semibold text-slate-900 mt-1">
                                         {userData.office?.name || userData.officeLocation || "Headquarters"}
@@ -1907,7 +2265,7 @@ export default function AdminUserDetailPage() {
                                                 <th className="px-6 py-3.5">Lending Partner</th>
                                                 <th className="px-6 py-3.5">Volume</th>
                                                 <th className="px-6 py-3.5">Workflow Status</th>
-                                                <th className="px-6 py-3.5">Assigned On</th>
+                                                <th className="px-6 py-3.5">Applied & File Age</th>
                                                 <th className="px-6 py-3.5 text-right">Actions</th>
                                             </tr>
                                         </thead>
@@ -1980,7 +2338,28 @@ export default function AdminUserDetailPage() {
                                                             </span>
                                                         </td>
                                                         <td className="px-6 py-4 text-slate-500 text-[11px] font-medium">
-                                                            {app.createdAt ? format(new Date(app.createdAt), "MMM d, yyyy") : "—"}
+                                                            {(() => {
+                                                                const appliedRaw = app.submittedAt || app.createdAt || app.date;
+                                                                const age = getFileAgeInfo(appliedRaw, app.status);
+                                                                const ageCls = age.tone === "rose"
+                                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                    : age.tone === "amber"
+                                                                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                        : age.tone === "emerald"
+                                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                            : "bg-slate-100 text-slate-600 border-slate-200";
+                                                                return (
+                                                                    <div className="space-y-1">
+                                                                        <div className="text-slate-700 font-semibold">
+                                                                            {appliedRaw ? formatIST(appliedRaw, false) : "—"}
+                                                                        </div>
+                                                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${ageCls}`}>
+                                                                            <span className="material-symbols-outlined text-[12px]">schedule</span>
+                                                                            Age: {age.label}
+                                                                        </span>
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </td>
                                                         <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
                                                             <div className="flex items-center justify-end gap-1.5">
@@ -2344,25 +2723,283 @@ export default function AdminUserDetailPage() {
                 })()}
 
                 {!isStaffUser && activeTab === "applications" && (
-                    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-                        <h3 className="text-sm font-bold text-slate-900 mb-4">Submitted Applications ({userApplications.length})</h3>
-                        {userApplications.length > 0 ? (
-                            <div className="divide-y divide-slate-100">
-                                {userApplications.map((app: any, idx: number) => (
-                                    <div key={idx} className="py-4 flex items-center justify-between gap-4">
-                                        <div>
-                                            <p className="text-xs font-bold text-slate-900">{app.applicationNumber || app.id?.slice(0, 8)} • {app.bank || "General Pool"}</p>
-                                            <p className="text-[11px] text-slate-500">{app.universityName || app.loanType || "Education Loan"} • ₹{Number(app.amount || app.loanAmount || 0).toLocaleString('en-IN')}</p>
-                                        </div>
-                                        <span className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 text-slate-700">
-                                            {app.status || "Pending"}
-                                        </span>
+                    <div className="space-y-6">
+                        {/* Summary Strip */}
+                        {userApplications.length > 0 && (() => {
+                            const totalAmt = userApplications.reduce((sum: number, a: any) => sum + Number(a.amount || a.loanAmount || 0), 0);
+                            const activeCount = userApplications.filter((a: any) => !["approved", "sanctioned", "disbursed", "disbursement_confirmed", "rejected", "cancelled"].includes((a.status || "").toLowerCase())).length;
+                            const approvedCount = userApplications.filter((a: any) => ["approved", "sanctioned", "disbursed", "disbursement_confirmed"].includes((a.status || "").toLowerCase())).length;
+                            return (
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                                    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Applications</span>
+                                        <p className="text-xl font-black text-slate-900 mt-1 tabular-nums">{userApplications.length}</p>
                                     </div>
-                                ))}
+                                    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Loan Volume</span>
+                                        <p className="text-xl font-black text-slate-900 mt-1 font-mono tabular-nums">₹{totalAmt.toLocaleString('en-IN')}</p>
+                                    </div>
+                                    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Active / In Progress</span>
+                                        <p className="text-xl font-black text-indigo-600 mt-1 tabular-nums">{activeCount}</p>
+                                    </div>
+                                    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Approved / Disbursed</span>
+                                        <p className="text-xl font-black text-emerald-600 mt-1 tabular-nums">{approvedCount}</p>
+                                    </div>
+                                </div>
+                            );
+                        })()}
+
+                        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+                            <div className="flex items-center justify-between gap-4 mb-5">
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-900">Submitted Applications ({userApplications.length})</h3>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">Complete loan application timeline, assigned staff, file age, and academic/financial details.</p>
+                                </div>
                             </div>
-                        ) : (
-                            <p className="text-xs text-slate-400 py-8 text-center">No applications filed by this user.</p>
-                        )}
+
+                            {userApplications.length > 0 ? (
+                                <div className="space-y-4">
+                                    {userApplications.map((app: any, idx: number) => {
+                                        const appliedRaw = app.submittedAt || app.createdAt || app.date;
+                                        const fileAge = getFileAgeInfo(appliedRaw, app.status);
+                                        const ageBadgeClass = fileAge.tone === "rose"
+                                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                                            : fileAge.tone === "amber"
+                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                : fileAge.tone === "emerald"
+                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                    : "bg-slate-100 text-slate-600 border-slate-200";
+                                        const statusLower = (app.status || "pending").toLowerCase();
+                                        const statusBadgeClass = ["approved", "sanctioned", "disbursed", "disbursement_confirmed"].includes(statusLower)
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            : ["rejected", "cancelled"].includes(statusLower)
+                                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                : ["processing", "under_bank_review", "submitted_to_bank", "file_logged"].includes(statusLower)
+                                                    ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                    : "bg-amber-50 text-amber-700 border-amber-200";
+                                        const assignedName = app.assignedStaffName || app.staffName || app.assignedStaff?.name || (app.assignedStaffId ? app.assignedStaffId : null);
+                                        const assignedEmail = app.assignedStaffEmail || app.assignedStaff?.email || null;
+                                        const assignedRole = app.assignedStaffRole || app.assignedStaff?.role || null;
+                                        const applicantFullName = app.fullName || app.studentName || [app.firstName, app.lastName].filter(Boolean).join(" ") || [app.user?.firstName, app.user?.lastName].filter(Boolean).join(" ") || "—";
+                                        const progressPct = typeof app.progress === "number" ? Math.min(100, Math.max(0, app.progress)) : null;
+
+                                        return (
+                                            <div key={app.id || idx} className="rounded-2xl border border-slate-200 bg-slate-50/40 hover:border-indigo-200 transition-colors p-5 space-y-4">
+                                                {/* Header Row */}
+                                                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/70 pb-3.5">
+                                                    <div className="space-y-1">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="font-mono text-sm font-black text-slate-900">
+                                                                #{app.applicationNumber || app.id?.slice(0, 8).toUpperCase()}
+                                                            </span>
+                                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                                {app.loanType || "Education Loan"}
+                                                            </span>
+                                                            {app.priority && (
+                                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${String(app.priority).toLowerCase() === "high" || String(app.priority).toLowerCase() === "urgent"
+                                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                                                    }`}>
+                                                                    {app.priority} Priority
+                                                                </span>
+                                                            )}
+                                                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${statusBadgeClass}`}>
+                                                                {app.status || "Pending"}
+                                                            </span>
+                                                        </div>
+                                                        {app.stage && (
+                                                            <p className="text-[11px] text-slate-500">
+                                                                Stage: <span className="font-semibold text-slate-700 capitalize">{String(app.stage).replace(/_/g, " ")}</span>
+                                                                {progressPct !== null && <span className="ml-2 text-indigo-600 font-bold">({progressPct}%)</span>}
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${ageBadgeClass}`}>
+                                                            <span className="material-symbols-outlined text-[14px]">schedule</span>
+                                                            File Age: {fileAge.label}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Progress Bar */}
+                                                {progressPct !== null && (
+                                                    <div className="w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
+                                                        <div
+                                                            className="h-full bg-indigo-600 rounded-full transition-all"
+                                                            style={{ width: `${progressPct}%` }}
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                {/* Core 4-Column Details Grid */}
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+                                                    {/* Dates & File Age */}
+                                                    <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 space-y-1.5">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                                            <span className="material-symbols-outlined text-[13px]">calendar_today</span>
+                                                            Dates & File Age
+                                                        </span>
+                                                        <div>
+                                                            <p className="text-[10px] text-slate-400">Applied Date</p>
+                                                            <p className="font-bold text-slate-900">{appliedRaw ? formatIST(appliedRaw) : "—"}</p>
+                                                        </div>
+                                                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px]">
+                                                            <span className="text-slate-500">File Age</span>
+                                                            <span className="font-bold text-slate-800">{fileAge.label}</span>
+                                                        </div>
+                                                        {(app.updatedAt || app.lastActivityAt) && (
+                                                            <div className="flex items-center justify-between text-[11px]">
+                                                                <span className="text-slate-500">Last Updated</span>
+                                                                <span className="font-medium text-slate-700">{formatIST(app.updatedAt || app.lastActivityAt, false)}</span>
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Assigned Staff */}
+                                                    <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 space-y-1.5">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                                            <span className="material-symbols-outlined text-[13px]">support_agent</span>
+                                                            Assigned Staff
+                                                        </span>
+                                                        {assignedName ? (
+                                                            <>
+                                                                <p className="font-bold text-slate-900 truncate">{assignedName}</p>
+                                                                {assignedEmail && <p className="text-[11px] text-slate-500 truncate">{assignedEmail}</p>}
+                                                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                                    {assignedRole && (
+                                                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold uppercase">
+                                                                            {assignedRole}
+                                                                        </span>
+                                                                    )}
+                                                                    {app.assignmentStatus && (
+                                                                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold capitalize">
+                                                                            {String(app.assignmentStatus).replace(/_/g, " ")}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                {app.assignedAt && (
+                                                                    <p className="text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+                                                                        Assigned: {formatIST(app.assignedAt, false)}
+                                                                    </p>
+                                                                )}
+                                                            </>
+                                                        ) : (
+                                                            <div className="pt-1">
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                                                                    Unassigned
+                                                                </span>
+                                                                <p className="text-[11px] text-slate-400 mt-1">No staff member assigned yet</p>
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Loan & Lending Partner */}
+                                                    <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 space-y-1.5">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                                            <span className="material-symbols-outlined text-[13px]">account_balance</span>
+                                                            Loan & Lender
+                                                        </span>
+                                                        <div>
+                                                            <p className="text-[10px] text-slate-400">Lending Partner</p>
+                                                            <p className="font-bold text-slate-900">{app.bank || "General Pool"}</p>
+                                                        </div>
+                                                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px]">
+                                                            <span className="text-slate-500">Amount</span>
+                                                            <span className="font-mono font-black text-slate-900">₹{Number(app.amount || app.loanAmount || 0).toLocaleString('en-IN')}</span>
+                                                        </div>
+                                                        {app.tenure && (
+                                                            <div className="flex items-center justify-between text-[11px]">
+                                                                <span className="text-slate-500">Tenure</span>
+                                                                <span className="font-semibold text-slate-700">{app.tenure} months</span>
+                                                            </div>
+                                                        )}
+                                                        {app.purpose && (
+                                                            <p className="text-[11px] text-slate-500 truncate" title={app.purpose}>Purpose: {app.purpose}</p>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Academic / Study Details */}
+                                                    <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 space-y-1.5">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                                            <span className="material-symbols-outlined text-[13px]">school</span>
+                                                            Academic & Destination
+                                                        </span>
+                                                        <p className="font-bold text-slate-900 truncate" title={app.universityName || app.college || ""}>
+                                                            {app.universityName || app.college || "—"}
+                                                        </p>
+                                                        <p className="text-[11px] text-slate-600 truncate" title={app.courseName || app.course || ""}>
+                                                            {app.courseName || app.course || app.loanType || "—"}
+                                                        </p>
+                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-slate-100 text-[11px] text-slate-500">
+                                                            <span>Country: <strong className="text-slate-700">{app.country || app.studyDestination || "—"}</strong></span>
+                                                            {app.admissionStatus && (
+                                                                <span>Admission: <strong className="text-slate-700 capitalize">{String(app.admissionStatus).replace(/_/g, " ")}</strong></span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Extended Details Row (Applicant, Co-Applicant, Collateral, Remarks) */}
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
+                                                    <div className="bg-white rounded-xl border border-slate-200/80 px-3.5 py-2.5">
+                                                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Applicant Contact</span>
+                                                        <p className="font-semibold text-slate-800">{applicantFullName}</p>
+                                                        <p className="text-slate-500 truncate">{app.email || app.user?.email || "—"} · {app.phone || app.mobile || app.user?.phoneNumber || "—"}</p>
+                                                        {(app.city || app.state || app.pincode) && (
+                                                            <p className="text-slate-400 truncate">{[app.city, app.state, app.pincode].filter(Boolean).join(", ")}</p>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="bg-white rounded-xl border border-slate-200/80 px-3.5 py-2.5">
+                                                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Co-Applicant & Parents</span>
+                                                        {app.hasCoApplicant || app.coApplicantName ? (
+                                                            <>
+                                                                <p className="font-semibold text-slate-800">
+                                                                    {app.coApplicantName || "Yes"}{app.coApplicantRelation ? ` (${app.coApplicantRelation})` : ""}
+                                                                </p>
+                                                                <p className="text-slate-500">
+                                                                    {app.coApplicantIncome ? `Income: ₹${Number(app.coApplicantIncome).toLocaleString('en-IN')}` : "Income: —"}
+                                                                    {app.coApplicantPhone ? ` · ${app.coApplicantPhone}` : ""}
+                                                                </p>
+                                                            </>
+                                                        ) : (
+                                                            <p className="text-slate-400">No co-applicant listed</p>
+                                                        )}
+                                                        {(app.fatherName || app.motherName) && (
+                                                            <p className="text-slate-400 truncate mt-0.5">
+                                                                {[app.fatherName ? `Father: ${app.fatherName}` : "", app.motherName ? `Mother: ${app.motherName}` : ""].filter(Boolean).join(" · ")}
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="bg-white rounded-xl border border-slate-200/80 px-3.5 py-2.5">
+                                                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Collateral & Remarks</span>
+                                                        {app.hasCollateral || app.collateralType ? (
+                                                            <p className="font-semibold text-slate-800">
+                                                                {app.collateralType || "Collateral"}{app.collateralValue ? ` · ₹${Number(app.collateralValue).toLocaleString('en-IN')}` : ""}
+                                                            </p>
+                                                        ) : (
+                                                            <p className="text-slate-400">Unsecured / No collateral</p>
+                                                        )}
+                                                        {app.remarks ? (
+                                                            <p className="text-slate-600 mt-0.5 line-clamp-2" title={app.remarks}>{app.remarks}</p>
+                                                        ) : (
+                                                            <p className="text-slate-400 mt-0.5">No remarks</p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <p className="text-xs text-slate-400 py-8 text-center">No applications filed by this user.</p>
+                            )}
+                        </div>
                     </div>
                 )}
 
@@ -2494,12 +3131,54 @@ export default function AdminUserDetailPage() {
                                         <p className="text-slate-500 text-[11px] mt-0.5">{selectedApplication.courseName || selectedApplication.course || "Education Loan"}</p>
                                     </div>
 
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Applied Date</span>
+                                            <p className="font-bold text-slate-900 text-xs mt-0.5">
+                                                {(selectedApplication.submittedAt || selectedApplication.createdAt || selectedApplication.date)
+                                                    ? formatIST(selectedApplication.submittedAt || selectedApplication.createdAt || selectedApplication.date)
+                                                    : "—"}
+                                            </p>
+                                        </div>
+                                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">File Age</span>
+                                            <p className="font-bold text-slate-900 text-xs mt-0.5">
+                                                {getFileAgeInfo(selectedApplication.submittedAt || selectedApplication.createdAt || selectedApplication.date, selectedApplication.status).label}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Assigned Staff</span>
+                                        <p className="font-bold text-slate-900 text-xs mt-0.5">
+                                            {selectedApplication.assignedStaffName || selectedApplication.staffName || selectedApplication.assignedStaff?.name || selectedApplication.assignedStaffId || "Unassigned"}
+                                        </p>
+                                        {(selectedApplication.assignedStaffEmail || selectedApplication.assignedStaff?.email) && (
+                                            <p className="text-slate-500 text-[11px] mt-0.5">{selectedApplication.assignedStaffEmail || selectedApplication.assignedStaff?.email}</p>
+                                        )}
+                                    </div>
+
                                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                                         <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Workflow Status</span>
-                                        <span className="inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 mt-1">
-                                            {selectedApplication.status || "Pending"}
-                                        </span>
+                                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                                            <span className="inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                {selectedApplication.status || "Pending"}
+                                            </span>
+                                            {selectedApplication.stage && (
+                                                <span className="text-[11px] text-slate-600 capitalize">
+                                                    {String(selectedApplication.stage).replace(/_/g, " ")}
+                                                    {typeof selectedApplication.progress === "number" ? ` (${selectedApplication.progress}%)` : ""}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
+
+                                    {selectedApplication.remarks && (
+                                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Remarks</span>
+                                            <p className="text-slate-700 text-[11px] mt-0.5">{selectedApplication.remarks}</p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 

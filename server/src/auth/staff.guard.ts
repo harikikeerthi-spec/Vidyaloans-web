@@ -42,34 +42,31 @@ export class StaffGuard implements CanActivate {
         }
 
         const xPortal = String(request.headers['x-portal'] || '').toLowerCase();
-        const candidateKeys =
-            xPortal === 'staff'
-                ? [
-                      'staffAccessToken',
-                      'adminAccessToken',
-                      'superAdminAccessToken',
-                      'itAccessToken',
-                      'bankAccessToken',
-                      'agentAccessToken',
-                      'analystAccessToken',
-                      'accessToken',
-                      'token',
-                      'jwt',
-                      'auth_token',
-                  ]
-                : [
-                      'bankAccessToken',
-                      'itAccessToken',
-                      'staffAccessToken',
-                      'adminAccessToken',
-                      'superAdminAccessToken',
-                      'agentAccessToken',
-                      'analystAccessToken',
-                      'accessToken',
-                      'token',
-                      'jwt',
-                      'auth_token',
-                  ];
+        const portalPriorityMap: Record<string, string[]> = {
+            admin: ['adminAccessToken', 'superAdminAccessToken', 'staffAccessToken'],
+            super_admin: ['superAdminAccessToken', 'adminAccessToken', 'staffAccessToken'],
+            staff: ['staffAccessToken', 'adminAccessToken', 'superAdminAccessToken'],
+            bank: ['bankAccessToken', 'adminAccessToken', 'superAdminAccessToken'],
+            it: ['itAccessToken', 'adminAccessToken', 'superAdminAccessToken'],
+            agent: ['agentAccessToken', 'adminAccessToken', 'superAdminAccessToken'],
+            analyst: ['analystAccessToken', 'adminAccessToken', 'superAdminAccessToken'],
+        };
+        const defaultKeys = [
+            'bankAccessToken',
+            'itAccessToken',
+            'staffAccessToken',
+            'adminAccessToken',
+            'superAdminAccessToken',
+            'agentAccessToken',
+            'analystAccessToken',
+            'accessToken',
+            'token',
+            'jwt',
+            'auth_token',
+        ];
+        const candidateKeys = Array.from(
+            new Set([...(portalPriorityMap[xPortal] || []), ...defaultKeys])
+        );
 
         // Check cookies if token is still missing
         if (!token && request.cookies) {

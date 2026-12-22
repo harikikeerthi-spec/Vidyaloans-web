@@ -220,12 +220,6 @@ export default function AdminStaffRequestsSection({
                             </div>
                             <div className="flex items-end justify-between mt-2">
                                 <p className="text-3xl font-black text-slate-900 tabular-nums">{todaySummary.totalStaff}</p>
-                                <span className="text-[11px] font-semibold text-indigo-600 inline-flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                                    {selectedTodayView === "all" ? "Showing" : "View all"}
-                                    <span className="material-symbols-outlined text-[14px]">
-                                        {selectedTodayView === "all" ? "expand_less" : "chevron_right"}
-                                    </span>
-                                </span>
                             </div>
                         </button>
 
@@ -248,12 +242,6 @@ export default function AdminStaffRequestsSection({
                             </div>
                             <div className="flex items-end justify-between mt-2">
                                 <p className="text-3xl font-black text-emerald-700 tabular-nums">{todaySummary.presentCount}</p>
-                                <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                                    {selectedTodayView === "present" ? "Showing" : "View present"}
-                                    <span className="material-symbols-outlined text-[14px]">
-                                        {selectedTodayView === "present" ? "expand_less" : "chevron_right"}
-                                    </span>
-                                </span>
                             </div>
                         </button>
 
@@ -276,12 +264,6 @@ export default function AdminStaffRequestsSection({
                             </div>
                             <div className="flex items-end justify-between mt-2">
                                 <p className="text-3xl font-black text-amber-700 tabular-nums">{todaySummary.onLeaveCount}</p>
-                                <span className="text-[11px] font-semibold text-amber-700 inline-flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                                    {selectedTodayView === "leave" ? "Showing" : "View on leave"}
-                                    <span className="material-symbols-outlined text-[14px]">
-                                        {selectedTodayView === "leave" ? "expand_less" : "chevron_right"}
-                                    </span>
-                                </span>
                             </div>
                         </button>
                     </div>
@@ -340,36 +322,6 @@ export default function AdminStaffRequestsSection({
                         </div>
                     )}
                 </div>
-            </div>
-
-            {/* Interactive Request Metric Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {[
-                    { key: "all", label: "Total Requests", val: counts.total, icon: "inventory_2", accent: "border-l-slate-700", iconCls: "bg-slate-100 text-slate-700", valCls: "text-slate-900" },
-                    { key: "pending", label: "Pending Review", val: counts.pending, icon: "hourglass_top", accent: "border-l-amber-500", iconCls: "bg-amber-50 text-amber-600", valCls: "text-amber-700" },
-                    { key: "approved", label: "Approved", val: counts.approved, icon: "check_circle", accent: "border-l-emerald-500", iconCls: "bg-emerald-50 text-emerald-600", valCls: "text-emerald-700" },
-                    { key: "rejected", label: "Rejected", val: counts.rejected, icon: "cancel", accent: "border-l-rose-500", iconCls: "bg-rose-50 text-rose-600", valCls: "text-rose-700" },
-                ].map((m) => {
-                    const active = statusFilter === m.key;
-                    return (
-                        <button
-                            key={m.key}
-                            type="button"
-                            onClick={() => setStatusFilter(m.key)}
-                            className={`text-left bg-white rounded-xl border border-slate-200 border-l-4 ${m.accent} p-4 shadow-2xs hover:shadow-xs transition-all cursor-pointer ${
-                                active ? "ring-2 ring-indigo-500/20 border-indigo-300" : ""
-                            }`}
-                        >
-                            <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{m.label}</span>
-                                <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${m.iconCls}`}>
-                                    <span className="material-symbols-outlined text-[16px]">{m.icon}</span>
-                                </span>
-                            </div>
-                            <p className={`text-2xl font-black mt-1.5 tabular-nums ${m.valCls}`}>{m.val}</p>
-                        </button>
-                    );
-                })}
             </div>
 
             {toast && (

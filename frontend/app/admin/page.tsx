@@ -4151,7 +4151,6 @@ export default function AdminDashboardPage() {
                                 {totalItems > itemsPerPage && (
                                     <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50">
                                         <div className="flex flex-col">
-                                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Navigation Console</p>
                                             <p className="text-[11px] font-bold text-slate-700">
                                                 Page <span className="text-indigo-600">{currentPage}</span> of {Math.ceil(totalItems / itemsPerPage)}
                                                 <span className="mx-2 text-slate-300">|</span>
@@ -4168,7 +4167,7 @@ export default function AdminDashboardPage() {
                                                 className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2 shadow-sm cursor-pointer"
                                             >
                                                 <span className="material-symbols-outlined text-[16px]">chevron_left</span>
-                                                Previous
+                                                {/* Previous */}
                                             </button>
                                             <div className="flex items-center gap-1 mx-2">
                                                 {[...Array(Math.min(5, Math.ceil(totalItems / itemsPerPage)))].map((_, i) => {
@@ -4193,7 +4192,7 @@ export default function AdminDashboardPage() {
                                                 }}
                                                 className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2 shadow-sm cursor-pointer"
                                             >
-                                                Next
+                                                {/* Next */}
                                                 <span className="material-symbols-outlined text-[16px]">chevron_right</span>
                                             </button>
                                         </div>
