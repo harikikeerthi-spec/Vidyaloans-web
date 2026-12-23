@@ -1723,6 +1723,9 @@ export const documentApi = {
     getUserDocuments: (userId: string) =>
         apiFetch(HttpApiPaths.documents.byUserId(userId)),
 
+    viewUserDocument: (userId: string, docType: string): Promise<Blob> =>
+        fetchBlob(`${HTTP_API_PREFIX}/documents/view/${encodeURIComponent(userId)}/${encodeURIComponent(docType)}`),
+
     delete: (userId: string, docType: string) =>
         apiFetch(HttpApiPaths.documents.byUserIdAndDocType(userId, docType), {
             method: "DELETE",
@@ -2650,10 +2653,6 @@ export const itApi = {
         apiFetch(HttpApiPaths.admin.deleteItUser(id), {
             method: "DELETE",
         }),
-    getPassword: (id: string) =>
-        apiFetch<{ success: boolean; password: string | null }>(
-            `${HTTP_API_PREFIX}/users/admin/it-users/${encodeURIComponent(id)}/password`
-        ),
     resetPassword: (id: string, password: string) =>
         apiFetch(HttpApiPaths.admin.resetItPassword(id), {
             method: "PATCH",

@@ -1970,3 +1970,20 @@ model DraftEmail {
   @@index([updatedAt])
   @@map("draft_emails")
 }
+
+model EmailOtp {
+  id          String    @id @default(uuid())
+  email       String
+  otpHash     String
+  purpose     String    @default("auth")
+  attempts    Int       @default(0)
+  lockedUntil DateTime?
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([email, purpose])
+  @@index([expiresAt])
+  @@map("email_otps")
+}

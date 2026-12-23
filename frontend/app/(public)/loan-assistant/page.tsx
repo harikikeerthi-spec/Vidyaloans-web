@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function LoanAssistantPage() {
   return (
-    <main className="min-h-screen bg-white">
+    <main className="min-h-screen bg-transparent">
       <LoanAssistantFlow />
     </main>
   );

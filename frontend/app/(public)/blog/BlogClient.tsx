@@ -367,6 +367,32 @@ export default function BlogClient() {
     const touchStartX = useRef<number | null>(null);
     const touchMoved = useRef(false);
 
+    // Browse by Topic horizontal scroll state
+    const topicScrollRef = useRef<HTMLDivElement | null>(null);
+    const [isTopicHovered, setIsTopicHovered] = useState(false);
+
+    useEffect(() => {
+        if (activeTopicKey || isTopicHovered) return;
+        const container = topicScrollRef.current;
+        if (!container) return;
+
+        let rafId: number;
+        let lastTime = performance.now();
+        const step = (now: number) => {
+            const dt = now - lastTime;
+            lastTime = now;
+            if (container.scrollWidth > container.clientWidth) {
+                container.scrollLeft += (dt * 0.035);
+                if (container.scrollLeft >= container.scrollWidth - container.clientWidth - 1) {
+                    container.scrollLeft = 0;
+                }
+            }
+            rafId = requestAnimationFrame(step);
+        };
+        rafId = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(rafId);
+    }, [activeTopicKey, isTopicHovered]);
+
     // Newsletter state
     const [newsletterEmail, setNewsletterEmail] = useState("");
     const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
@@ -537,7 +563,7 @@ export default function BlogClient() {
     }, [activeTopicKey, postsByTopic, activeSubTopic, topicSearch]);
 
     return (
-        <div className="min-h-screen bg-[#f7f5fc] text-[#1a1626] pt-20 pb-10">
+        <div className="min-h-screen bg-transparent text-[#1a1626] pt-20 pb-10">
             <div className="max-w-[1200px] mx-auto px-4">
                 {currentTopic ? (
                     /* ============ TOPIC VIEW ============ */
@@ -723,8 +749,35 @@ export default function BlogClient() {
                         ) : null}
 
                         {/* Browse by Topic */}
-                        <p className="text-[13px] font-semibold text-[#8e89a0] mt-6 mb-2">Browse by topic</p>
-                        <div className="flex gap-2 overflow-x-auto -mx-4 px-4 no-scrollbar">
+                        <div className="flex items-center justify-between mt-6 mb-2">
+                            <p className="text-[13px] font-semibold text-[#8e89a0]">Browse by topic</p>
+                            <div className="hidden sm:flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => topicScrollRef.current?.scrollBy({ left: -260, behavior: "smooth" })}
+                                    aria-label="Scroll topics left"
+                                    className="w-7 h-7 rounded-full bg-white border border-[#eeeaf6] hover:border-[#6605c7] text-[#5b5670] hover:text-[#6605c7] grid place-items-center text-sm transition-colors cursor-pointer"
+                                >
+                                    ‹
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => topicScrollRef.current?.scrollBy({ left: 260, behavior: "smooth" })}
+                                    aria-label="Scroll topics right"
+                                    className="w-7 h-7 rounded-full bg-white border border-[#eeeaf6] hover:border-[#6605c7] text-[#5b5670] hover:text-[#6605c7] grid place-items-center text-sm transition-colors cursor-pointer"
+                                >
+                                    ›
+                                </button>
+                            </div>
+                        </div>
+                        <div
+                            ref={topicScrollRef}
+                            onMouseEnter={() => setIsTopicHovered(true)}
+                            onMouseLeave={() => setIsTopicHovered(false)}
+                            onTouchStart={() => setIsTopicHovered(true)}
+                            onTouchEnd={() => setIsTopicHovered(false)}
+                            className="flex gap-2 overflow-x-auto -mx-4 px-4 no-scrollbar scroll-smooth"
+                        >
                             <a
                                 href="#row-latest"
                                 className="flex-none flex items-center gap-1.5 px-4 py-2 min-h-[42px] rounded-full bg-white border border-[#eeeaf6] text-[14px] font-medium text-[#5b5670] hover:border-[#6605c7] hover:text-[#6605c7] whitespace-nowrap transition-colors"

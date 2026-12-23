@@ -35,10 +35,25 @@ export class DigilockerService {
         return `${this.authUrl}?${params.toString()}`;
     }
 
+    private isMockMode(): boolean {
+        return (
+            process.env.DIGILOCKER_MOCK_MODE === 'true' ||
+            (process.env.APP_ENV === 'staging' && process.env.STAGING_SANDBOX_INTEGRATIONS === 'true')
+        );
+    }
+
     /**
      * Exchange the authorization code for an access token
      */
     async getAccessToken(code: string, redirectUri: string, codeVerifier?: string): Promise<any> {
+        if (this.isMockMode()) {
+            return {
+                access_token: `mock-digilocker-token-${Date.now()}`,
+                token_type: 'Bearer',
+                expires_in: 3600,
+                digilockerid: 'mock-staging-user',
+            };
+        }
         console.log('DIGILOCKER_DEBUG: Exchanging code for token...');
 
         const bodyParams: Record<string, string> = {

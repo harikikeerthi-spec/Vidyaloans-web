@@ -377,19 +377,6 @@ export class UsersController {
     }
 
     @UseGuards(AdminGuard)
-    @Get('admin/it-users/:id/password')
-    async getItUserPassword(@Param('id') id: string) {
-        const user = await this.usersService.findById(id);
-        if (!user || (user.role !== 'it' && user.role !== 'it_admin')) {
-            throw new NotFoundException('IT User not found');
-        }
-        return {
-            success: true,
-            password: (user as any).plainPassword || null,
-        };
-    }
-
-    @UseGuards(AdminGuard)
     @Delete('admin/it-users/:id')
     async deleteItUser(@Param('id') id: string) {
         return this.usersService.deleteItUser(id);

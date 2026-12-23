@@ -26,6 +26,9 @@ export default function AdminUserDetailPage() {
     const [activityLoading, setActivityLoading] = useState(false);
     const [activityCategoryFilter, setActivityCategoryFilter] = useState<string>("all");
     const [activitySearch, setActivitySearch] = useState<string>("");
+    const [activityDateRange, setActivityDateRange] = useState<"all" | "24h" | "7d" | "30d">("all");
+    const [expandedEventIds, setExpandedEventIds] = useState<Record<string, boolean>>({});
+    const [showMoreActionsMenu, setShowMoreActionsMenu] = useState(false);
 
     // Dynamic Bank Partner & Comparison State
     const [bankPartners, setBankPartners] = useState<any[]>([]);
@@ -89,6 +92,53 @@ export default function AdminUserDetailPage() {
     const [caseTypeFilter, setCaseTypeFilter] = useState<"all" | "application" | "lead">("all");
     const [caseSearchTerm, setCaseSearchTerm] = useState("");
     const [caseStatusFilter, setCaseStatusFilter] = useState("all");
+    const [caseSortBy, setCaseSortBy] = useState<"newest" | "oldest" | "amount_desc">("newest");
+
+    // Student Documents Tab Filters & Preview Modal State
+    const [docSearchTerm, setDocSearchTerm] = useState("");
+    const [docStatusFilter, setDocStatusFilter] = useState<"all" | "verified" | "pending" | "rejected">("all");
+    const [previewDoc, setPreviewDoc] = useState<any>(null);
+    const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+    const [previewMimeType, setPreviewMimeType] = useState<string>("");
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewError, setPreviewError] = useState<string | null>(null);
+
+    const closeDocPreview = useCallback(() => {
+        if (previewBlobUrl) {
+            URL.revokeObjectURL(previewBlobUrl);
+        }
+        setPreviewDoc(null);
+        setPreviewBlobUrl(null);
+        setPreviewMimeType("");
+        setPreviewError(null);
+        setPreviewLoading(false);
+    }, [previewBlobUrl]);
+
+    const handleViewUserDocument = async (doc: any) => {
+        const targetUid = doc.userId || userData?.id || userId;
+        const docType = doc.docType;
+        if (!targetUid || !docType) return;
+
+        if (previewBlobUrl) {
+            URL.revokeObjectURL(previewBlobUrl);
+        }
+        setPreviewDoc(doc);
+        setPreviewBlobUrl(null);
+        setPreviewMimeType("");
+        setPreviewError(null);
+        setPreviewLoading(true);
+
+        try {
+            const blob = await documentApi.viewUserDocument(targetUid, docType);
+            const url = URL.createObjectURL(blob);
+            setPreviewBlobUrl(url);
+            setPreviewMimeType(blob.type || "");
+        } catch (err: any) {
+            setPreviewError(err?.message || "Could not load document preview.");
+        } finally {
+            setPreviewLoading(false);
+        }
+    };
 
     // Staff Advanced UI Controls (Slide-over Drawer & Command Palette Ctrl+K)
     const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -142,7 +192,9 @@ export default function AdminUserDetailPage() {
                 if (foundUser) {
                     setUserData(foundUser);
                     const rLower = (foundUser.role || "user").toLowerCase();
-                    if (!requestedTab && rLower !== "user" && rLower !== "student") {
+                    if (rLower.includes("bank") && (!requestedTab || requestedTab === "activity")) {
+                        setActiveTab("profile");
+                    } else if (!requestedTab && rLower !== "user" && rLower !== "student") {
                         setActiveTab("profile");
                     }
 
@@ -345,6 +397,14 @@ export default function AdminUserDetailPage() {
         setTimeout(() => setCopiedSnippet(null), 1500);
     };
 
+    const formatAssignedBank = (bank?: string | null) => {
+        const clean = (bank || "").trim();
+        if (!clean || ["any", "any bank", "general pool", "none", "n/a", "-"].includes(clean.toLowerCase())) {
+            return "Bank Not Assigned";
+        }
+        return clean;
+    };
+
     // Helper to determine whether an assigned case is a bank application or an intake lead
     const isApplicationRecord = (app: any) => {
         const s = (app.status || "").toLowerCase();
@@ -402,7 +462,7 @@ export default function AdminUserDetailPage() {
     }, [userApplications]);
 
     const filteredStaffCases = useMemo(() => {
-        return userApplications.filter((app: any) => {
+        const filtered = userApplications.filter((app: any) => {
             const isApp = isApplicationRecord(app);
             if (caseTypeFilter === "application" && !isApp) return false;
             if (caseTypeFilter === "lead" && isApp) return false;
@@ -428,7 +488,18 @@ export default function AdminUserDetailPage() {
 
             return true;
         });
-    }, [userApplications, caseTypeFilter, caseStatusFilter, caseSearchTerm]);
+
+        return [...filtered].sort((a: any, b: any) => {
+            if (caseSortBy === "amount_desc") {
+                const amtA = Number(a.amount || a.loanAmount || 0) || 0;
+                const amtB = Number(b.amount || b.loanAmount || 0) || 0;
+                return amtB - amtA;
+            }
+            const dateA = new Date(a.submittedAt || a.createdAt || a.date || 0).getTime() || 0;
+            const dateB = new Date(b.submittedAt || b.createdAt || b.date || 0).getTime() || 0;
+            return caseSortBy === "oldest" ? dateA - dateB : dateB - dateA;
+        });
+    }, [userApplications, caseTypeFilter, caseStatusFilter, caseSearchTerm, caseSortBy]);
 
     const getFileAgeInfo = (dateVal: any, status?: string) => {
         const d = parseUTCDate(dateVal);
@@ -759,7 +830,7 @@ export default function AdminUserDetailPage() {
         { id: "applications", label: "Assigned Applications", icon: "assignment_ind", count: userApplications.length },
         { id: "branch", label: "Branch & Station", icon: "apartment" },
     ] : [
-        { id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline },
+        ...(!isBankUser ? [{ id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline }] : []),
         { id: "profile", label: "Profile Information", icon: "badge" },
         { id: "applications", label: "Applications", icon: "description", count: userApplications.length },
         { id: "documents", label: "Documents", icon: "folder", count: userDocuments.length },
@@ -788,8 +859,14 @@ export default function AdminUserDetailPage() {
                             >
                                 <span className="material-symbols-outlined text-[18px] pointer-events-none select-none">arrow_back</span>
                             </button>
-                            <div className="w-11 h-11 rounded-full bg-[#EEF2FF] text-[#4F46E5] ring-1 ring-[#C7D2FE] flex items-center justify-center text-sm font-bold shrink-0">
-                                {(userData.firstName?.[0] || "U").toUpperCase()}{(userData.lastName?.[0] || "").toUpperCase()}
+                            <div className="relative shrink-0">
+                                <div className="w-11 h-11 rounded-full bg-[#EEF2FF] text-[#4F46E5] ring-2 ring-[#C7D2FE] flex items-center justify-center text-sm font-bold">
+                                    {(userData.firstName?.[0] || "U").toUpperCase()}{(userData.lastName?.[0] || "").toUpperCase()}
+                                </div>
+                                <span
+                                    className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white ${userData.isResigned ? "bg-slate-400" : userData.isOnLeave ? "bg-amber-500" : "bg-emerald-500"}`}
+                                    title={userData.isResigned ? "Inactive / Resigned" : userData.isOnLeave ? "On Leave" : "Active Account"}
+                                />
                             </div>
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -801,7 +878,7 @@ export default function AdminUserDetailPage() {
                                     </span>
                                 </div>
 
-                                <div className="flex items-center gap-2.5 mt-1 flex-wrap text-xs text-[#64748B]">
+                                <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-[#64748B]">
                                     <button
                                         type="button"
                                         onClick={() => copyToClipboard(userData.staffId || userData.studentId || userId, "ID")}
@@ -821,6 +898,36 @@ export default function AdminUserDetailPage() {
                                             <span className="text-[#CBD5E1]">•</span>
                                             <span className="tabular-nums">
                                                 Joined {formatIST(userData.createdAt || userData.created_at, false)}
+                                            </span>
+                                        </>
+                                    )}
+                                    {userData.email && (
+                                        <>
+                                            <span className="text-[#CBD5E1]">•</span>
+                                            <a
+                                                href={`mailto:${userData.email}`}
+                                                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-[#4F46E5] transition-colors"
+                                                title={userData.email}
+                                            >
+                                                <span className="material-symbols-outlined text-[13px] text-slate-400">mail</span>
+                                                <span className="truncate max-w-[180px]">{userData.email}</span>
+                                            </a>
+                                        </>
+                                    )}
+                                    {(userData.phoneNumber || userData.mobile) && (
+                                        <>
+                                            <span className="text-[#CBD5E1]">•</span>
+                                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 tabular-nums">
+                                                <span className="material-symbols-outlined text-[13px] text-slate-400">call</span>
+                                                {userData.phoneNumber || userData.mobile}
+                                            </span>
+                                        </>
+                                    )}
+                                    {userData.last_login_at && (
+                                        <>
+                                            <span className="text-[#CBD5E1]">•</span>
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600 tabular-nums">
+                                                Last seen {formatIST(userData.last_login_at, true)}
                                             </span>
                                         </>
                                     )}
@@ -851,7 +958,7 @@ export default function AdminUserDetailPage() {
                         </div>
 
                         {/* Top Right: Actions */}
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 relative">
                                 {isStaffUser ? (
                                     <>
                                         <button
@@ -884,6 +991,70 @@ export default function AdminUserDetailPage() {
                                         </button>
                                     </>
                                 )}
+                                <div className="relative">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowMoreActionsMenu((prev) => !prev)}
+                                        className="w-9 h-9 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#475569] flex items-center justify-center transition-colors cursor-pointer"
+                                        title="More Actions"
+                                        aria-label="More Actions"
+                                    >
+                                        <span className="material-symbols-outlined text-[18px]">more_vert</span>
+                                    </button>
+                                    {showMoreActionsMenu && (
+                                        <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-40 text-xs">
+                                            {!isBankUser && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setShowMoreActionsMenu(false);
+                                                        setActiveTab("activity");
+                                                        setActivityCategoryFilter("audit");
+                                                    }}
+                                                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                                >
+                                                    <span className="material-symbols-outlined text-[15px] text-slate-400">policy</span>
+                                                    View Audit Trail
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowMoreActionsMenu(false);
+                                                    setActiveTab("applications");
+                                                }}
+                                                className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                            >
+                                                <span className="material-symbols-outlined text-[15px] text-slate-400">description</span>
+                                                Jump to Applications
+                                            </button>
+                                            {!isStaffUser && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setShowMoreActionsMenu(false);
+                                                        setActiveTab("documents");
+                                                    }}
+                                                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                                >
+                                                    <span className="material-symbols-outlined text-[15px] text-slate-400">folder</span>
+                                                    Jump to Documents
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowMoreActionsMenu(false);
+                                                    copyToClipboard(userData.staffId || userData.studentId || userId, "ID");
+                                                }}
+                                                className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                            >
+                                                <span className="material-symbols-outlined text-[15px] text-slate-400">content_copy</span>
+                                                Copy User ID
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                         </div>
                     </div>
                 </div>
@@ -919,7 +1090,7 @@ export default function AdminUserDetailPage() {
 
             {/* ── Main Content Area: max-w-7xl mx-auto px-6 py-5 pb-16 ────────────── */}
             <div className="max-w-7xl mx-auto px-6 py-5 pb-16 space-y-6">
-                {activeTab === "activity" && (() => {
+                {!isBankUser && activeTab === "activity" && (() => {
                     const counts = activityData?.counts || {};
                     const rawTimeline: any[] = Array.isArray(activityData?.timeline) ? activityData.timeline : [];
                     const sections = activityData?.sections || {};
@@ -939,8 +1110,42 @@ export default function AdminUserDetailPage() {
                             (ev.description || "").toLowerCase().includes(q) ||
                             (ev.type || "").toLowerCase().includes(q) ||
                             (ev.status || "").toLowerCase().includes(q);
-                        return matchCat && matchQuery;
+                        let matchDate = true;
+                        if (activityDateRange !== "all" && ev.timestamp) {
+                            const evTime = parseUTCDate(ev.timestamp).getTime();
+                            const nowMs = Date.now();
+                            const rangeMs = activityDateRange === "24h"
+                                ? 24 * 60 * 60 * 1000
+                                : activityDateRange === "7d"
+                                    ? 7 * 24 * 60 * 60 * 1000
+                                    : 30 * 24 * 60 * 60 * 1000;
+                            if (!isNaN(evTime)) {
+                                matchDate = nowMs - evTime <= rangeMs;
+                            }
+                        }
+                        return matchCat && matchQuery && matchDate;
                     });
+
+                    const exportActivityCsv = () => {
+                        const headers = ["Timestamp (IST)", "Category", "Title", "Status", "Description"];
+                        const rows = filteredTimeline.map((ev) => [
+                            ev.timestamp ? formatIST(ev.timestamp, true) : "",
+                            ev.category || "",
+                            ev.title || "",
+                            ev.status || "",
+                            (ev.description || "").replace(/\r?\n/g, " "),
+                        ]);
+                        const csvContent = [headers, ...rows]
+                            .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+                            .join("\n");
+                        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `${userData.studentId || userData.staffId || userId}-activity.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                    };
 
                     const categoryMeta: Record<string, { label: string; icon: string }> = {
                         all: { label: "All", icon: "history" },
@@ -1116,15 +1321,22 @@ export default function AdminUserDetailPage() {
 
                     const verifiedDocsCount = userDocuments.filter((d: any) => (d.status || "").toLowerCase() === "verified").length;
                     const totalDocsCount = userDocuments.length;
+                    const pendingDocsCount = Math.max(0, totalDocsCount - verifiedDocsCount);
                     const docsProgressPct = totalDocsCount > 0 ? Math.round((verifiedDocsCount / totalDocsCount) * 100) : 0;
                     const aiToolsList: any[] = Array.isArray(sections.aiToolsUsage) ? sections.aiToolsUsage : [];
                     const aiToolsCount = counts.aiToolsTotal ?? (aiToolsList.length > 0 ? aiToolsList.reduce((sum: number, t: any) => sum + (t.usageCount || 1), 0) : (counts.eligibilityChecks || 0) + (counts.visaMockInterviews || 0));
+                    const latestAppStatus = userApplications[0]?.status ? String(userApplications[0].status).replace(/_/g, " ") : "";
+                    const hasActivityFilters = activityCategoryFilter !== "all" || activitySearch.trim() !== "" || activityDateRange !== "all";
 
                     return (
                         <div className="space-y-5 transition-all duration-150 ease-out">
-                            {/* Inline 4-Card KPI Strip (Indigo + Slate) */}
+                            {/* Interactive 4-Card KPI Strip (Clickable Jump-Links) */}
                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab("applications")}
+                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                >
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Loans</span>
                                         <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
@@ -1133,13 +1345,24 @@ export default function AdminUserDetailPage() {
                                     </div>
                                     <div className="flex items-baseline justify-between mt-2">
                                         <p className="text-2xl font-semibold text-slate-900 tabular-nums">{userApplications.length}</p>
-                                        <span className="text-xs text-slate-500">
-                                            {userApplications.length === 1 ? "Active application" : "Applications"}
+                                        <span className="text-xs text-slate-500 capitalize truncate">
+                                            {userApplications.length > 0
+                                                ? `${userApplications.length} Active${latestAppStatus ? ` · ${latestAppStatus}` : ""}`
+                                                : "No applications"}
                                         </span>
                                     </div>
-                                </div>
+                                </button>
 
-                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!isStaffUser) {
+                                            setActiveTab("documents");
+                                            if (pendingDocsCount > 0) setDocStatusFilter("pending");
+                                        }
+                                    }}
+                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                >
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Verified Docs</span>
                                         <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
@@ -1155,24 +1378,42 @@ export default function AdminUserDetailPage() {
                                     <div className="w-full h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden mt-2">
                                         <div className="h-full bg-[#4F46E5] rounded-full transition-all duration-300" style={{ width: `${docsProgressPct}%` }} />
                                     </div>
-                                </div>
+                                    <p className="text-[11px] text-slate-500 mt-1.5">
+                                        {totalDocsCount === 0
+                                            ? "No documents uploaded"
+                                            : pendingDocsCount > 0
+                                                ? `${pendingDocsCount} doc${pendingDocsCount === 1 ? "" : "s"} awaiting review`
+                                                : "All documents verified"}
+                                    </p>
+                                </button>
 
-                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab("profile")}
+                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                >
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Account Status</span>
                                         <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                                             <span className="material-symbols-outlined text-[18px]">verified_user</span>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2 mt-2.5">
+                                    <div className="flex items-center gap-2 mt-2">
                                         <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-xs font-semibold text-[#3730A3]">
                                             <span className="w-2 h-2 rounded-full bg-[#4F46E5]" />
                                             {userData.isResigned ? "Inactive" : userData.isOnLeave ? "On Leave" : "Active"}
                                         </span>
                                     </div>
-                                </div>
+                                    <p className="text-[11px] text-slate-500 mt-2 truncate tabular-nums">
+                                        Last active: {userData.last_login_at ? formatIST(userData.last_login_at, true) : "Just joined"}
+                                    </p>
+                                </button>
 
-                                <div className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-200 transition-colors duration-150 p-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setActivityCategoryFilter("ai_tools")}
+                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                >
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">AI Tools Used</span>
                                         <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
@@ -1185,14 +1426,17 @@ export default function AdminUserDetailPage() {
                                             {aiToolsList[0]?.toolName || (aiToolsCount > 0 ? "Eligibility / Visa AI" : "None yet")}
                                         </span>
                                     </div>
-                                </div>
+                                    <p className="text-[11px] text-slate-500 mt-1.5 truncate">
+                                        {aiToolsList[0]?.recentRuns?.[0]?.summary || (aiToolsCount > 0 ? "Click to filter AI events" : "No tool runs recorded")}
+                                    </p>
+                                </button>
                             </div>
 
                             {/* 68% / 32% Two-Column Desktop Split */}
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                                 {/* Main Column (68% -> 8 cols) */}
                                 <div className="lg:col-span-8">
-                                    {/* Connected Vertical Timeline Card (with merged Search & Filter Header) */}
+                                    {/* Connected Vertical Timeline Card (with Two-Row Toolbar) */}
                                     <div className="bg-white rounded-xl border border-slate-200 shadow-xs">
                                         <div className="px-5 py-4 border-b border-slate-200 space-y-3">
                                             <div className="flex items-center justify-between gap-2">
@@ -1204,14 +1448,15 @@ export default function AdminUserDetailPage() {
                                                 </span>
                                             </div>
 
-                                            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                            {/* Row 1: Full-width Search + Date Range + Export CSV + Refresh */}
+                                            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                                                 <div className="relative flex-1">
                                                     <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[17px]">search</span>
                                                     <input
                                                         type="text"
                                                         value={activitySearch}
                                                         onChange={(e) => setActivitySearch(e.target.value)}
-                                                        placeholder="Search everything this user has done..."
+                                                        placeholder="Search activity, documents, or logs..."
                                                         className="w-full pl-9 pr-8 py-2 bg-[#F8FAFC] border border-slate-200 rounded-lg text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5] transition-all duration-150"
                                                     />
                                                     {activitySearch && (
@@ -1226,88 +1471,144 @@ export default function AdminUserDetailPage() {
                                                     )}
                                                 </div>
 
-                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                    {primaryCategories.map(([key, meta]) => {
-                                                        const active = activityCategoryFilter === key;
-                                                        const catCount = categoryCounts[key] || 0;
-                                                        return (
-                                                            <button
-                                                                key={key}
-                                                                type="button"
-                                                                onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
-                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ease-out cursor-pointer ${active
-                                                                    ? "bg-[#4F46E5] text-white shadow-xs"
-                                                                    : "bg-[#F8FAFC] text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-                                                                    }`}
-                                                            >
-                                                                <span>{meta.label}</span>
-                                                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${active
-                                                                    ? "bg-white/20 text-white"
-                                                                    : "bg-slate-200/70 text-slate-600"
-                                                                    }`}>
-                                                                    {catCount}
-                                                                </span>
-                                                            </button>
-                                                        );
-                                                    })}
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <select
+                                                        value={activityDateRange}
+                                                        onChange={(e) => setActivityDateRange(e.target.value as "all" | "24h" | "7d" | "30d")}
+                                                        className="px-2.5 py-2 bg-[#F8FAFC] border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 cursor-pointer"
+                                                        title="Filter by Date Range"
+                                                    >
+                                                        <option value="all">All Time</option>
+                                                        <option value="24h">Last 24h</option>
+                                                        <option value="7d">Last 7 Days</option>
+                                                        <option value="30d">Last 30 Days</option>
+                                                    </select>
 
-                                                    {emptyCategories.length > 0 && (
-                                                        <div className="relative">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setShowMoreCategories((prev) => !prev)}
-                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F8FAFC] text-slate-500 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 transition-colors duration-150 cursor-pointer"
-                                                            >
-                                                                <span>More</span>
-                                                                <span className="material-symbols-outlined text-[15px]">expand_more</span>
-                                                            </button>
-                                                            {showMoreCategories && (
-                                                                <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-20">
-                                                                    {emptyCategories.map(([key, meta]) => (
-                                                                        <button
-                                                                            key={key}
-                                                                            type="button"
-                                                                            onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
-                                                                            className="w-full px-3 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
-                                                                        >
-                                                                            <span className="flex items-center gap-2">
-                                                                                <span className="material-symbols-outlined text-[14px] text-slate-400">{meta.icon}</span>
-                                                                                {meta.label}
-                                                                            </span>
-                                                                            <span className="text-[10px] text-slate-400 tabular-nums">0</span>
-                                                                        </button>
-                                                                    ))}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={exportActivityCsv}
+                                                        className="p-2 rounded-lg bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer transition-colors duration-150"
+                                                        title="Export Activity CSV"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[16px] block">download</span>
+                                                    </button>
 
                                                     <button
                                                         type="button"
                                                         onClick={() => reloadAccountActivity(userData?.id || userId)}
                                                         disabled={activityLoading}
-                                                        className="p-2 rounded-lg bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer disabled:opacity-40 transition-colors duration-150 shrink-0"
+                                                        className="p-2 rounded-lg bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer disabled:opacity-40 transition-colors duration-150"
                                                         title="Refresh activity"
                                                     >
                                                         <span className={`material-symbols-outlined text-[16px] block ${activityLoading ? "animate-spin" : ""}`}>refresh</span>
                                                     </button>
                                                 </div>
                                             </div>
+
+                                            {/* Row 2: Single-line Filter Pills */}
+                                            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                                                {primaryCategories.map(([key, meta]) => {
+                                                    const active = activityCategoryFilter === key;
+                                                    const catCount = categoryCounts[key] || 0;
+                                                    return (
+                                                        <button
+                                                            key={key}
+                                                            type="button"
+                                                            onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
+                                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all duration-150 ease-out cursor-pointer shrink-0 ${active
+                                                                ? "bg-[#4F46E5] text-white shadow-xs"
+                                                                : "bg-[#F8FAFC] text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                                                                }`}
+                                                        >
+                                                            <span>{meta.label}</span>
+                                                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${active
+                                                                ? "bg-white/20 text-white"
+                                                                : "bg-slate-200/70 text-slate-600"
+                                                                }`}>
+                                                                {catCount}
+                                                            </span>
+                                                        </button>
+                                                    );
+                                                })}
+
+                                                {emptyCategories.length > 0 && (
+                                                    <div className="relative shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowMoreCategories((prev) => !prev)}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F8FAFC] text-slate-500 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 transition-colors duration-150 cursor-pointer whitespace-nowrap"
+                                                        >
+                                                            <span>More</span>
+                                                            <span className="material-symbols-outlined text-[15px]">expand_more</span>
+                                                        </button>
+                                                        {showMoreCategories && (
+                                                            <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-20">
+                                                                {emptyCategories.map(([key, meta]) => (
+                                                                    <button
+                                                                        key={key}
+                                                                        type="button"
+                                                                        onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
+                                                                        className="w-full px-3 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                                                                    >
+                                                                        <span className="flex items-center gap-2">
+                                                                            <span className="material-symbols-outlined text-[14px] text-slate-400">{meta.icon}</span>
+                                                                            {meta.label}
+                                                                        </span>
+                                                                        <span className="text-[10px] text-slate-400 tabular-nums">0</span>
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {/* Dynamic Active Filter Banner */}
+                                            {hasActivityFilters && (
+                                                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-xs text-[#3730A3]">
+                                                    <span>
+                                                        Showing <strong>{filteredTimeline.length}</strong> of <strong>{rawTimeline.length}</strong>
+                                                        {activityCategoryFilter !== "all" ? ` — Filtered by ${categoryMeta[activityCategoryFilter]?.label || activityCategoryFilter}` : ""}
+                                                        {activityDateRange !== "all" ? ` (${activityDateRange})` : ""}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setActivityCategoryFilter("all");
+                                                            setActivitySearch("");
+                                                            setActivityDateRange("all");
+                                                        }}
+                                                        className="font-bold text-[#4F46E5] hover:underline cursor-pointer shrink-0"
+                                                    >
+                                                        Clear filter
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
 
                                         {activityLoading ? (
-                                            <div className="py-12 text-center">
-                                                <div className="w-7 h-7 border-2 border-slate-200 border-t-[#4F46E5] rounded-full animate-spin mx-auto mb-3" />
-                                                <p className="text-xs font-medium text-slate-500">Loading chronological activity...</p>
+                                            <div className="p-5 space-y-4">
+                                                {[1, 2, 3].map((sk) => (
+                                                    <div key={sk} className="flex items-start gap-3 animate-pulse">
+                                                        <div className="w-8 h-8 rounded-full bg-slate-200 shrink-0" />
+                                                        <div className="flex-1 space-y-2">
+                                                            <div className="h-3.5 bg-slate-200 rounded w-1/3" />
+                                                            <div className="h-3 bg-slate-100 rounded w-2/3" />
+                                                        </div>
+                                                    </div>
+                                                ))}
                                             </div>
                                         ) : groupedTimeline.length > 0 ? (
                                             <div className="divide-y divide-slate-200">
                                                 {groupedTimeline.map((group) => (
                                                     <div key={group.dateLabel} className="px-5 py-4">
                                                         {/* Date Group Micro-Header */}
-                                                        <div className="pb-2 mb-3 border-b border-slate-100">
+                                                        <div className="pb-2 mb-3 border-b border-slate-100 flex items-center justify-between">
                                                             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 tabular-nums">
                                                                 {group.dateLabel}
+                                                            </span>
+                                                            <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                                                                {group.events.length} event{group.events.length === 1 ? "" : "s"}
                                                             </span>
                                                         </div>
 
@@ -1319,6 +1620,7 @@ export default function AdminUserDetailPage() {
                                                                 const chipStyle = getStatusChipStyle(ev.status, ev.category);
                                                                 const { summary, chips, rawJson } = parseDescriptionPayload(ev);
                                                                 const isJsonOpen = !!expandedJsonIds[ev.id];
+                                                                const isRowExpanded = !!expandedEventIds[ev.id];
                                                                 const readableTitle = humanizeEventTitle(ev);
                                                                 const statusLabel = humanizeStatusLabel(ev);
 
@@ -1332,8 +1634,11 @@ export default function AdminUserDetailPage() {
                                                                             <span className="material-symbols-outlined text-[16px]">{meta.icon}</span>
                                                                         </div>
 
-                                                                        <div className="rounded-lg px-3 py-2 -mx-3 hover:bg-slate-50/90 transition-colors duration-150">
-                                                                            {/* Line 1: Readable Title + Single Concise Status Pill + Exact IST Time */}
+                                                                        <div
+                                                                            onClick={() => setExpandedEventIds((prev) => ({ ...prev, [ev.id]: !prev[ev.id] }))}
+                                                                            className={`rounded-lg px-3 py-2.5 -mx-3 transition-colors duration-150 cursor-pointer ${isRowExpanded ? "bg-slate-50 ring-1 ring-slate-200" : "hover:bg-slate-50/90"}`}
+                                                                        >
+                                                                            {/* Line 1: Readable Title + Status Pill + Inline Hover Quick Action + Exact IST Time */}
                                                                             <div className="flex items-center justify-between gap-3 flex-wrap">
                                                                                 <div className="flex items-center gap-2 flex-wrap">
                                                                                     <p className="text-sm font-semibold text-slate-900">{readableTitle}</p>
@@ -1344,13 +1649,36 @@ export default function AdminUserDetailPage() {
                                                                                         </span>
                                                                                     )}
                                                                                 </div>
-                                                                                <span className="text-xs text-slate-500 tabular-nums shrink-0">
-                                                                                    {getISTTimeLabel(ev.timestamp)}
-                                                                                </span>
+                                                                                <div className="flex items-center gap-2 shrink-0">
+                                                                                    {ev.category === "documents" && !isStaffUser && (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={(e) => { e.stopPropagation(); setActiveTab("documents"); }}
+                                                                                            className="opacity-0 group-hover:opacity-100 px-2 py-0.5 rounded bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold transition-opacity cursor-pointer"
+                                                                                        >
+                                                                                            Preview
+                                                                                        </button>
+                                                                                    )}
+                                                                                    {ev.category === "loans" && (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={(e) => { e.stopPropagation(); setActiveTab("applications"); }}
+                                                                                            className="opacity-0 group-hover:opacity-100 px-2 py-0.5 rounded bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold transition-opacity cursor-pointer"
+                                                                                        >
+                                                                                            View Case
+                                                                                        </button>
+                                                                                    )}
+                                                                                    <span className="text-xs text-slate-500 tabular-nums">
+                                                                                        {getISTTimeLabel(ev.timestamp)}
+                                                                                    </span>
+                                                                                    <span className={`material-symbols-outlined text-[16px] text-slate-400 transition-transform ${isRowExpanded ? "rotate-180" : ""}`}>
+                                                                                        expand_more
+                                                                                    </span>
+                                                                                </div>
                                                                             </div>
 
-                                                                            {/* Line 2: Humanized chips / summary + right-aligned View JSON toggle */}
-                                                                            {(chips.length > 0 || summary || rawJson) && (
+                                                                            {/* Line 2: Humanized chips / summary */}
+                                                                            {(chips.length > 0 || summary) && (
                                                                                 <div className="mt-1.5 flex items-start justify-between gap-3">
                                                                                     <div className="flex-1 min-w-0">
                                                                                         {chips.length > 0 && (
@@ -1368,21 +1696,46 @@ export default function AdminUserDetailPage() {
                                                                                             <p className="text-xs text-slate-600 break-words">{summary}</p>
                                                                                         )}
                                                                                     </div>
-                                                                                    {rawJson && (
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            onClick={() => setExpandedJsonIds((prev) => ({ ...prev, [ev.id]: !prev[ev.id] }))}
-                                                                                            className="whitespace-nowrap text-xs font-medium text-indigo-600 hover:text-indigo-700 shrink-0 cursor-pointer transition-colors duration-150"
-                                                                                        >
-                                                                                            {isJsonOpen ? "Hide JSON" : "View JSON"}
-                                                                                        </button>
-                                                                                    )}
                                                                                 </div>
                                                                             )}
-                                                                            {rawJson && isJsonOpen && (
-                                                                                <pre className="mt-2 break-all whitespace-pre-wrap overflow-x-auto bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs font-mono text-slate-600 transition-all duration-150 ease-out">
-                                                                                    {rawJson}
-                                                                                </pre>
+
+                                                                            {/* Accordion Expanded Metadata */}
+                                                                            {isRowExpanded && (
+                                                                                <div
+                                                                                    className="mt-3 pt-2.5 border-t border-slate-200/80 space-y-2 text-xs"
+                                                                                    onClick={(e) => e.stopPropagation()}
+                                                                                >
+                                                                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                                                                                        <div className="bg-white rounded-md px-2.5 py-1.5 border border-slate-200">
+                                                                                            <span className="text-slate-400 block uppercase text-[9px] font-bold">Category</span>
+                                                                                            <span className="font-semibold text-slate-700 capitalize">{meta.label}</span>
+                                                                                        </div>
+                                                                                        <div className="bg-white rounded-md px-2.5 py-1.5 border border-slate-200">
+                                                                                            <span className="text-slate-400 block uppercase text-[9px] font-bold">Event Type</span>
+                                                                                            <span className="font-mono font-semibold text-slate-700 truncate block">{ev.type || "activity"}</span>
+                                                                                        </div>
+                                                                                        <div className="bg-white rounded-md px-2.5 py-1.5 border border-slate-200">
+                                                                                            <span className="text-slate-400 block uppercase text-[9px] font-bold">Timestamp</span>
+                                                                                            <span className="font-semibold text-slate-700 tabular-nums">{ev.timestamp ? formatIST(ev.timestamp, true) : "—"}</span>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                    {rawJson && (
+                                                                                        <div>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => setExpandedJsonIds((prev) => ({ ...prev, [ev.id]: !prev[ev.id] }))}
+                                                                                                className="text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                                                                                            >
+                                                                                                {isJsonOpen ? "Hide Raw Payload" : "View Raw Payload"}
+                                                                                            </button>
+                                                                                            {isJsonOpen && (
+                                                                                                <pre className="mt-1.5 break-all whitespace-pre-wrap overflow-x-auto bg-white border border-slate-200 rounded-lg p-3 text-xs font-mono text-slate-600">
+                                                                                                    {rawJson}
+                                                                                                </pre>
+                                                                                            )}
+                                                                                        </div>
+                                                                                    )}
+                                                                                </div>
                                                                             )}
                                                                         </div>
                                                                     </div>
@@ -1502,10 +1855,18 @@ export default function AdminUserDetailPage() {
                                                 ))}
                                             </div>
                                         ) : (
-                                            <div className="py-4 px-3 text-center rounded-lg bg-[#F8FAFC] border border-slate-200">
-                                                <span className="material-symbols-outlined text-xl text-slate-300 block mb-1">confirmation_number</span>
-                                                <p className="text-xs font-medium text-slate-600">0 open tickets</p>
-                                                <p className="text-[11px] text-slate-400 mt-0.5">Any support requests raised by this user will appear here.</p>
+                                            <div className="py-3 px-3 text-center rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-2">
+                                                <div className="flex items-center justify-center gap-1.5 text-slate-500">
+                                                    <span className="material-symbols-outlined text-[16px] text-slate-400">confirmation_number</span>
+                                                    <span className="text-xs font-medium text-slate-600">0 open tickets</span>
+                                                </div>
+                                                <Link
+                                                    href="/admin/support"
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-[#EEF2FF] border border-slate-200 hover:border-[#C7D2FE] text-[11px] font-semibold text-[#4F46E5] transition-colors"
+                                                >
+                                                    <span className="material-symbols-outlined text-[13px]">add</span>
+                                                    Create Ticket
+                                                </Link>
                                             </div>
                                         )}
                                     </div>
@@ -1530,7 +1891,7 @@ export default function AdminUserDetailPage() {
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-[11px] text-[#64748B] mt-1">
-                                                                    {app.applicationNumber || app.id} · {app.bank || "Bank Pending"} · ₹{Number(app.amount || 0).toLocaleString("en-IN")}
+                                                                    {app.applicationNumber || app.id} · {formatAssignedBank(app.bank)} · ₹{Number(app.amount || 0).toLocaleString("en-IN")}
                                                                 </p>
                                                             </div>
                                                         ))}
@@ -2166,110 +2527,312 @@ export default function AdminUserDetailPage() {
                 )}
 
                 {/* VIEW B: STAFF ASSIGNED CASES & LEADS TAB */}
-                {isStaffUser && activeTab === "applications" && (
-                    <div className="space-y-4">
-                        {/* Segmented Pill View Controls & Search Bar */}
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">
-                            {/* Segmented Pills */}
-                            <div className="flex items-center gap-1.5 overflow-x-auto">
+                {isStaffUser && activeTab === "applications" && (() => {
+                    const filteredVolume = filteredStaffCases.reduce((sum: number, item: any) => {
+                        const val = Number(item.amount || item.loanAmount || 0);
+                        return sum + (isNaN(val) ? 0 : val);
+                    }, 0);
+                    const formattedFilteredVolume = filteredVolume >= 10000000
+                        ? `₹${(filteredVolume / 10000000).toFixed(2)} Cr`
+                        : filteredVolume >= 100000
+                            ? `₹${(filteredVolume / 100000).toFixed(2)} L`
+                            : `₹${filteredVolume.toLocaleString('en-IN')}`;
+                    const activePipelineCount = Math.max(0, userApplications.length - staffMetrics.completedCount);
+                    const hasActiveFilters = caseTypeFilter !== "all" || caseStatusFilter !== "all" || caseSearchTerm.trim() !== "";
+
+                    return (
+                        <div className="space-y-4">
+                            {/* Dynamic Case Summary KPI Strip */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                                 <button
                                     type="button"
-                                    onClick={() => setCaseTypeFilter("all")}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "all"
-                                        ? "bg-indigo-600 text-white shadow-xs"
-                                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                                        }`}
+                                    onClick={() => { setCaseTypeFilter("all"); setCaseStatusFilter("all"); }}
+                                    className="text-left bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 transition-all shadow-xs cursor-pointer"
                                 >
-                                    <span>All Cases</span>
-                                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${caseTypeFilter === "all" ? "bg-white/20 text-white" : "bg-white text-slate-700"}`}>
-                                        {userApplications.length}
-                                    </span>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Assigned Cases</span>
+                                        <span className="material-symbols-outlined text-[18px] text-indigo-600">assignment_ind</span>
+                                    </div>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{userApplications.length}</p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        {staffMetrics.bankAppsCount} Apps &middot; {staffMetrics.leadsCount} Leads
+                                    </p>
                                 </button>
+
+                                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Visible Volume</span>
+                                        <span className="material-symbols-outlined text-[18px] text-violet-600">payments</span>
+                                    </div>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{formattedFilteredVolume}</p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        Across {filteredStaffCases.length} matching case{filteredStaffCases.length === 1 ? "" : "s"}
+                                    </p>
+                                </div>
+
                                 <button
                                     type="button"
-                                    onClick={() => setCaseTypeFilter("application")}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "application"
-                                        ? "bg-indigo-600 text-white shadow-xs"
-                                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                                        }`}
+                                    onClick={() => { setCaseTypeFilter("all"); setCaseStatusFilter("sanctioned"); }}
+                                    className="text-left bg-white p-4 rounded-2xl border border-slate-200 hover:border-emerald-300 transition-all shadow-xs cursor-pointer"
                                 >
-                                    <span>Loan Applications</span>
-                                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${caseTypeFilter === "application" ? "bg-white/20 text-white" : "bg-white text-slate-700"}`}>
-                                        {staffMetrics.bankAppsCount}
-                                    </span>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sanctioned / Closed</span>
+                                        <span className="material-symbols-outlined text-[18px] text-emerald-600">verified</span>
+                                    </div>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{staffMetrics.completedCount}</p>
+                                    <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+                                        {staffMetrics.completionRate}% conversion rate
+                                    </p>
                                 </button>
+
                                 <button
                                     type="button"
-                                    onClick={() => setCaseTypeFilter("lead")}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "lead"
-                                        ? "bg-indigo-600 text-white shadow-xs"
-                                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                                        }`}
+                                    onClick={() => { setCaseTypeFilter("all"); setCaseStatusFilter("processing"); }}
+                                    className="text-left bg-white p-4 rounded-2xl border border-slate-200 hover:border-amber-300 transition-all shadow-xs cursor-pointer"
                                 >
-                                    <span>Intake Leads</span>
-                                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${caseTypeFilter === "lead" ? "bg-white/20 text-white" : "bg-white text-slate-700"}`}>
-                                        {staffMetrics.leadsCount}
-                                    </span>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active Pipeline</span>
+                                        <span className="material-symbols-outlined text-[18px] text-amber-600">pending_actions</span>
+                                    </div>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{activePipelineCount}</p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">Click row to inspect case</p>
                                 </button>
                             </div>
 
-                            {/* Search & Status Filter */}
-                            <div className="flex items-center gap-2.5">
-                                <div className="relative min-w-[200px] flex-1 sm:flex-initial">
-                                    <span className="material-symbols-outlined absolute left-3 top-2 text-[16px] text-slate-400">search</span>
-                                    <input
-                                        type="text"
-                                        value={caseSearchTerm}
-                                        onChange={(e) => setCaseSearchTerm(e.target.value)}
-                                        placeholder="Search student, ID, loan..."
-                                        className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                    />
-                                    {caseSearchTerm && (
+                            {/* Segmented Pill View Controls, Search & Sort Bar */}
+                            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs">
+                                {/* Segmented Pills */}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCaseTypeFilter("all")}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "all"
+                                            ? "bg-indigo-600 text-white shadow-xs"
+                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                            }`}
+                                    >
+                                        <span>All Cases</span>
+                                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${caseTypeFilter === "all" ? "bg-white/20 text-white" : "bg-white text-slate-700"}`}>
+                                            {userApplications.length}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCaseTypeFilter("application")}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "application"
+                                            ? "bg-indigo-600 text-white shadow-xs"
+                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                            }`}
+                                    >
+                                        <span>Loan Applications</span>
+                                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${caseTypeFilter === "application" ? "bg-white/20 text-white" : "bg-white text-slate-700"}`}>
+                                            {staffMetrics.bankAppsCount}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCaseTypeFilter("lead")}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${caseTypeFilter === "lead"
+                                            ? "bg-indigo-600 text-white shadow-xs"
+                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                            }`}
+                                    >
+                                        <span>Intake Leads</span>
+                                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${caseTypeFilter === "lead" ? "bg-white/20 text-white" : "bg-white text-slate-700"}`}>
+                                            {staffMetrics.leadsCount}
+                                        </span>
+                                    </button>
+                                </div>
+
+                                {/* Search, Stage & Sort Controls */}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="relative min-w-[180px] flex-1 sm:flex-initial">
+                                        <span className="material-symbols-outlined absolute left-3 top-2 text-[16px] text-slate-400">search</span>
+                                        <input
+                                            type="text"
+                                            value={caseSearchTerm}
+                                            onChange={(e) => setCaseSearchTerm(e.target.value)}
+                                            placeholder="Search student, ID, bank..."
+                                            className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                        />
+                                        {caseSearchTerm && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setCaseSearchTerm("")}
+                                                className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                            >
+                                                <span className="material-symbols-outlined text-[14px]">close</span>
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <select
+                                        value={caseStatusFilter}
+                                        onChange={(e) => setCaseStatusFilter(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                                    >
+                                        <option value="all">All Stages</option>
+                                        <option value="submitted">Submitted</option>
+                                        <option value="processing">Processing</option>
+                                        <option value="under_bank_review">Under Review</option>
+                                        <option value="sanctioned">Sanctioned</option>
+                                        <option value="approved">Approved</option>
+                                        <option value="disbursed">Disbursed</option>
+                                        <option value="rejected">Rejected</option>
+                                    </select>
+
+                                    <select
+                                        value={caseSortBy}
+                                        onChange={(e) => setCaseSortBy(e.target.value as "newest" | "oldest" | "amount_desc")}
+                                        className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                                    >
+                                        <option value="newest">Newest First</option>
+                                        <option value="oldest">Oldest First</option>
+                                        <option value="amount_desc">Highest Volume</option>
+                                    </select>
+
+                                    {hasActiveFilters && (
                                         <button
                                             type="button"
-                                            onClick={() => setCaseSearchTerm("")}
-                                            className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600"
+                                            onClick={() => {
+                                                setCaseTypeFilter("all");
+                                                setCaseStatusFilter("all");
+                                                setCaseSearchTerm("");
+                                            }}
+                                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                                         >
-                                            <span className="material-symbols-outlined text-[14px]">close</span>
+                                            Reset
                                         </button>
                                     )}
                                 </div>
-
-                                <select
-                                    value={caseStatusFilter}
-                                    onChange={(e) => setCaseStatusFilter(e.target.value)}
-                                    className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
-                                >
-                                    <option value="all">All Stages</option>
-                                    <option value="submitted">Submitted</option>
-                                    <option value="processing">Processing</option>
-                                    <option value="under_bank_review">Under Review</option>
-                                    <option value="sanctioned">Sanctioned</option>
-                                    <option value="approved">Approved</option>
-                                    <option value="disbursed">Disbursed</option>
-                                    <option value="rejected">Rejected</option>
-                                </select>
                             </div>
-                        </div>
 
-                        {/* Vidyaloans Cases Table */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                            {filteredStaffCases.length > 0 ? (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
-                                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-[10px] uppercase tracking-wider font-semibold">
-                                            <tr>
-                                                <th className="px-6 py-3.5">Type & Case ID</th>
-                                                <th className="px-6 py-3.5">Applicant / Student</th>
-                                                <th className="px-6 py-3.5">University & Course</th>
-                                                <th className="px-6 py-3.5">Lending Partner</th>
-                                                <th className="px-6 py-3.5">Volume</th>
-                                                <th className="px-6 py-3.5">Workflow Status</th>
-                                                <th className="px-6 py-3.5">Applied & File Age</th>
-                                                <th className="px-6 py-3.5 text-right">Actions</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100 text-xs">
+                            {/* Assigned Cases List (Zero Horizontal Scroll) */}
+                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                                {filteredStaffCases.length > 0 ? (
+                                    <>
+                                        {/* Desktop Fixed-Width Table (No Horizontal Scroll) */}
+                                        <div className="hidden lg:block">
+                                            <table className="w-full table-fixed text-left border-collapse">
+                                                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-[10px] uppercase tracking-wider font-semibold">
+                                                    <tr>
+                                                        <th className="w-[24%] px-4 py-3.5">Case &amp; Applicant</th>
+                                                        <th className="w-[24%] px-4 py-3.5">University &amp; Lender</th>
+                                                        <th className="w-[12%] px-4 py-3.5">Volume</th>
+                                                        <th className="w-[15%] px-4 py-3.5">Workflow Status</th>
+                                                        <th className="w-[15%] px-4 py-3.5">Applied &amp; Age</th>
+                                                        <th className="w-[10%] px-4 py-3.5 text-right">Case</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100 text-xs">
+                                                    {filteredStaffCases.map((app: any, idx: number) => {
+                                                        const isApp = isApplicationRecord(app);
+                                                        const applicantName = app.fullName || app.studentName || [app.firstName, app.lastName].filter(Boolean).join(" ") || (app.user?.firstName ? [app.user?.firstName, app.user?.lastName].filter(Boolean).join(" ") : "Student Applicant");
+                                                        const applicantEmail = app.email || app.user?.email || "—";
+                                                        const rawAmount = Number(app.amount || app.loanAmount || 0);
+                                                        const formattedAmt = rawAmount > 0 ? `₹${rawAmount.toLocaleString('en-IN')}` : "—";
+                                                        const university = app.universityName || app.college || app.targetUniversity || "—";
+                                                        const course = app.courseName || app.course || app.degree || app.loanType || "Education Loan";
+                                                        const appNum = app.applicationNumber || app.id?.slice(0, 8).toUpperCase();
+                                                        const isSelected = selectedApplication?.id === app.id && isDrawerOpen;
+                                                        const appliedRaw = app.submittedAt || app.createdAt || app.date;
+                                                        const age = getFileAgeInfo(appliedRaw, app.status);
+                                                        const ageCls = age.tone === "rose"
+                                                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                            : age.tone === "amber"
+                                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                : age.tone === "emerald"
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : "bg-slate-100 text-slate-600 border-slate-200";
+
+                                                        return (
+                                                            <tr
+                                                                key={app.id || idx}
+                                                                onClick={() => handleOpenCaseDrawer(app)}
+                                                                className={`hover:bg-indigo-50/40 transition-colors cursor-pointer group ${isSelected ? "bg-indigo-50/70" : ""}`}
+                                                            >
+                                                                <td className="px-4 py-3.5 align-top">
+                                                                    <div className="flex items-center gap-1.5 mb-1">
+                                                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border shrink-0 ${isApp ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-amber-50 text-amber-700 border-amber-200"}`}>
+                                                                            {isApp ? "App" : "Lead"}
+                                                                        </span>
+                                                                        <span className="font-mono font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate">
+                                                                            #{appNum}
+                                                                        </span>
+                                                                    </div>
+                                                                    <p className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate">{applicantName}</p>
+                                                                    <p className="text-[11px] text-slate-400 truncate mt-0.5">{applicantEmail}</p>
+                                                                </td>
+                                                                <td className="px-4 py-3.5 align-top">
+                                                                    <p className="font-semibold text-slate-800 truncate">{university}</p>
+                                                                    <p className="text-[11px] text-slate-500 truncate mt-0.5">{course}</p>
+                                                                    <div className="flex items-center gap-1 mt-1 text-[11px] text-slate-600 font-medium truncate">
+                                                                        <span className="material-symbols-outlined text-[13px] text-slate-400 shrink-0">account_balance</span>
+                                                                        <span className="truncate">{formatAssignedBank(app.bank)}</span>
+                                                                    </div>
+                                                                </td>
+                                                                <td className="px-4 py-3.5 align-top font-mono font-bold text-slate-900 whitespace-nowrap">
+                                                                    {formattedAmt}
+                                                                </td>
+                                                                <td className="px-4 py-3.5 align-top">
+                                                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider border max-w-full truncate ${app.status === "approved" || app.status === "disbursed"
+                                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                        : app.status === "rejected"
+                                                                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                            : app.status === "processing" || app.status === "under_bank_review"
+                                                                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                                                : "bg-amber-50 text-amber-700 border-amber-200"
+                                                                        }`}>
+                                                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${app.status === "approved" || app.status === "disbursed"
+                                                                            ? "bg-emerald-500"
+                                                                            : app.status === "rejected"
+                                                                                ? "bg-rose-500"
+                                                                                : "bg-indigo-500 animate-pulse"
+                                                                            }`} />
+                                                                        <span className="truncate">{app.status || "Pending"}</span>
+                                                                    </span>
+                                                                </td>
+                                                                <td className="px-4 py-3.5 align-top text-slate-500 text-[11px] font-medium">
+                                                                    <div className="space-y-1">
+                                                                        <div className="text-slate-700 font-semibold truncate">
+                                                                            {appliedRaw ? formatIST(appliedRaw, false) : "—"}
+                                                                        </div>
+                                                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${ageCls}`}>
+                                                                            <span className="material-symbols-outlined text-[12px]">schedule</span>
+                                                                            {age.label}
+                                                                        </span>
+                                                                    </div>
+                                                                </td>
+                                                                <td className="px-4 py-3.5 align-top text-right" onClick={(e) => e.stopPropagation()}>
+                                                                    {isApp ? (
+                                                                        <Link
+                                                                            href={`/admin/applications/${app.id}`}
+                                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white text-[11px] font-bold transition-all"
+                                                                            title="Open Full Application"
+                                                                        >
+                                                                            <span>Open</span>
+                                                                            <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                                                                        </Link>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleOpenCaseDrawer(app)}
+                                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 text-[11px] font-bold transition-all cursor-pointer"
+                                                                        >
+                                                                            <span>Details</span>
+                                                                            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+                                                                        </button>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        {/* Tablet & Mobile Card View (Zero Horizontal Scroll) */}
+                                        <div className="lg:hidden divide-y divide-slate-100">
                                             {filteredStaffCases.map((app: any, idx: number) => {
                                                 const isApp = isApplicationRecord(app);
                                                 const applicantName = app.fullName || app.studentName || [app.firstName, app.lastName].filter(Boolean).join(" ") || (app.user?.firstName ? [app.user?.firstName, app.user?.lastName].filter(Boolean).join(" ") : "Student Applicant");
@@ -2277,127 +2840,65 @@ export default function AdminUserDetailPage() {
                                                 const rawAmount = Number(app.amount || app.loanAmount || 0);
                                                 const formattedAmt = rawAmount > 0 ? `₹${rawAmount.toLocaleString('en-IN')}` : "—";
                                                 const university = app.universityName || app.college || app.targetUniversity || "—";
-                                                const course = app.courseName || app.course || app.degree || app.loanType || "Education Loan";
                                                 const appNum = app.applicationNumber || app.id?.slice(0, 8).toUpperCase();
-                                                const isSelected = selectedApplication?.id === app.id && isDrawerOpen;
+                                                const appliedRaw = app.submittedAt || app.createdAt || app.date;
+                                                const age = getFileAgeInfo(appliedRaw, app.status);
 
                                                 return (
-                                                    <tr
+                                                    <div
                                                         key={app.id || idx}
                                                         onClick={() => handleOpenCaseDrawer(app)}
-                                                        className={`hover:bg-indigo-50/50 transition-colors cursor-pointer group ${isSelected ? "bg-indigo-50/80 border-l-4 border-indigo-600" : ""}`}
+                                                        className="p-4 hover:bg-indigo-50/40 transition-colors cursor-pointer space-y-2.5"
                                                     >
-                                                        <td className="px-6 py-4">
-                                                            <div className="flex items-center gap-2">
-                                                                <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${isApp ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-amber-50 text-amber-700 border-amber-200"
-                                                                    }`}>
-                                                                    {isApp ? "App" : "Lead"}
-                                                                </span>
-                                                                <span className="font-mono font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                                                                    #{appNum}
-                                                                </span>
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <div className="min-w-0">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${isApp ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-amber-50 text-amber-700 border-amber-200"}`}>
+                                                                        {isApp ? "App" : "Lead"}
+                                                                    </span>
+                                                                    <span className="font-mono font-bold text-xs text-slate-900">#{appNum}</span>
+                                                                </div>
+                                                                <p className="font-bold text-sm text-slate-900 truncate mt-1">{applicantName}</p>
+                                                                <p className="text-[11px] text-slate-400 truncate">{applicantEmail}</p>
                                                             </div>
-                                                        </td>
-                                                        <td className="px-6 py-4">
-                                                            <div>
-                                                                <p className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">{applicantName}</p>
-                                                                <p className="text-[11px] text-slate-400 mt-0.5">{applicantEmail}</p>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-6 py-4">
-                                                            <div className="max-w-[200px]">
-                                                                <p className="font-semibold text-slate-800 truncate">{university}</p>
-                                                                <p className="text-[11px] text-slate-500 truncate">{course}</p>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-6 py-4">
-                                                            <div className="flex items-center gap-1.5">
-                                                                <span className="material-symbols-outlined text-[15px] text-slate-400">account_balance</span>
-                                                                <span className="font-semibold text-slate-800">{app.bank || "General Pool"}</span>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-6 py-4 font-mono font-bold text-slate-900">
-                                                            {formattedAmt}
-                                                        </td>
-                                                        <td className="px-6 py-4">
-                                                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider border ${app.status === "approved" || app.status === "disbursed"
-                                                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                                : app.status === "rejected"
-                                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
-                                                                    : app.status === "processing" || app.status === "under_bank_review"
-                                                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                                                        : "bg-amber-50 text-amber-700 border-amber-200"
-                                                                }`}>
-                                                                <span className={`w-1.5 h-1.5 rounded-full ${app.status === "approved" || app.status === "disbursed"
-                                                                    ? "bg-emerald-500"
-                                                                    : app.status === "rejected"
-                                                                        ? "bg-rose-500"
-                                                                        : "bg-indigo-500 animate-pulse"
-                                                                    }`} />
+                                                            <span className="font-mono font-bold text-sm text-slate-900 shrink-0">{formattedAmt}</span>
+                                                        </div>
+
+                                                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                            <span className="text-slate-600 truncate max-w-[60%]">{university} &middot; {formatAssignedBank(app.bank)}</span>
+                                                            <span className="text-[11px] font-semibold text-slate-500">Age: {age.label}</span>
+                                                        </div>
+
+                                                        <div className="flex items-center justify-between pt-1" onClick={(e) => e.stopPropagation()}>
+                                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
                                                                 {app.status || "Pending"}
                                                             </span>
-                                                        </td>
-                                                        <td className="px-6 py-4 text-slate-500 text-[11px] font-medium">
-                                                            {(() => {
-                                                                const appliedRaw = app.submittedAt || app.createdAt || app.date;
-                                                                const age = getFileAgeInfo(appliedRaw, app.status);
-                                                                const ageCls = age.tone === "rose"
-                                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
-                                                                    : age.tone === "amber"
-                                                                        ? "bg-amber-50 text-amber-700 border-amber-200"
-                                                                        : age.tone === "emerald"
-                                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                                            : "bg-slate-100 text-slate-600 border-slate-200";
-                                                                return (
-                                                                    <div className="space-y-1">
-                                                                        <div className="text-slate-700 font-semibold">
-                                                                            {appliedRaw ? formatIST(appliedRaw, false) : "—"}
-                                                                        </div>
-                                                                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${ageCls}`}>
-                                                                            <span className="material-symbols-outlined text-[12px]">schedule</span>
-                                                                            Age: {age.label}
-                                                                        </span>
-                                                                    </div>
-                                                                );
-                                                            })()}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
-                                                            <div className="flex items-center justify-end gap-1.5">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleOpenCaseDrawer(app)}
-                                                                    className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 flex items-center justify-center transition-all cursor-pointer"
-                                                                    title="Quick Inspect"
+                                                            {isApp && (
+                                                                <Link
+                                                                    href={`/admin/applications/${app.id}`}
+                                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white text-[11px] font-bold transition-all"
                                                                 >
-                                                                    <span className="material-symbols-outlined text-[16px]">visibility</span>
-                                                                </button>
-                                                                {isApp && (
-                                                                    <Link
-                                                                        href={`/admin/applications/${app.id}`}
-                                                                        className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 flex items-center justify-center transition-all cursor-pointer"
-                                                                        title="Open Application"
-                                                                    >
-                                                                        <span className="material-symbols-outlined text-[16px]">open_in_new</span>
-                                                                    </Link>
-                                                                )}
-                                                            </div>
-                                                        </td>
-                                                    </tr>
+                                                                    <span>Open</span>
+                                                                    <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                                                                </Link>
+                                                            )}
+                                                        </div>
+                                                    </div>
                                                 );
                                             })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            ) : (
-                                <div className="py-16 text-center">
-                                    <span className="material-symbols-outlined text-[48px] text-slate-300 mx-auto block mb-3">inbox</span>
-                                    <p className="text-slate-600 font-bold text-sm">No assigned cases found</p>
-                                    <p className="text-slate-400 text-xs mt-1">Adjust search parameters or assign new cases in Staff Operations.</p>
-                                </div>
-                            )}
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="py-16 text-center">
+                                        <span className="material-symbols-outlined text-[48px] text-slate-300 mx-auto block mb-3">inbox</span>
+                                        <p className="text-slate-600 font-bold text-sm">No assigned cases found</p>
+                                        <p className="text-slate-400 text-xs mt-1">Adjust search parameters or assign new cases in Staff Operations.</p>
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                    </div>
-                )}
+                    );
+                })()}
 
                 {/* VIEW C: STAFF BRANCH & STATION TAB */}
                 {isStaffUser && activeTab === "branch" && (
@@ -2625,6 +3126,140 @@ export default function AdminUserDetailPage() {
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* 3. Parents & Co-Applicant Details Card */}
+                                {(() => {
+                                    const latestApp = userApplications[0] || {};
+                                    const coAppObj = userData.coApplicant && typeof userData.coApplicant === "object" ? userData.coApplicant : {};
+                                    const coAppName = coAppObj.name || userData.coApplicantName || latestApp.coApplicantName || "";
+                                    const coAppRelation = coAppObj.relation || coAppObj.relationship || userData.coApplicantRelation || latestApp.coApplicantRelation || "";
+                                    const coAppPhone = coAppObj.phone || coAppObj.mobile || userData.coApplicantPhone || latestApp.coApplicantPhone || "";
+                                    const coAppEmail = coAppObj.email || userData.coApplicantEmail || latestApp.coApplicantEmail || "";
+                                    const coAppIncome = coAppObj.income || coAppObj.monthlyIncome || coAppObj.annualIncome || userData.coApplicantIncome || latestApp.coApplicantIncome || "";
+                                    const coAppOccupation = coAppObj.occupation || userData.coApplicantOccupation || latestApp.coApplicantOccupation || "";
+                                    const coAppPan = coAppObj.panNumber || coAppObj.pan || "";
+                                    const hasCoApplicant = Boolean(coAppName || coAppRelation || coAppPhone || coAppEmail || coAppIncome || coAppOccupation || coAppPan);
+                                    const parentsList: any[] = Array.isArray(userData.parents) ? userData.parents : [];
+
+                                    const formatIncome = (val: any) => {
+                                        if (val === null || val === undefined || val === "") return "";
+                                        const num = Number(val);
+                                        if (!isNaN(num) && num > 0) return `₹${num.toLocaleString("en-IN")}`;
+                                        return String(val);
+                                    };
+
+                                    return (
+                                        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-5">
+                                            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3.5">
+                                                <h2 className="text-sm font-bold text-[#475569] uppercase tracking-wider flex items-center gap-2">
+                                                    <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
+                                                        <span className="material-symbols-outlined text-[16px]">family_restroom</span>
+                                                    </span>
+                                                    Parents &amp; Co-Applicant Details
+                                                </h2>
+                                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600">
+                                                    {parentsList.length + (hasCoApplicant ? 1 : 0)} Linked
+                                                </span>
+                                            </div>
+
+                                            {/* Co-Applicant Section */}
+                                            <div className="space-y-3">
+                                                <div className="flex items-center justify-between">
+                                                    <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Co-Applicant</p>
+                                                    {hasCoApplicant && (
+                                                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                            Provided
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                {hasCoApplicant ? (
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                                                        <div>
+                                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Full Name</p>
+                                                            <p className="text-sm font-semibold text-[#0F172A] mt-0.5">{coAppName || "—"}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Relationship</p>
+                                                            <p className="text-sm font-semibold text-[#0F172A] mt-0.5 capitalize">{coAppRelation || "—"}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Phone</p>
+                                                            <p className="text-sm font-semibold text-[#0F172A] mt-0.5">{coAppPhone || "—"}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Email</p>
+                                                            <p className="text-sm font-semibold text-[#0F172A] mt-0.5 truncate">{coAppEmail || "—"}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Income</p>
+                                                            <p className="text-sm font-semibold text-[#0F172A] mt-0.5">{formatIncome(coAppIncome) || "—"}</p>
+                                                        </div>
+                                                        {(coAppOccupation || coAppPan) && (
+                                                            <div>
+                                                                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                                                    {coAppPan ? "PAN" : "Occupation"}
+                                                                </p>
+                                                                <p className="text-sm font-semibold text-[#0F172A] mt-0.5 font-mono">
+                                                                    {coAppPan || coAppOccupation}
+                                                                </p>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-xs text-[#64748B] italic bg-[#F8FAFC] p-3.5 rounded-xl border border-dashed border-[#CBD5E1]">
+                                                        No co-applicant details submitted yet.
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            {/* Parents / Guardians Section */}
+                                            <div className="space-y-3 pt-1">
+                                                <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                                                    Parents / Guardians ({parentsList.length})
+                                                </p>
+
+                                                {parentsList.length > 0 ? (
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                                        {parentsList.map((parent: any, pIdx: number) => (
+                                                            <div
+                                                                key={parent.id || `${parent.relation}-${pIdx}`}
+                                                                className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5"
+                                                            >
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <p className="text-sm font-bold text-[#0F172A] truncate">
+                                                                        {parent.name || "Unnamed Guardian"}
+                                                                    </p>
+                                                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                                                                        {parent.relation || "Parent"}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                                                    <div>
+                                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] block">PAN Number</span>
+                                                                        <span className="font-mono font-semibold text-[#0F172A]">
+                                                                            {parent.panNumber || "Not provided"}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div>
+                                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] block">Aadhaar Number</span>
+                                                                        <span className="font-mono font-semibold text-[#0F172A]">
+                                                                            {parent.aadharNumber || "Not provided"}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-xs text-[#64748B] italic bg-[#F8FAFC] p-3.5 rounded-xl border border-dashed border-[#CBD5E1]">
+                                                        No parent or guardian records linked yet.
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
                             </div>
 
                             {/* Right Column (35% — Security, Audit & Quick Summary) */}
@@ -2678,45 +3313,47 @@ export default function AdminUserDetailPage() {
                                     </div>
                                 </div>
 
-                                {/* 2. Recent Activity Preview Card */}
-                                <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-4">
-                                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-                                        <h3 className="text-sm font-bold text-[#475569] uppercase tracking-wider flex items-center gap-2">
-                                            <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
-                                                <span className="material-symbols-outlined text-[16px]">history</span>
-                                            </span>
-                                            Recent Activity
-                                        </h3>
-                                    </div>
-
-                                    {recentLogs.length > 0 ? (
-                                        <div className="space-y-3">
-                                            {recentLogs.map((ev: any) => (
-                                                <div key={ev.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <p className="text-xs font-bold text-[#0F172A] truncate">{ev.title}</p>
-                                                        <span className="text-[10px] text-[#64748B] shrink-0">
-                                                            {ev.timestamp ? format(new Date(ev.timestamp), "dd MMM") : "—"}
-                                                        </span>
-                                                    </div>
-                                                    {ev.description && (
-                                                        <p className="text-[11px] text-[#64748B] truncate">{ev.description}</p>
-                                                    )}
-                                                </div>
-                                            ))}
+                                {/* 2. Recent Activity Preview Card (Non-Bank Users) */}
+                                {!isBankUser && (
+                                    <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-4">
+                                        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+                                            <h3 className="text-sm font-bold text-[#475569] uppercase tracking-wider flex items-center gap-2">
+                                                <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
+                                                    <span className="material-symbols-outlined text-[16px]">history</span>
+                                                </span>
+                                                Recent Activity
+                                            </h3>
                                         </div>
-                                    ) : (
-                                        <p className="text-xs text-[#64748B] italic">No recent activity logged yet.</p>
-                                    )}
 
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveTab("activity")}
-                                        className="w-full py-2 px-3 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#4F46E5] text-xs font-bold transition-colors cursor-pointer text-center"
-                                    >
-                                        View all {totalLogsCount} logs →
-                                    </button>
-                                </div>
+                                        {recentLogs.length > 0 ? (
+                                            <div className="space-y-3">
+                                                {recentLogs.map((ev: any) => (
+                                                    <div key={ev.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <p className="text-xs font-bold text-[#0F172A] truncate">{ev.title}</p>
+                                                            <span className="text-[10px] text-[#64748B] shrink-0">
+                                                                {ev.timestamp ? format(new Date(ev.timestamp), "dd MMM") : "—"}
+                                                            </span>
+                                                        </div>
+                                                        {ev.description && (
+                                                            <p className="text-[11px] text-[#64748B] truncate">{ev.description}</p>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-[#64748B] italic">No recent activity logged yet.</p>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab("activity")}
+                                            className="w-full py-2 px-3 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#4F46E5] text-xs font-bold transition-colors cursor-pointer text-center"
+                                        >
+                                            View all {totalLogsCount} logs →
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     );
@@ -2905,7 +3542,7 @@ export default function AdminUserDetailPage() {
                                                         </span>
                                                         <div>
                                                             <p className="text-[10px] text-slate-400">Lending Partner</p>
-                                                            <p className="font-bold text-slate-900">{app.bank || "General Pool"}</p>
+                                                            <p className="font-bold text-slate-900">{formatAssignedBank(app.bank)}</p>
                                                         </div>
                                                         <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px]">
                                                             <span className="text-slate-500">Amount</span>
@@ -3003,23 +3640,296 @@ export default function AdminUserDetailPage() {
                     </div>
                 )}
 
-                {!isStaffUser && activeTab === "documents" && (
-                    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-                        <h3 className="text-sm font-bold text-slate-900 mb-4">Uploaded Documents ({userDocuments.length})</h3>
-                        {userDocuments.length > 0 ? (
-                            <div className="grid grid-cols-2 gap-4">
-                                {userDocuments.map((doc: any, idx: number) => (
-                                    <div key={idx} className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                                        <p className="text-xs font-bold text-slate-900">{doc.docType || "Document"}</p>
-                                        <p className="text-[11px] text-slate-500 mt-1">{doc.fileName || "File"}</p>
+                {!isStaffUser && activeTab === "documents" && (() => {
+                    const verifiedCount = userDocuments.filter((d: any) => (d.status || "").toLowerCase() === "verified").length;
+                    const rejectedCount = userDocuments.filter((d: any) => (d.status || "").toLowerCase() === "rejected").length;
+                    const pendingCount = userDocuments.length - verifiedCount - rejectedCount;
+
+                    const filteredDocs = userDocuments.filter((doc: any) => {
+                        const status = (doc.status || "pending").toLowerCase();
+                        if (docStatusFilter === "verified" && status !== "verified") return false;
+                        if (docStatusFilter === "rejected" && status !== "rejected") return false;
+                        if (docStatusFilter === "pending" && (status === "verified" || status === "rejected")) return false;
+
+                        if (docSearchTerm.trim()) {
+                            const q = docSearchTerm.toLowerCase();
+                            const docLabel = (doc.docType || "").replace(/_/g, " ").toLowerCase();
+                            const fileName = (doc.fileName || "").toLowerCase();
+                            if (!docLabel.includes(q) && !fileName.includes(q)) return false;
+                        }
+                        return true;
+                    });
+
+                    const formatDocTitle = (raw?: string) => {
+                        if (!raw) return "Document";
+                        return raw
+                            .replace(/[_-]+/g, " ")
+                            .replace(/\b\w/g, (c) => c.toUpperCase());
+                    };
+
+                    const formatFileSize = (bytes?: number) => {
+                        if (!bytes || isNaN(bytes)) return null;
+                        if (bytes < 1024) return `${bytes} B`;
+                        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+                        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+                    };
+
+                    return (
+                        <div className="space-y-4">
+                            {/* Document Summary KPI Strip (Clickable Filters) */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setDocStatusFilter("all")}
+                                    className={`text-left bg-white p-4 rounded-2xl border transition-all shadow-xs cursor-pointer ${docStatusFilter === "all"
+                                        ? "border-indigo-500 ring-2 ring-indigo-500/20"
+                                        : "border-slate-200 hover:border-indigo-300"
+                                        }`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Documents</span>
+                                        <span className="material-symbols-outlined text-[18px] text-indigo-600">folder_open</span>
                                     </div>
-                                ))}
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{userDocuments.length}</p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">Uploaded to vault</p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setDocStatusFilter("verified")}
+                                    className={`text-left bg-white p-4 rounded-2xl border transition-all shadow-xs cursor-pointer ${docStatusFilter === "verified"
+                                        ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                                        : "border-slate-200 hover:border-emerald-300"
+                                        }`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Verified</span>
+                                        <span className="material-symbols-outlined text-[18px] text-emerald-600">verified</span>
+                                    </div>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{verifiedCount}</p>
+                                    <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+                                        {userDocuments.length > 0 ? Math.round((verifiedCount / userDocuments.length) * 100) : 0}% verified
+                                    </p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setDocStatusFilter("pending")}
+                                    className={`text-left bg-white p-4 rounded-2xl border transition-all shadow-xs cursor-pointer ${docStatusFilter === "pending"
+                                        ? "border-amber-500 ring-2 ring-amber-500/20"
+                                        : "border-slate-200 hover:border-amber-300"
+                                        }`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Review</span>
+                                        <span className="material-symbols-outlined text-[18px] text-amber-600">pending</span>
+                                    </div>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{pendingCount}</p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">Awaiting verification</p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setDocStatusFilter("rejected")}
+                                    className={`text-left bg-white p-4 rounded-2xl border transition-all shadow-xs cursor-pointer ${docStatusFilter === "rejected"
+                                        ? "border-rose-500 ring-2 ring-rose-500/20"
+                                        : "border-slate-200 hover:border-rose-300"
+                                        }`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Rejected</span>
+                                        <span className="material-symbols-outlined text-[18px] text-rose-600">error</span>
+                                    </div>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">{rejectedCount}</p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">Needs re-upload</p>
+                                </button>
                             </div>
-                        ) : (
-                            <p className="text-xs text-slate-400 py-8 text-center">No documents uploaded.</p>
-                        )}
-                    </div>
-                )}
+
+                            {/* Documents Grid */}
+                            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                                    <h3 className="text-sm font-bold text-slate-900">
+                                        Uploaded Documents ({filteredDocs.length})
+                                    </h3>
+                                    <div className="relative min-w-[240px]">
+                                        <span className="material-symbols-outlined absolute left-3 top-2 text-[16px] text-slate-400">search</span>
+                                        <input
+                                            type="text"
+                                            value={docSearchTerm}
+                                            onChange={(e) => setDocSearchTerm(e.target.value)}
+                                            placeholder="Search document type or file..."
+                                            className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                        />
+                                        {docSearchTerm && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setDocSearchTerm("")}
+                                                className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                            >
+                                                <span className="material-symbols-outlined text-[14px]">close</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {filteredDocs.length > 0 ? (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {filteredDocs.map((doc: any, idx: number) => {
+                                            const status = (doc.status || "pending").toLowerCase();
+                                            const isPdf = (doc.fileName || "").toLowerCase().endsWith(".pdf") || (doc.mimeType || "").includes("pdf");
+                                            const isImage = /\.(png|jpe?g|webp|gif)$/i.test(doc.fileName || "") || (doc.mimeType || "").startsWith("image/");
+                                            const statusCls = status === "verified"
+                                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                : status === "rejected"
+                                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                    : "bg-amber-50 text-amber-700 border-amber-200";
+                                            const sizeLabel = formatFileSize(doc.fileSize);
+                                            const uploadedRaw = doc.uploadedAt || doc.updatedAt || doc.createdAt;
+
+                                            return (
+                                                <div
+                                                    key={doc.id || `${doc.docType}-${idx}`}
+                                                    className="p-4 bg-slate-50/80 hover:bg-indigo-50/30 rounded-xl border border-slate-200/80 hover:border-indigo-200 transition-all flex items-start justify-between gap-3"
+                                                >
+                                                    <div className="flex items-start gap-3 min-w-0">
+                                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${isPdf ? "bg-rose-50 text-rose-600 border-rose-200" : isImage ? "bg-indigo-50 text-indigo-600 border-indigo-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                                                            <span className="material-symbols-outlined text-[20px]">
+                                                                {isPdf ? "picture_as_pdf" : isImage ? "image" : "description"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <p className="text-xs font-bold text-slate-900 truncate">
+                                                                    {formatDocTitle(doc.docType)}
+                                                                </p>
+                                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${statusCls}`}>
+                                                                    {doc.status || "Pending"}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[11px] text-slate-600 truncate mt-1">
+                                                                {doc.fileName || "Uploaded File"}
+                                                            </p>
+                                                            <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-1 flex-wrap">
+                                                                {uploadedRaw && <span>{formatIST(uploadedRaw, false)}</span>}
+                                                                {sizeLabel && <span>&middot; {sizeLabel}</span>}
+                                                                {doc.source && <span className="uppercase">&middot; {doc.source}</span>}
+                                                            </div>
+                                                            {status === "rejected" && doc.rejectionReason && (
+                                                                <p className="text-[11px] text-rose-600 mt-1.5 font-medium">
+                                                                    Reason: {doc.rejectionReason}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleViewUserDocument(doc)}
+                                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-600 text-slate-700 hover:text-white border border-slate-200 hover:border-indigo-600 text-[11px] font-bold transition-all shrink-0 cursor-pointer shadow-2xs"
+                                                    >
+                                                        <span>View</span>
+                                                        <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                                                    </button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <div className="py-12 text-center">
+                                        <span className="material-symbols-outlined text-[42px] text-slate-300 block mx-auto mb-2">folder_off</span>
+                                        <p className="text-xs font-bold text-slate-600">No documents match your filter</p>
+                                        <p className="text-[11px] text-slate-400 mt-1">
+                                            {userDocuments.length === 0 ? "No documents have been uploaded by this user yet." : "Try clearing the search or status filter."}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Document Preview Modal */}
+                            {previewDoc && (
+                                <div
+                                    className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+                                    onClick={closeDocPreview}
+                                >
+                                    <div
+                                        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4 bg-slate-50">
+                                            <div className="min-w-0">
+                                                <h4 className="text-sm font-bold text-slate-900 truncate">
+                                                    {formatDocTitle(previewDoc.docType)}
+                                                </h4>
+                                                <p className="text-[11px] text-slate-500 truncate">
+                                                    {previewDoc.fileName || "Document Preview"}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                {previewBlobUrl && (
+                                                    <>
+                                                        <a
+                                                            href={previewBlobUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 inline-flex items-center gap-1"
+                                                        >
+                                                            <span>New Tab</span>
+                                                            <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                                                        </a>
+                                                        <a
+                                                            href={previewBlobUrl}
+                                                            download={previewDoc.fileName || `${previewDoc.docType}.pdf`}
+                                                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white inline-flex items-center gap-1"
+                                                        >
+                                                            <span>Download</span>
+                                                            <span className="material-symbols-outlined text-[14px]">download</span>
+                                                        </a>
+                                                    </>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={closeDocPreview}
+                                                    className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                                                >
+                                                    <span className="material-symbols-outlined text-[18px]">close</span>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex-1 min-h-[420px] bg-slate-100 flex items-center justify-center overflow-auto p-4">
+                                            {previewLoading ? (
+                                                <div className="text-center space-y-2">
+                                                    <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto" />
+                                                    <p className="text-xs font-semibold text-slate-500">Loading document preview...</p>
+                                                </div>
+                                            ) : previewError ? (
+                                                <div className="text-center max-w-sm space-y-2">
+                                                    <span className="material-symbols-outlined text-[40px] text-rose-400">broken_image</span>
+                                                    <p className="text-xs font-bold text-slate-700">Preview unavailable</p>
+                                                    <p className="text-[11px] text-slate-500">{previewError}</p>
+                                                </div>
+                                            ) : previewBlobUrl ? (
+                                                previewMimeType.startsWith("image/") ? (
+                                                    <img
+                                                        src={previewBlobUrl}
+                                                        alt={previewDoc.fileName || previewDoc.docType}
+                                                        className="max-w-full max-h-[72vh] object-contain rounded-lg shadow-sm bg-white"
+                                                    />
+                                                ) : (
+                                                    <iframe
+                                                        src={previewBlobUrl}
+                                                        title={previewDoc.fileName || previewDoc.docType}
+                                                        className="w-full h-[72vh] rounded-lg border border-slate-200 bg-white"
+                                                    />
+                                                )
+                                            ) : null}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
 
                 {!isStaffUser && activeTab === "bank_compare" && comparedBankPartner && (
                     <div className="bg-gradient-to-br from-emerald-50/90 via-teal-50/30 to-white rounded-2xl border-2 border-emerald-200 p-8 shadow-sm space-y-6">

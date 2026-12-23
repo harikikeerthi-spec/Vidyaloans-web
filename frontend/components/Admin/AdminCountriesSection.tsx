@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { referenceApi } from "@/lib/api";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 
 interface CountryItem {
     id: string;
@@ -370,44 +370,6 @@ export default function AdminCountriesSection() {
                 </div>
             </div>
 
-            {/* KPI Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-2xs flex items-center justify-between">
-                    <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Total Destinations</span>
-                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{countries.length}</p>
-                        <span className="text-[11px] text-slate-500 mt-0.5 block">Configured markets</span>
-                    </div>
-                    <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[22px]">globe</span>
-                    </div>
-                </div>
-
-                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-2xs flex items-center justify-between">
-                    <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 block">Active in Forms</span>
-                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{activeCount}</p>
-                        <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
-                            {countries.length > 0 ? `${Math.round((activeCount / countries.length) * 100)}% live` : "0% live"}
-                        </span>
-                    </div>
-                    <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[22px]">check_circle</span>
-                    </div>
-                </div>
-
-                <div className="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-2xs flex items-center justify-between">
-                    <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block">Featured / Popular</span>
-                        <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{popularCount}</p>
-                        <span className="text-[11px] text-slate-500 mt-0.5 block">Prioritized in selectors</span>
-                    </div>
-                    <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[22px]">star</span>
-                    </div>
-                </div>
-            </div>
-
             {/* Search, Region Pills, Status Filter & View Mode */}
             <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-3.5">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -527,14 +489,15 @@ export default function AdminCountriesSection() {
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center gap-1 shrink-0">
+                                    <div className="flex items-center gap-1.5 shrink-0">
                                         <button
                                             type="button"
                                             onClick={() => openEditModal(c)}
-                                            className="w-8 h-8 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 flex items-center justify-center transition-all border-0 bg-transparent cursor-pointer"
+                                            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200/80 hover:border-indigo-600 text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer"
                                             title="Edit Destination"
                                         >
-                                            <span className="material-symbols-outlined text-[18px]">edit</span>
+                                            <Pencil className="w-3.5 h-3.5" />
+                                            <span>Edit</span>
                                         </button>
                                         <button
                                             type="button"

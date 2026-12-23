@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException, BadRequestException, Logger, Optional } from '@nestjs/common';
-import { randomInt } from 'crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { UsersService } from '../users/users.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { FirebaseAuthService } from './firebase-auth.service';
 import { EmailService } from './email.service';
 import { JwtService } from '@nestjs/jwt';
@@ -34,26 +35,62 @@ interface EmailChangeEntry {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
-  private otps = new Map<string, OtpEntry>();
   private phoneOtps = new Map<string, OtpEntry>();
   private emailChangeRequests = new Map<string, EmailChangeEntry>();
   private sendRateLimits = new Map<string, { lastSentAt: number; count: number; windowStart: number }>();
   private phoneSendRateLimits = new Map<string, { lastSentAt: number; count: number; windowStart: number }>();
 
-  private checkSendRateLimit(email: string): { allowed: boolean; message?: string } {
+  private hashOtp(otp: string): string {
+    const salt = randomBytes(16).toString('hex');
+    const hash = createHash('sha256').update(`${salt}:${otp}`).digest('hex');
+    return `${salt}:${hash}`;
+  }
+
+  private verifyOtpHash(inputOtp: string, storedHash: string): boolean {
+    const parts = storedHash.split(':');
+    if (parts.length !== 2) return false;
+    const [salt, expectedHex] = parts;
+    const actualHex = createHash('sha256').update(`${salt}:${inputOtp}`).digest('hex');
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    const actualBuf = Buffer.from(actualHex, 'hex');
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return timingSafeEqual(expectedBuf, actualBuf);
+  }
+
+  private getStagingFixedOtp(): string | null {
+    if (process.env.APP_ENV !== 'staging' || process.env.ENABLE_STAGING_FIXED_OTP !== 'true') {
+      return null;
+    }
+    const code = (process.env.STAGING_FIXED_OTP || '').trim();
+    return /^\d{6}$/.test(code) ? code : null;
+  }
+
+  private isStagingRateLimitRelaxed(): boolean {
+    return process.env.APP_ENV === 'staging' && process.env.STAGING_RELAX_RATE_LIMITS === 'true';
+  }
+
+  private async checkSendRateLimit(email: string, purpose = 'auth'): Promise<{ allowed: boolean; message?: string }> {
+    if (this.isStagingRateLimitRelaxed()) {
+      return { allowed: true };
+    }
     const cleanEmail = email.toLowerCase().trim();
-    const existing = this.otps.get(cleanEmail);
     const now = Date.now();
 
-    if (existing?.lockedUntil && now < existing.lockedUntil) {
-      const remainingMins = Math.ceil((existing.lockedUntil - now) / 60000);
+    const latestRecord = await this.prisma.emailOtp.findFirst({
+      where: { email: cleanEmail, purpose, verifiedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (latestRecord?.lockedUntil && now < latestRecord.lockedUntil.getTime()) {
+      const remainingMins = Math.ceil((latestRecord.lockedUntil.getTime() - now) / 60000);
       return {
         allowed: false,
         message: `Account is temporarily locked due to too many failed OTP attempts. Please try again in ${remainingMins} minute(s).`
       };
     }
 
-    const rate = this.sendRateLimits.get(cleanEmail);
+    const rateKey = `${purpose}:${cleanEmail}`;
+    const rate = this.sendRateLimits.get(rateKey);
     if (rate) {
       if (now - rate.lastSentAt < 30000) {
         const waitSecs = Math.ceil((30000 - (now - rate.lastSentAt)) / 1000);
@@ -72,51 +109,105 @@ export class AuthService {
         rate.count += 1;
         rate.lastSentAt = now;
       } else {
-        this.sendRateLimits.set(cleanEmail, { windowStart: now, count: 1, lastSentAt: now });
+        this.sendRateLimits.set(rateKey, { windowStart: now, count: 1, lastSentAt: now });
       }
     } else {
-      this.sendRateLimits.set(cleanEmail, { windowStart: now, count: 1, lastSentAt: now });
+      this.sendRateLimits.set(rateKey, { windowStart: now, count: 1, lastSentAt: now });
     }
 
     return { allowed: true };
   }
 
-  private verifyAndConsumeOtp(email: string, inputOtp: string): void {
+  private async createAndStoreEmailOtp(email: string, purpose = 'auth', expiryMinutes = 10): Promise<string> {
     const cleanEmail = email.toLowerCase().trim();
-    const stored = this.otps.get(cleanEmail);
+    const fixedOtp = this.getStagingFixedOtp();
+    const otp = fixedOtp || randomInt(100000, 1000000).toString();
+    if (fixedOtp) {
+      this.logger.warn(`[STAGING FIXED OTP] Issuing fixed staging OTP for ${cleanEmail} (${purpose})`);
+    }
+    const otpHash = this.hashOtp(otp);
+    const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
+
+    await this.prisma.emailOtp.deleteMany({
+      where: { email: cleanEmail, purpose, verifiedAt: null },
+    });
+
+    await this.prisma.emailOtp.create({
+      data: {
+        email: cleanEmail,
+        otpHash,
+        purpose,
+        attempts: 0,
+        expiresAt,
+      },
+    });
+
+    return otp;
+  }
+
+  private async verifyAndConsumeOtp(email: string, inputOtp: string, purpose = 'auth'): Promise<void> {
+    const cleanEmail = email.toLowerCase().trim();
+    const fixedOtp = this.getStagingFixedOtp();
+    const stored = await this.prisma.emailOtp.findFirst({
+      where: { email: cleanEmail, purpose, verifiedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (fixedOtp && inputOtp.trim() === fixedOtp) {
+      if (stored) {
+        await this.prisma.emailOtp.update({
+          where: { id: stored.id },
+          data: { verifiedAt: new Date() },
+        });
+      }
+      return;
+    }
 
     if (!stored) {
       throw new BadRequestException('No active OTP found. Please request a new OTP.');
     }
 
     const now = Date.now();
-    if (stored.lockedUntil && now < stored.lockedUntil) {
-      const remainingMins = Math.ceil((stored.lockedUntil - now) / 60000);
+    if (stored.lockedUntil && now < stored.lockedUntil.getTime()) {
+      const remainingMins = Math.ceil((stored.lockedUntil.getTime() - now) / 60000);
       throw new UnauthorizedException(
         `Account is locked due to too many failed attempts. Please try again in ${remainingMins} minute(s).`
       );
     }
 
-    if (now > stored.expiresAt) {
-      this.otps.delete(cleanEmail);
+    if (now > stored.expiresAt.getTime()) {
+      await this.prisma.emailOtp.delete({ where: { id: stored.id } });
       throw new BadRequestException('OTP has expired. Please request a new OTP.');
     }
 
-    if (stored.otp !== inputOtp.trim()) {
-      stored.attempts = (stored.attempts || 0) + 1;
-      if (stored.attempts >= 5) {
-        stored.lockedUntil = now + 15 * 60 * 1000;
+    if (!this.verifyOtpHash(inputOtp.trim(), stored.otpHash)) {
+      const nextAttempts = (stored.attempts || 0) + 1;
+      if (nextAttempts >= 5) {
+        await this.prisma.emailOtp.update({
+          where: { id: stored.id },
+          data: {
+            attempts: nextAttempts,
+            lockedUntil: new Date(now + 15 * 60 * 1000),
+          },
+        });
         throw new UnauthorizedException(
           'Too many incorrect OTP attempts (5/5). Account verification locked for 15 minutes.'
         );
       }
-      const remaining = 5 - stored.attempts;
+      await this.prisma.emailOtp.update({
+        where: { id: stored.id },
+        data: { attempts: nextAttempts },
+      });
+      const remaining = 5 - nextAttempts;
       throw new BadRequestException(
         `Invalid OTP. Please enter the correct code. (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)`
       );
     }
 
-    this.otps.delete(cleanEmail);
+    await this.prisma.emailOtp.update({
+      where: { id: stored.id },
+      data: { verifiedAt: new Date() },
+    });
   }
 
   private validatePhoneNumberStructurally(phoneNumber: string): { isValid: boolean; message?: string } {
@@ -192,6 +283,7 @@ export class AuthService {
   }
 
   constructor(
+    private prisma: PrismaService,
     private usersService: UsersService,
     private emailService: EmailService,
     private jwtService: JwtService,
@@ -453,13 +545,12 @@ export class AuthService {
     }
 
     const cleanEmail = email.toLowerCase().trim();
-    const rateCheck = this.checkSendRateLimit(cleanEmail);
+    const rateCheck = await this.checkSendRateLimit(cleanEmail, 'auth');
     if (!rateCheck.allowed) {
       return { success: false, message: rateCheck.message };
     }
 
-    const otp = randomInt(100000, 1000000).toString();
-    this.otps.set(cleanEmail, { otp, expiresAt: Date.now() + 120000, attempts: 0 });
+    const otp = await this.createAndStoreEmailOtp(cleanEmail, 'auth', 10);
     this.logger.log(`[AuthService] New OTP generated for ${cleanEmail}`);
 
     if (process.env.NODE_ENV !== 'production') {
@@ -486,7 +577,7 @@ export class AuthService {
       const recipientName = signupInfo?.firstName || existingUser?.firstName || existingUser?.name;
       await this.emailService.sendOtp(email, otp, undefined, {
         name: recipientName,
-        expiryMinutes: 2,
+        expiryMinutes: 10,
         purpose: isSignup ? 'registration' : 'login',
       });
     } catch (emailError) {
@@ -715,14 +806,13 @@ export class AuthService {
     try {
 
       const cleanEmail = email.toLowerCase().trim();
-      const rateCheck = this.checkSendRateLimit(cleanEmail);
+      const rateCheck = await this.checkSendRateLimit(cleanEmail, 'auth');
       if (!rateCheck.allowed) {
         return { success: false, message: rateCheck.message };
       }
 
-      // Generate OTP cryptographically
-      const otp = randomInt(100000, 1000000).toString();
-      this.otps.set(cleanEmail, { otp, expiresAt: Date.now() + 120000, attempts: 0 });
+      // Generate OTP cryptographically and store hashed in DB with 10-minute expiry
+      const otp = await this.createAndStoreEmailOtp(cleanEmail, 'auth', 10);
       this.logger.log(`[AuthService] OTP generated for ${cleanEmail}`);
 
       // ── LOCAL DEVELOPMENT: Output OTP directly to Terminal ─────────────────────
@@ -737,7 +827,7 @@ export class AuthService {
         const recipientName = existingUser?.firstName || existingUser?.name || this.signupData.get(cleanEmail)?.firstName;
         await this.emailService.sendOtp(cleanEmail, otp, targetPortal, {
           name: recipientName,
-          expiryMinutes: 2,
+          expiryMinutes: 10,
           purpose: existingUser ? 'login' : 'registration',
         });
       } catch (emailError) {
@@ -783,8 +873,8 @@ export class AuthService {
    * For new users: create user + return token + userExists=false, hasUserDetails=false
    */
   async verifyOtpUnified(email: string, otp: string) {
-    // Verify OTP with attempt lockout and expiry
-    this.verifyAndConsumeOtp(email, otp);
+    // Verify OTP against hashed DB record with attempt lockout and expiry
+    await this.verifyAndConsumeOtp(email, otp, 'auth');
 
     // Verify email is not blocked/disposable
     const disposableCheck = await this.siteSettingsService.checkDisposableEmail(email);
@@ -1378,8 +1468,8 @@ export class AuthService {
       );
     }
 
-    // Verify OTP with attempt lockout and expiry
-    this.verifyAndConsumeOtp(cleanEmail, otp);
+    // Verify OTP against hashed DB record with attempt lockout and expiry
+    await this.verifyAndConsumeOtp(cleanEmail, otp, 'auth');
 
     // Parse loan amount
     const parsedAmount = typeof body.loanAmount === 'string' ? parseFloat(body.loanAmount) : body.loanAmount;
@@ -1538,7 +1628,7 @@ export class AuthService {
     }
 
     // Rate limiting check
-    const rateCheck = this.checkSendRateLimit(cleanCurrentEmail);
+    const rateCheck = await this.checkSendRateLimit(cleanCurrentEmail, 'email_change');
     if (!rateCheck.allowed) {
       return { success: false, message: rateCheck.message };
     }
@@ -1725,8 +1815,6 @@ export class AuthService {
     };
   }
 
-  private studentEmailOtpStore = new Map<string, { otp: string; expiresAt: number; attempts: number }>();
-
   /**
    * Send a 6-digit OTP to verify a student's email before creating their account
    * from Admin, Staff, or Agent portals.
@@ -1744,17 +1832,12 @@ export class AuthService {
       );
     }
 
-    const rateCheck = this.checkSendRateLimit(`student_verify:${cleanEmail}`);
+    const rateCheck = await this.checkSendRateLimit(cleanEmail, 'student_verify');
     if (!rateCheck.allowed) {
       throw new BadRequestException(rateCheck.message);
     }
 
-    const otp = randomInt(100000, 1000000).toString();
-    this.studentEmailOtpStore.set(cleanEmail, {
-      otp,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-      attempts: 0,
-    });
+    const otp = await this.createAndStoreEmailOtp(cleanEmail, 'student_verify', 10);
 
     await this.emailService.sendOtp(cleanEmail, otp, 'student', {
       purpose: 'student_creation',
@@ -1782,23 +1865,7 @@ export class AuthService {
       throw new BadRequestException('Email and 6-digit OTP are required');
     }
 
-    const record = this.studentEmailOtpStore.get(cleanEmail);
-    if (!record || record.expiresAt < Date.now()) {
-      this.studentEmailOtpStore.delete(cleanEmail);
-      throw new BadRequestException('OTP has expired or was not requested. Please resend OTP.');
-    }
-
-    if (record.attempts >= 5) {
-      this.studentEmailOtpStore.delete(cleanEmail);
-      throw new BadRequestException('Too many invalid OTP attempts. Please request a new OTP.');
-    }
-
-    if (record.otp !== cleanOtp) {
-      record.attempts += 1;
-      throw new BadRequestException('Invalid OTP. Please check and try again.');
-    }
-
-    this.studentEmailOtpStore.delete(cleanEmail);
+    await this.verifyAndConsumeOtp(cleanEmail, cleanOtp, 'student_verify');
 
     let createdUserId: string | undefined;
     let userCreated = false;

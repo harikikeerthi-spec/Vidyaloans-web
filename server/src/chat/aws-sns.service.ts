@@ -37,11 +37,18 @@ export class AwsSnsService {
     this.defaultTopicArn = this.configService.get<string>('AWS_SNS_TOPIC_ARN') || '';
     this.entityId = this.configService.get<string>('AWS_SNS_ENTITY_ID') || '';
     this.templateId = this.configService.get<string>('AWS_SNS_TEMPLATE_ID') || '';
-    this.allowMockFallback =
-      this.configService.get<string>('AWS_SNS_MOCK_FALLBACK') === 'true' &&
-      process.env.NODE_ENV !== 'production';
+    const isStagingSandbox =
+      this.configService.get<string>('AWS_SNS_MOCK_MODE') === 'true' ||
+      (process.env.APP_ENV === 'staging' && process.env.STAGING_SANDBOX_INTEGRATIONS === 'true');
 
-    if (accessKeyId && secretAccessKey && !accessKeyId.startsWith('your_')) {
+    this.allowMockFallback =
+      isStagingSandbox ||
+      (this.configService.get<string>('AWS_SNS_MOCK_FALLBACK') === 'true' &&
+        process.env.NODE_ENV !== 'production');
+
+    if (isStagingSandbox) {
+      this.logger.warn('AWS SNS sandbox/mock mode active — real SMS sending is disabled.');
+    } else if (accessKeyId && secretAccessKey && !accessKeyId.startsWith('your_')) {
       try {
         this.snsClient = new SNSClient({
           region,

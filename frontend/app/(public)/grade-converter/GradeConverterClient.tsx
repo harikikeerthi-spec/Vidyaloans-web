@@ -553,7 +553,7 @@ Verified on Vidyaloans Study Abroad Grade Converter`;
     };
 
     return (
-        <main className="relative z-10 pt-28 pb-24 bg-gradient-to-b from-slate-50/70 via-white to-slate-50/50 min-h-screen">
+        <main className="relative z-10 pt-28 pb-24 bg-transparent min-h-screen">
             <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 {/* Header Section */}
                 <div className="text-center mb-12">
