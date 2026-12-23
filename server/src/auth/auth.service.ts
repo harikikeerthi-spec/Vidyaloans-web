@@ -35,10 +35,14 @@ interface EmailChangeEntry {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  /* Mobile OTP state temporarily disabled due to AWS SNS number issue
   private phoneOtps = new Map<string, OtpEntry>();
   private emailChangeRequests = new Map<string, EmailChangeEntry>();
   private sendRateLimits = new Map<string, { lastSentAt: number; count: number; windowStart: number }>();
   private phoneSendRateLimits = new Map<string, { lastSentAt: number; count: number; windowStart: number }>();
+  */
+  private emailChangeRequests = new Map<string, EmailChangeEntry>();
+  private sendRateLimits = new Map<string, { lastSentAt: number; count: number; windowStart: number }>();
 
   private hashOtp(otp: string): string {
     const salt = randomBytes(16).toString('hex');
@@ -1918,6 +1922,7 @@ export class AuthService {
     }
   }
 
+  /* Mobile OTP methods temporarily disabled due to AWS SNS number issue
   private normalizeAndValidatePhone(rawPhone: string): string {
     const validation = this.validatePhoneNumberStructurally(rawPhone);
     if (!validation.isValid) {
@@ -1932,7 +1937,7 @@ export class AuthService {
 
   /**
    * Send a 6-digit mobile verification OTP via AWS SNS.
-   */
+   *\/
   async sendPhoneOtp(userId: string, rawPhone: string) {
     if (!this.awsSnsService) {
       throw new BadRequestException('SMS service is not configured.');
@@ -2007,7 +2012,7 @@ export class AuthService {
   /**
    * Verify a 6-digit mobile OTP sent via AWS SNS and dynamically update
    * phoneVerified / isRegistered status on the user record.
-   */
+   *\/
   async verifyPhoneOtp(userId: string, rawPhone: string, inputOtp: string) {
     const normalizedPhone = this.normalizeAndValidatePhone(rawPhone);
     const key = `${userId}:${normalizedPhone}`;
@@ -2054,5 +2059,6 @@ export class AuthService {
       message: 'Mobile number verified successfully.',
     };
   }
+  */
 }
 

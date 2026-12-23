@@ -55,7 +55,7 @@ export default function UserDetailsPage() {
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState(false);
 
-    // Mobile OTP verification state
+    /* Mobile OTP verification state - temporarily disabled due to AWS SNS number issue
     const [phoneVerified, setPhoneVerified] = useState(false);
     const [otpSent, setOtpSent] = useState(false);
     const [otpCode, setOtpCode] = useState("");
@@ -63,6 +63,7 @@ export default function UserDetailsPage() {
     const [verifyingOtp, setVerifyingOtp] = useState(false);
     const [otpError, setOtpError] = useState<string | null>(null);
     const [countdown, setCountdown] = useState(0);
+    */
 
     const formatDateToDdMmYyyy = (dateStr?: string): string => {
         if (!dateStr) return "";
@@ -106,11 +107,13 @@ export default function UserDetailsPage() {
         }
     }, [user, router]);
 
+    /* Mobile OTP countdown & handlers - temporarily disabled due to AWS SNS number issue
     useEffect(() => {
         if (countdown <= 0) return;
         const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
         return () => clearTimeout(timer);
     }, [countdown]);
+    */
 
     const isLocalPhoneValid = (cc: string, localNum: string): boolean => {
         if (!localNum) return false;
@@ -118,6 +121,7 @@ export default function UserDetailsPage() {
         return /^\d{7,15}$/.test(localNum);
     };
 
+    /*
     const handleSendPhoneOtp = async () => {
         setOtpError(null);
         setError(null);
@@ -172,6 +176,7 @@ export default function UserDetailsPage() {
             setVerifyingOtp(false);
         }
     };
+    */
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -203,10 +208,12 @@ export default function UserDetailsPage() {
             return;
         }
 
+        /* Mobile OTP check temporarily disabled due to AWS SNS number issue
         if (!phoneVerified) {
             setError("Please verify your mobile number with OTP before completing your profile.");
             return;
         }
+        */
 
         // Validate date of birth (must be 18–40 years old)
         if (!form.dateOfBirth) {
@@ -351,12 +358,14 @@ export default function UserDetailsPage() {
                                     <label className="text-[11px] font-bold uppercase tracking-widest text-gray-400 ml-1">
                                         Phone Number
                                     </label>
+                                    {/* Mobile OTP verified badge temporarily disabled due to AWS SNS number issue
                                     {phoneVerified && (
                                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                                             <span className="material-symbols-outlined text-xs">verified</span>
                                             Verified
                                         </span>
                                     )}
+                                    */}
                                 </div>
                                 <div className="flex gap-2">
                                     <select
@@ -364,16 +373,18 @@ export default function UserDetailsPage() {
                                         onChange={(e) => {
                                             const nextCc = e.target.value;
                                             setCountryCode(nextCc);
+                                            /*
                                             setPhoneVerified(false);
                                             setOtpSent(false);
                                             setOtpCode("");
                                             setOtpError(null);
+                                            */
                                             setForm((p) => ({
                                                 ...p,
                                                 phoneNumber: nextCc === "+91" ? p.phoneNumber.slice(0, 10) : p.phoneNumber,
                                             }));
                                         }}
-                                        disabled={phoneVerified || sendingOtp || verifyingOtp}
+                                        // disabled={phoneVerified || sendingOtp || verifyingOtp}
                                         className="px-3 py-3 bg-gray-50/50 border border-gray-100 rounded-xl text-gray-900 font-semibold text-sm focus:outline-none focus:border-[#6605c7] focus:ring-4 focus:ring-[#6605c7]/5 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                                     >
                                         {COUNTRY_CODES.map((cc) => (
@@ -390,17 +401,20 @@ export default function UserDetailsPage() {
                                             const maxLen = countryCode === "+91" ? 10 : 15;
                                             const cleaned = e.target.value.replace(/\D/g, "").slice(0, maxLen);
                                             setForm((p) => ({ ...p, phoneNumber: cleaned }));
+                                            /*
                                             setPhoneVerified(false);
                                             setOtpSent(false);
                                             setOtpCode("");
                                             setOtpError(null);
+                                            */
                                         }}
                                         required
-                                        readOnly={phoneVerified}
+                                        // readOnly={phoneVerified}
                                         maxLength={countryCode === "+91" ? 10 : 15}
                                         inputMode="numeric"
-                                        className={`flex-1 min-w-0 px-4 py-3 bg-gray-50/50 border ${form.phoneNumber && !isLocalPhoneValid(countryCode, form.phoneNumber) ? 'border-rose-300 focus:border-rose-500' : 'border-gray-100 focus:border-[#6605c7]'} rounded-xl text-gray-900 text-sm placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-[#6605c7]/5 transition-all ${phoneVerified ? 'opacity-70 cursor-not-allowed' : ''}`}
+                                        className={`flex-1 min-w-0 px-4 py-3 bg-gray-50/50 border ${form.phoneNumber && !isLocalPhoneValid(countryCode, form.phoneNumber) ? 'border-rose-300 focus:border-rose-500' : 'border-gray-100 focus:border-[#6605c7]'} rounded-xl text-gray-900 text-sm placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-[#6605c7]/5 transition-all`}
                                     />
+                                    {/* Mobile OTP Send/Change button temporarily disabled due to AWS SNS number issue
                                     {!phoneVerified ? (
                                         <button
                                             type="button"
@@ -424,6 +438,7 @@ export default function UserDetailsPage() {
                                             Change
                                         </button>
                                     )}
+                                    */}
                                 </div>
                                 {form.phoneNumber && !isLocalPhoneValid(countryCode, form.phoneNumber) && (
                                     <div className="px-3 py-2 bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-2">
@@ -439,6 +454,7 @@ export default function UserDetailsPage() {
                                         </span>
                                     </div>
                                 )}
+                                {/* Mobile OTP input box temporarily disabled due to AWS SNS number issue
                                 {otpSent && !phoneVerified && (
                                     <div className="p-3 bg-purple-50/60 border border-purple-100 rounded-xl space-y-2.5">
                                         <p className="text-xs font-medium text-gray-700">
@@ -471,6 +487,7 @@ export default function UserDetailsPage() {
                                         <span className="text-rose-600 text-xs font-medium">{otpError}</span>
                                     </div>
                                 )}
+                                */}
                             </div>
 
                             <DatePicker
@@ -484,16 +501,18 @@ export default function UserDetailsPage() {
 
                             <button
                                 type="submit"
-                                disabled={saving || !phoneVerified}
+                                disabled={saving /* || !phoneVerified */}
                                 className="w-full py-3.5 bg-[#6605c7] text-white rounded-xl font-bold uppercase tracking-widest text-[11px] hover:bg-[#5a04b1] active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed shadow-lg shadow-[#6605c7]/20 mt-4 cursor-pointer"
                             >
                                 {saving ? "Updating..." : "Complete Profile"}
                             </button>
+                            {/* Mobile OTP helper text temporarily disabled due to AWS SNS number issue
                             {!phoneVerified && (
                                 <p className="text-center text-[11px] text-gray-500 -mt-2">
                                     Verify your mobile number via OTP to enable profile submission.
                                 </p>
                             )}
+                            */}
                         </form>
                     </div>
                 </div>

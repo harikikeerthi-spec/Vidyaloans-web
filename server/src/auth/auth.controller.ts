@@ -1179,10 +1179,11 @@ export class AuthController {
     });
   }
 
+  /* Mobile OTP endpoints temporarily disabled due to AWS SNS number issue
   /**
    * Send mobile verification OTP via AWS SNS
    * POST /auth/send-phone-otp
-   */
+   *\/
   @UseGuards(UserGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('send-phone-otp')
@@ -1200,7 +1201,7 @@ export class AuthController {
   /**
    * Verify mobile OTP sent via AWS SNS
    * POST /auth/verify-phone-otp
-   */
+   *\/
   @UseGuards(UserGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('verify-phone-otp')
@@ -1214,6 +1215,7 @@ export class AuthController {
     }
     return this.authService.verifyPhoneOtp(userId, body.phoneNumber, body.otp);
   }
+  */
 
   /**
    * Public Account Deletion Request (Play Store Data Safety & DPDP Act compliance)

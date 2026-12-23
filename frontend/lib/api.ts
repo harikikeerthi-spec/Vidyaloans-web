@@ -699,6 +699,7 @@ export const authApi = {
             body: JSON.stringify({ email, otp, referralCode }),
         }),
 
+    /* Mobile OTP endpoints temporarily disabled due to AWS SNS number issue
     sendPhoneOtp: (phoneNumber: string) =>
         apiFetch<{ success: boolean; message?: string; status?: string; phoneNumber?: string }>(
             HttpApiPaths.auth.sendPhoneOtp(),
@@ -716,6 +717,7 @@ export const authApi = {
                 body: JSON.stringify({ phoneNumber, otp }),
             },
         ),
+    */
 
     sendStudentEmailOtp: (email: string) =>
         apiFetch<{ success: boolean; message?: string }>(`${API_URL}/auth/student-email/send-otp`, {
