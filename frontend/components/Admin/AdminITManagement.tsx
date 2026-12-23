@@ -133,31 +133,14 @@ export default function AdminITManagement() {
 
     const handleOpenPasswordModal = async (user: ITUser) => {
         setSelectedUser(user);
-        setIsChangingPassword(false);
+        setIsChangingPassword(true);
         setResetError("");
         setResetPassword(generateRandomPassword());
         setShowResetPassword(false);
-        setShowPlainPassword(true);
+        setShowPlainPassword(false);
+        setViewPlainPassword(null);
         setCopiedPassword(false);
         setShowPasswordModal(true);
-
-        if (user.plainPassword) {
-            setViewPlainPassword(user.plainPassword);
-        } else {
-            try {
-                const res: any = await itApi.getPassword(user.id);
-                if (res && res.success && res.password) {
-                    setViewPlainPassword(res.password);
-                    setItUsers((prev) =>
-                        prev.map((u) => (u.id === user.id ? { ...u, plainPassword: res.password } : u))
-                    );
-                } else {
-                    setViewPlainPassword(null);
-                }
-            } catch {
-                setViewPlainPassword(null);
-            }
-        }
     };
 
     const handleCopyPassword = (text: string) => {
@@ -182,13 +165,7 @@ export default function AdminITManagement() {
         try {
             const res: any = await itApi.resetPassword(selectedUser.id, newPwd);
             if (res && res.success) {
-                // Update local list & modal
-                setViewPlainPassword(newPwd);
-                setSelectedUser({ ...selectedUser, plainPassword: newPwd });
-                setItUsers((prev) =>
-                    prev.map((u) => (u.id === selectedUser.id ? { ...u, plainPassword: newPwd } : u))
-                );
-                setIsChangingPassword(false);
+                setShowPasswordModal(false);
                 setSuccessMessage(`Password updated successfully for ${selectedUser.email}.`);
                 setTimeout(() => setSuccessMessage(""), 5000);
             } else {
@@ -588,60 +565,14 @@ export default function AdminITManagement() {
                             </button>
                         </div>
 
-                        {/* Mode 1: Display Real Password */}
+                        {/* Security Policy Notice + Reset Password */}
                         {!isChangingPassword ? (
                             <div className="mt-5 space-y-5">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                        Login Password
-                                    </label>
-
-                                    {viewPlainPassword ? (
-                                        <div className="flex items-center gap-2">
-                                            <div className="flex-1 px-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm font-bold text-slate-900 flex items-center justify-between shadow-2xs">
-                                                <span className="tracking-wider select-all">
-                                                    {showPlainPassword ? viewPlainPassword : "••••••••••••"}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowPlainPassword(!showPlainPassword)}
-                                                    className="text-slate-400 hover:text-slate-700 transition-colors p-1 cursor-pointer"
-                                                    title={showPlainPassword ? "Hide password" : "Show real password"}
-                                                >
-                                                    <span className="material-symbols-outlined text-lg">
-                                                        {showPlainPassword ? "visibility_off" : "visibility"}
-                                                    </span>
-                                                </button>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handleCopyPassword(viewPlainPassword)}
-                                                className={`px-3 py-3 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${copiedPassword
-                                                    ? "bg-emerald-50 border-emerald-300 text-emerald-700"
-                                                    : "bg-white border-slate-200 hover:bg-slate-50 text-slate-700"
-                                                    }`}
-                                                title="Copy password to clipboard"
-                                            >
-                                                <span className="material-symbols-outlined text-base">
-                                                    {copiedPassword ? "check" : "content_copy"}
-                                                </span>
-                                                <span>{copiedPassword ? "Copied!" : "Copy"}</span>
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                                            <div className="flex items-start gap-2">
-                                                <span className="material-symbols-outlined text-amber-600 text-lg shrink-0 mt-0.5">info</span>
-                                                <div>
-                                                    <p className="font-bold">Legacy Password Recorded</p>
-                                                    <p className="mt-0.5 text-amber-700">
-                                                        This account was created before plaintext password storage was enabled. Click &ldquo;Change Password&rdquo; below to assign a known password that will be visible here.
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs">
+                                    <p className="font-bold text-slate-900">Passwords are hashed and never retrievable</p>
+                                    <p className="mt-1 text-slate-600">
+                                        For security, existing IT user passwords cannot be viewed. Use Reset Password below to assign a new password.
+                                    </p>
                                 </div>
 
                                 <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-150 flex items-center justify-between text-xs text-slate-600">

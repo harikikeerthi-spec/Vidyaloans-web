@@ -2769,18 +2769,20 @@ export default function AdminDashboardPage() {
                                                                                 </div>
                                                                             </div>
                                                                             <div className="flex items-center gap-1 shrink-0">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={(e) => {
-                                                                                        e.stopPropagation();
-                                                                                        setGlobalSearchOpen(false);
-                                                                                        router.push(`/admin/user-details/${member.id}?tab=activity`);
-                                                                                    }}
-                                                                                    className="px-2 py-1 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded hover:bg-slate-800 hover:text-white transition-colors"
-                                                                                    title="View Account Activity"
-                                                                                >
-                                                                                    Activity
-                                                                                </button>
+                                                                                {!(member.role || '').toLowerCase().includes('bank') && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={(e) => {
+                                                                                            e.stopPropagation();
+                                                                                            setGlobalSearchOpen(false);
+                                                                                            router.push(`/admin/user-details/${member.id}?tab=activity`);
+                                                                                        }}
+                                                                                        className="px-2 py-1 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded hover:bg-slate-800 hover:text-white transition-colors"
+                                                                                        title="View Account Activity"
+                                                                                    >
+                                                                                        Activity
+                                                                                    </button>
+                                                                                )}
                                                                                 <button
                                                                                     type="button"
                                                                                     onClick={(e) => {
@@ -3808,7 +3810,9 @@ export default function AdminDashboardPage() {
                                                 )}
                                                 <th className="px-5 py-3">Access Tier</th>
                                                 <th className="px-5 py-3">Registration</th>
-                                                <th className="px-5 py-3">Security / Activity</th>
+                                                {activeSection !== 'users_banks' && (
+                                                    <th className="px-5 py-3">Security / Activity</th>
+                                                )}
                                                 <th className="px-5 py-3 text-right">Commands</th>
                                             </tr>
                                         </thead>
@@ -4076,37 +4080,41 @@ export default function AdminDashboardPage() {
                                                                     )} */}
                                                                 </div>
                                                             </td>
-                                                            <td className="px-5 py-3">
-                                                                {item.last_login_at ? (
-                                                                    <div className="flex flex-col gap-1.5">
-                                                                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
-                                                                            <span className="material-symbols-outlined text-[13px] text-indigo-500">location_on</span>
-                                                                            {item.last_login_location || 'Unknown'}
+                                                            {activeSection !== 'users_banks' && (
+                                                                <td className="px-5 py-3">
+                                                                    {item.last_login_at ? (
+                                                                        <div className="flex flex-col gap-1.5">
+                                                                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                                                                                <span className="material-symbols-outlined text-[13px] text-indigo-500">location_on</span>
+                                                                                {item.last_login_location || 'Unknown'}
+                                                                            </div>
+                                                                            <div className="flex flex-wrap gap-1.5 text-[8px] font-black tracking-widest uppercase text-slate-500">
+                                                                                <span className="px-1.5 py-0.5 bg-slate-50 rounded border border-slate-200 flex items-center gap-1">
+                                                                                    {item.last_login_device?.split(' - ')[0] || 'Device'}
+                                                                                </span>
+                                                                                <span className="px-1.5 py-0.5 bg-slate-50 rounded border border-slate-200 flex items-center gap-1">
+                                                                                    {item.last_login_ip || '0.0.0.0'}
+                                                                                </span>
+                                                                            </div>
                                                                         </div>
-                                                                        <div className="flex flex-wrap gap-1.5 text-[8px] font-black tracking-widest uppercase text-slate-500">
-                                                                            <span className="px-1.5 py-0.5 bg-slate-50 rounded border border-slate-200 flex items-center gap-1">
-                                                                                {item.last_login_device?.split(' - ')[0] || 'Device'}
-                                                                            </span>
-                                                                            <span className="px-1.5 py-0.5 bg-slate-50 rounded border border-slate-200 flex items-center gap-1">
-                                                                                {item.last_login_ip || '0.0.0.0'}
-                                                                            </span>
-                                                                        </div>
-                                                                    </div>
-                                                                ) : (
-                                                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 bg-slate-50 px-2 py-1 rounded border border-slate-100">Never Logged In</span>
-                                                                )}
-                                                            </td>
+                                                                    ) : (
+                                                                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 bg-slate-50 px-2 py-1 rounded border border-slate-100">Never Logged In</span>
+                                                                    )}
+                                                                </td>
+                                                            )}
                                                             <td className="px-5 py-3 text-right">
                                                                 <div className="flex gap-1.5 items-center justify-end">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => router.push(`/admin/user-details/${item.id}?tab=activity`)}
-                                                                        className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
-                                                                        title="View Dynamic Account Activity"
-                                                                    >
-                                                                        <span className="material-symbols-outlined text-[13px]">history</span>
-                                                                        Account Activity
-                                                                    </button>
+                                                                    {!(item.role || '').toLowerCase().includes('bank') && activeSection !== 'users_banks' && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => router.push(`/admin/user-details/${item.id}?tab=activity`)}
+                                                                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+                                                                            title="View Dynamic Account Activity"
+                                                                        >
+                                                                            <span className="material-symbols-outlined text-[13px]">history</span>
+                                                                            Account Activity
+                                                                        </button>
+                                                                    )}
                                                                     <div className="flex gap-1 justify-end">
                                                                         {/* <button
                                                                         type="button"

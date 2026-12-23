@@ -748,7 +748,6 @@ export class UsersService implements OnModuleInit {
     dateOfBirth?: string;
     mobile?: string;
     password?: string;
-    plainPassword?: string;
     role?: string;
     officeId?: string;
     officeLocation?: string;
@@ -830,9 +829,6 @@ export class UsersService implements OnModuleInit {
     }
     if (data.canAccessSupport !== undefined) {
       insertPayload.canAccessSupport = Boolean(data.canAccessSupport);
-    }
-    if (data.plainPassword) {
-      insertPayload.plainPassword = data.plainPassword;
     }
     if (data.emailVerified !== undefined) {
       insertPayload.emailVerified = Boolean(data.emailVerified);
@@ -4069,7 +4065,6 @@ export class UsersService implements OnModuleInit {
       mobile: data.mobile ? data.mobile.trim() : '',
       phoneNumber: data.mobile ? data.mobile.trim() : '',
       password: hashedPassword,
-      plainPassword: cleanPassword,
       role: 'it',
     });
     return newUser;
@@ -4078,7 +4073,7 @@ export class UsersService implements OnModuleInit {
   async findItUsers() {
     const { data, error } = await this.db
       .from('User')
-      .select('id, email, firstName, lastName, phoneNumber, mobile, role, plainPassword, createdAt, updatedAt')
+      .select('id, email, firstName, lastName, phoneNumber, mobile, role, createdAt, updatedAt')
       .or('role.eq.it,role.eq.it_admin')
       .order('createdAt', { ascending: false });
     if (error) {
@@ -4113,11 +4108,11 @@ export class UsersService implements OnModuleInit {
       .from('User')
       .update({
         password: hashedPassword,
-        plainPassword: cleanPassword,
+        plainPassword: null,
         updatedAt: new Date().toISOString()
       })
       .eq('id', id)
-      .select('id, email, firstName, lastName, role, plainPassword, updatedAt')
+      .select('id, email, firstName, lastName, role, updatedAt')
       .single();
     if (error) throw error;
     this.userCache.delete(user.email.toLowerCase());

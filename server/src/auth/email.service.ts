@@ -1,63 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import PDFDocument from 'pdfkit';
+import {
+  OTP_EMAIL_SUBJECT,
+  renderOtpEmailTemplate,
+  renderOtpEmailText,
+  RenderOtpEmailTemplateOptions,
+} from './otp-email.template';
 
-export interface RenderOtpEmailTemplateOptions {
-  userName: string;
-  otpCode: string;
-  email?: string;
-  portal?: string;
-  brandName?: string;
-  expiryMinutes?: number | string;
-  websiteUrl?: string;
-  customMessage?: string;
-  directLoginUrl?: string;
-}
-
-/**
- * Renders the official VidyaLoans OTP verification email HTML template.
- * Uses a clean, single-mention layout so Gmail's built-in OTP parser
- * automatically generates the native "Code Requested" card at the top.
- */
-export function renderOtpEmailTemplate(options: RenderOtpEmailTemplateOptions): string {
-  const {
-    userName,
-    otpCode,
-    brandName = 'VidyaLoans',
-    expiryMinutes = 2,
-    customMessage,
-  } = options;
-
-  const cleanOtp = String(otpCode || '').trim();
-  const introHtml = customMessage
-    ? customMessage
-    : `Please use the verification code below to verify your ${brandName} account:`;
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your ${brandName} verification code</title>
-</head>
-<body style="font-family: Arial, sans-serif; background-color: #f8fafc; padding: 24px; margin: 0; color: #1e293b;">
-  <div style="max-width: 480px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 32px; border: 1px solid #e2e8f0;">
-    <h2 style="margin: 0 0 16px; font-size: 20px; color: #0f172a;">${brandName}</h2>
-    <p style="margin: 0 0 16px; font-size: 15px;">Hi ${userName},</p>
-    <p style="margin: 0 0 20px; font-size: 15px;">${introHtml}</p>
-
-    <div style="background: #f1f5f9; border-radius: 8px; padding: 16px; text-align: center; margin-bottom: 20px;">
-      <span style="font-size: 28px; font-weight: 700; letter-spacing: 6px; color: #0f172a;">${cleanOtp}</span>
-    </div>
-
-    <p style="margin: 0 0 20px; font-size: 13px; color: #64748b;">
-      This code expires in ${expiryMinutes} minutes. Never share your OTP with anyone.
-    </p>
-    <p style="margin: 0; font-size: 14px; color: #334155;">Regards,<br><strong>Team ${brandName}</strong></p>
-  </div>
-</body>
-</html>`;
-}
+export { renderOtpEmailTemplate };
+export type { RenderOtpEmailTemplateOptions };
 
 @Injectable()
 export class EmailService {
@@ -89,13 +41,16 @@ export class EmailService {
   }
 
   private getFromAddress(displayName?: string): string {
-    const defaultEmail = 'support@vidyaloans.in';
-    const emailFrom = (process.env.MAIL_FROM || process.env.EMAIL_FROM || '').trim();
-    let emailAddress = defaultEmail;
+    const defaultEmail = 'no-reply@vidyaloans.in';
+    const configuredFrom = (process.env.FROM_EMAIL || process.env.MAIL_FROM || process.env.EMAIL_FROM || '').trim();
+    if (configuredFrom && configuredFrom.includes('@') && !displayName) {
+      return configuredFrom;
+    }
 
-    if (emailFrom && emailFrom.includes('@')) {
-      const match = emailFrom.match(/<([^>]+)>/);
-      emailAddress = match ? match[1].trim() : emailFrom.replace(/["']/g, '').trim();
+    let emailAddress = defaultEmail;
+    if (configuredFrom && configuredFrom.includes('@')) {
+      const match = configuredFrom.match(/<([^>]+)>/);
+      emailAddress = match ? match[1].trim() : configuredFrom.replace(/["']/g, '').trim();
     } else {
       const emailUser = (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
       if (emailUser && emailUser.includes('@')) {
@@ -103,7 +58,7 @@ export class EmailService {
       }
     }
 
-    const senderName = displayName || 'VidyaLoans Support';
+    const senderName = displayName || 'VidyaLoans';
     return `"${senderName}" <${emailAddress}>`;
   }
 
@@ -203,7 +158,7 @@ export class EmailService {
   ) {
     let portal: string | undefined;
     let name: string | undefined;
-    let expiryMinutes: number = 2;
+    let expiryMinutes: number = 10;
     let purpose: string | undefined;
 
     if (typeof portalOrTitleOrOptions === 'string') {
@@ -220,52 +175,44 @@ export class EmailService {
       portal = portalOrTitleOrOptions.portal;
     }
 
-    const safeName = this.formatRecipientName(name, email);
+    const safeName = name && name.trim() ? this.formatRecipientName(name, email) : '';
     const cleanOtp = String(otp || '').trim();
 
-    // Clean subject without OTP so Gmail doesn't duplicate it above the body
-    const subject = 'Your VidyaLoans verification code';
-
-    // Plain text alternative with a single clean OTP mention
-    const text = `Hi ${safeName},
-
-Please use the verification code below to verify your VidyaLoans account:
-
-${cleanOtp}
-
-This code expires in ${expiryMinutes} minutes. Never share your OTP with anyone.
-
-Regards,
-Team VidyaLoans
-https://www.vidyaloans.in/
-
-© 2026 VidyaLoans. All rights reserved.`;
-
-    const html = renderOtpEmailTemplate({
+    const subject = OTP_EMAIL_SUBJECT;
+    const templateOptions: RenderOtpEmailTemplateOptions = {
       userName: safeName,
       otpCode: cleanOtp,
       brandName: 'VidyaLoans',
       expiryMinutes,
       websiteUrl: 'https://vidyaloans.in',
-    });
+      portal,
+    };
+
+    const text = renderOtpEmailText(templateOptions);
+    const html = renderOtpEmailTemplate(templateOptions);
+    const fromHeader = (process.env.FROM_EMAIL || '').trim() || this.getFromAddress('VidyaLoans');
 
     const mailOptions = {
-      from: this.getFromAddress('VidyaLoans'),
+      from: fromHeader,
       to: email,
-      subject: subject,
-      text: text,
+      subject,
+      text,
+      html,
       headers: {
         'X-Mailer': 'VidyaLoans Platform',
         'X-Priority': '3',
         'X-Auto-Response-Suppress': 'OOF, AutoReply',
       },
-      html: html,
     };
 
     try {
       console.log(`[EmailService] Preparing to send OTP verification email to: ${email}`);
 
-      // Send actual email if credentials are configured
+      if (process.env.SKIP_EMAIL_SENDING === 'true') {
+        console.log(`[EmailService] SKIP_EMAIL_SENDING=true; skipping SMTP dispatch to ${email}`);
+        return;
+      }
+
       if (this.hasCredentials()) {
         await this.transporter.sendMail(mailOptions);
         console.log(`[EmailService] Verification email dispatched successfully to ${email}`);
