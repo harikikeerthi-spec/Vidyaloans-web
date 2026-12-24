@@ -1,5 +1,8 @@
 import { MetadataRoute } from 'next';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 function formatLastModified(value: unknown, fallback: string): string {
   if (!value) return fallback;
   if (value instanceof Date) {
@@ -29,83 +32,92 @@ function formatLastModified(value: unknown, fallback: string): string {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://vidyaloans.in').replace(/\/$/, '');
-  const staticLastModified = '2026-11-28T00:00:00.000Z';
+  const now = new Date().toISOString();
+  const backendUrl = (process.env.BACKEND_URL || 'http://127.0.0.1:5000').replace(/\/$/, '');
 
-  const routes = [
-    { url: '', priority: 1.0, changeFrequency: 'daily' as const },
-    { url: '/apply-loan', priority: 0.9, changeFrequency: 'daily' as const },
-    { url: '/compare-loans', priority: 0.9, changeFrequency: 'weekly' as const },
-    { url: '/emi', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/loan-eligibility', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/loan-assistant', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/bank-reviews', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/bank/idfc', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/bank/auxilo', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/bank/avanse', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/bank/credila', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/bank/poonawalla', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/search-universities', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/find-university', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/compare-universities', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/admit-predictor', priority: 0.7, changeFrequency: 'weekly' as const },
-    { url: '/sop-analyzer', priority: 0.7, changeFrequency: 'weekly' as const },
-    { url: '/sop-writer', priority: 0.7, changeFrequency: 'weekly' as const },
-    { url: '/grade-converter', priority: 0.7, changeFrequency: 'monthly' as const },
-    { url: '/repayment-stress', priority: 0.7, changeFrequency: 'monthly' as const },
-    { url: '/how-it-works', priority: 0.8, changeFrequency: 'monthly' as const },
-    { url: '/about-us', priority: 0.7, changeFrequency: 'monthly' as const },
-    { url: '/referral', priority: 0.7, changeFrequency: 'monthly' as const },
-    { url: '/blog', priority: 0.8, changeFrequency: 'weekly' as const },
-    { url: '/faq', priority: 0.6, changeFrequency: 'monthly' as const },
-    { url: '/contact', priority: 0.6, changeFrequency: 'monthly' as const },
-    { url: '/community', priority: 0.6, changeFrequency: 'weekly' as const },
-    { url: '/community/discussions', priority: 0.6, changeFrequency: 'daily' as const },
-    { url: '/community/events', priority: 0.6, changeFrequency: 'weekly' as const },
-    { url: '/community/mentors', priority: 0.6, changeFrequency: 'weekly' as const },
-    { url: '/community/engage', priority: 0.6, changeFrequency: 'weekly' as const },
-    { url: '/community-events', priority: 0.6, changeFrequency: 'weekly' as const },
-    { url: '/privacy-policy', priority: 0.3, changeFrequency: 'yearly' as const },
-    { url: '/terms-conditions', priority: 0.3, changeFrequency: 'yearly' as const },
-    { url: '/cookies', priority: 0.3, changeFrequency: 'yearly' as const },
+  const publicRoutes: Array<{
+    url: string;
+    priority: number;
+    changeFrequency: MetadataRoute.Sitemap[number]['changeFrequency'];
+  }> = [
+    { url: '', priority: 1.0, changeFrequency: 'daily' },
+    { url: '/apply-loan', priority: 0.9, changeFrequency: 'daily' },
+    { url: '/compare-loans', priority: 0.9, changeFrequency: 'weekly' },
+    { url: '/loan-eligibility', priority: 0.8, changeFrequency: 'weekly' },
+    { url: '/repayment-stress', priority: 0.7, changeFrequency: 'monthly' },
+    { url: '/bank-reviews', priority: 0.8, changeFrequency: 'weekly' },
+    { url: '/search-universities', priority: 0.8, changeFrequency: 'weekly' },
+    { url: '/university', priority: 0.8, changeFrequency: 'weekly' },
+    { url: '/find-university', priority: 0.8, changeFrequency: 'weekly' },
+    { url: '/compare-universities', priority: 0.8, changeFrequency: 'weekly' },
+    { url: '/admit-predictor', priority: 0.7, changeFrequency: 'weekly' },
+    { url: '/sop-analyzer', priority: 0.7, changeFrequency: 'weekly' },
+    { url: '/sop-writer', priority: 0.7, changeFrequency: 'weekly' },
+    { url: '/grade-converter', priority: 0.7, changeFrequency: 'monthly' },
+    { url: '/how-it-works', priority: 0.8, changeFrequency: 'monthly' },
+    { url: '/about-us', priority: 0.7, changeFrequency: 'monthly' },
+    { url: '/referral', priority: 0.7, changeFrequency: 'monthly' },
+    { url: '/blog', priority: 0.8, changeFrequency: 'daily' },
+    { url: '/faq', priority: 0.6, changeFrequency: 'monthly' },
+    { url: '/contact', priority: 0.6, changeFrequency: 'monthly' },
+    { url: '/community', priority: 0.6, changeFrequency: 'weekly' },
+    { url: '/community/discussions', priority: 0.6, changeFrequency: 'daily' },
+    { url: '/community/events', priority: 0.6, changeFrequency: 'weekly' },
+    { url: '/community/mentors', priority: 0.6, changeFrequency: 'weekly' },
+    { url: '/community/engage', priority: 0.6, changeFrequency: 'weekly' },
+    { url: '/community-events', priority: 0.6, changeFrequency: 'weekly' },
+    { url: '/privacy-policy', priority: 0.3, changeFrequency: 'yearly' },
+    { url: '/terms-conditions', priority: 0.3, changeFrequency: 'yearly' },
+    { url: '/cookies', priority: 0.3, changeFrequency: 'yearly' },
   ];
 
-  const sitemapEntries: MetadataRoute.Sitemap = routes.map((route) => ({
-    url: `${baseUrl}${route.url}`,
-    lastModified: staticLastModified,
-    changeFrequency: route.changeFrequency,
-    priority: route.priority,
-  }));
+  const entriesMap = new Map<string, MetadataRoute.Sitemap[number]>();
 
-  // Dynamically query published blog articles to index in search engines
+  const addEntry = (entry: MetadataRoute.Sitemap[number]) => {
+    if (!entriesMap.has(entry.url)) {
+      entriesMap.set(entry.url, entry);
+    }
+  };
+
+  for (const route of publicRoutes) {
+    addEntry({
+      url: `${baseUrl}${route.url}`,
+      lastModified: now,
+      changeFrequency: route.changeFrequency,
+      priority: route.priority,
+    });
+  }
+
+  // Dynamically include published blogs in real time
   try {
-    const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:5000';
     const res = await fetch(`${backendUrl}/api/blogs?limit=500`, {
-      next: { revalidate: 3600 },
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(5000),
     });
     if (res.ok) {
       const json = await res.json();
       const blogs = json?.data || json?.blogs || [];
       if (Array.isArray(blogs)) {
-        blogs.forEach((b: any) => {
-          const slug = b.slug || b.id;
-          if (slug && b.isPublished !== false) {
-            sitemapEntries.push({
+        for (const b of blogs) {
+          const slug = b?.slug || b?.id;
+          if (slug && b?.isPublished !== false) {
+            addEntry({
               url: `${baseUrl}/blog/${slug}`,
               lastModified: formatLastModified(
                 b.updatedAt || b.publishedAt || b.createdAt,
-                staticLastModified,
+                now,
               ),
               changeFrequency: 'weekly',
               priority: 0.8,
             });
           }
-        });
+        }
       }
     }
   } catch (err) {
-    console.error('Failed to include dynamic blogs in sitemap:', err);
+    console.error('Failed to parse dynamic blogs for sitemap:', err);
   }
 
-  return sitemapEntries;
+  return Array.from(entriesMap.values());
 }

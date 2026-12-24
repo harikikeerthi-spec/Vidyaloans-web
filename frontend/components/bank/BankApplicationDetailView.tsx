@@ -57,7 +57,6 @@ export default function BankApplicationDetailView({
 }: BankApplicationDetailViewProps) {
     const defaultTab = initialTab || (mode === "review" ? "remarks" : "personal");
     const [activeTab, setActiveTab] = useState<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks">(defaultTab);
-    const [docFilter, setDocFilter] = useState<"all" | "kyc" | "academic" | "financial">("all");
     const [newRemarkText, setNewRemarkText] = useState("");
     const [submittingRemark, setSubmittingRemark] = useState(false);
     const [copiedLan, setCopiedLan] = useState(false);
@@ -75,12 +74,6 @@ export default function BankApplicationDetailView({
             setActiveTab("personal");
         }
     }, [mode, initialTab]);
-
-    // Reset selected doc index when filter changes
-    useEffect(() => {
-        setSelectedDocIdx(0);
-        setDocZoom(100);
-    }, [docFilter]);
 
     // Keyboard-first navigation: 1-6 switches tabs, D opens Credit Decision
     useEffect(() => {
@@ -177,20 +170,7 @@ export default function BankApplicationDetailView({
         return !!(doc.filePath || doc.url || doc.uploaded || doc.status === "uploaded" || doc.status === "verified" || doc.fileName);
     });
 
-    const filteredDocs = uploadedDocs.filter((doc: any) => {
-        if (docFilter === "all") return true;
-        const typeStr = (doc.docType || doc.category || doc.title || doc.name || doc.fileName || "").toLowerCase();
-        if (docFilter === "kyc") {
-            return typeStr.includes("pan") || typeStr.includes("aadhar") || typeStr.includes("aadhaar") || typeStr.includes("passport") || typeStr.includes("id");
-        }
-        if (docFilter === "academic") {
-            return typeStr.includes("degree") || typeStr.includes("marksheet") || typeStr.includes("transcript") || typeStr.includes("offer") || typeStr.includes("admission") || typeStr.includes("score");
-        }
-        if (docFilter === "financial") {
-            return typeStr.includes("bank") || typeStr.includes("statement") || typeStr.includes("itr") || typeStr.includes("tax") || typeStr.includes("salary") || typeStr.includes("payslip");
-        }
-        return true;
-    });
+    const filteredDocs = uploadedDocs;
 
     // National IDs helper
     const getNationalId = (typeKeywords: string[], directFields: (string | undefined | null)[]) => {
@@ -256,9 +236,34 @@ export default function BankApplicationDetailView({
     }
 
     // Dynamic Entrance & English Scores Extraction
+    const TEST_META: Record<string, { category: "entrance" | "english"; max?: number; unit?: string }> = {
+        GRE: { category: "entrance", max: 340 },
+        GMAT: { category: "entrance", max: 800 },
+        SAT: { category: "entrance", max: 1600 },
+        ACT: { category: "entrance", max: 36 },
+        CAT: { category: "entrance", max: 100, unit: "%ile" },
+        GATE: { category: "entrance", max: 100 },
+        IELTS: { category: "english", unit: "Band" },
+        TOEFL: { category: "english", max: 120 },
+        PTE: { category: "english", max: 90 },
+        DUOLINGO: { category: "english", max: 160 },
+        DET: { category: "english", max: 160 },
+    };
+
+    const isPlaceholderTest = (val: any) => {
+        const s = String(val || "").trim().toLowerCase();
+        return !s || ["none", "n/a", "na", "null", "undefined", "not taken", "not_taken", "waived", "no"].includes(s);
+    };
+
     let parsedTests: Record<string, any> = {};
     try {
-        const rawTests = app.tests || app.user?.tests || app.academicProfile?.tests;
+        const rawTests =
+            app.tests ||
+            app.testScores ||
+            app.user?.tests ||
+            app.student?.tests ||
+            app.academicProfile?.tests ||
+            app.academicProfile?.testScores;
         if (typeof rawTests === "string") {
             parsedTests = JSON.parse(rawTests);
         } else if (rawTests && typeof rawTests === "object") {
@@ -266,72 +271,70 @@ export default function BankApplicationDetailView({
         }
     } catch (_) {}
 
-    // Entrance Exam (GRE, GMAT, SAT, ACT, etc.)
-    const entranceTestNameRaw =
-        app.entranceTest ||
-        app.user?.entranceTest ||
-        app.academicProfile?.entranceTest ||
-        (parsedTests.gre ? "GRE" : parsedTests.gmat ? "GMAT" : parsedTests.sat ? "SAT" : parsedTests.act ? "ACT" : app.greScore ? "GRE" : app.gmatScore ? "GMAT" : app.satScore ? "SAT" : "");
+    const normalizedParsedTests: Record<string, any> = {};
+    if (parsedTests && typeof parsedTests === "object" && !Array.isArray(parsedTests)) {
+        Object.entries(parsedTests).forEach(([k, v]) => {
+            if (!isPlaceholderTest(v)) {
+                normalizedParsedTests[k.trim().toUpperCase()] = v;
+            }
+        });
+    }
 
-    const entranceTestName = entranceTestNameRaw ? String(entranceTestNameRaw).trim().toUpperCase() : "";
+    const dynamicTestScores: Array<{ name: string; score: string; category: "entrance" | "english"; max?: number; unit?: string }> = [];
+    const pushTestScore = (rawName: any, rawScore: any, fallbackCategory: "entrance" | "english") => {
+        if (isPlaceholderTest(rawName) || isPlaceholderTest(rawScore)) return;
+        const name = String(rawName).trim().toUpperCase();
+        if (dynamicTestScores.some((t) => t.name === name)) return;
+        const meta = TEST_META[name];
+        dynamicTestScores.push({
+            name,
+            score: String(rawScore).trim(),
+            category: meta?.category || fallbackCategory,
+            max: meta?.max,
+            unit: meta?.unit,
+        });
+    };
 
-    const entranceScoreVal =
-        app.entranceScore ||
-        app.user?.entranceScore ||
-        app.academicProfile?.entranceScore ||
-        (entranceTestName === "GRE" ? (parsedTests.gre || app.greScore) :
-         entranceTestName === "GMAT" ? (parsedTests.gmat || app.gmatScore) :
-         entranceTestName === "SAT" ? (parsedTests.sat || app.satScore) :
-         entranceTestName === "ACT" ? (parsedTests.act || app.actScore) :
-         (parsedTests.gre || app.greScore || parsedTests.gmat || app.gmatScore || parsedTests.sat || app.satScore));
+    // 1. Direct entrance & English fields
+    const rawEntranceName = app.entranceTest || app.user?.entranceTest || app.student?.entranceTest || app.academicProfile?.entranceTest;
+    const rawEntranceScore = app.entranceScore || app.user?.entranceScore || app.student?.entranceScore || app.academicProfile?.entranceScore;
+    pushTestScore(rawEntranceName, rawEntranceScore, "entrance");
 
-    const entranceMax = entranceTestName.includes("GRE")
-        ? 340
-        : entranceTestName.includes("GMAT")
-        ? 800
-        : entranceTestName.includes("SAT")
-        ? 1600
-        : entranceTestName.includes("ACT")
-        ? 36
-        : null;
+    const rawEnglishName = app.englishTest || app.user?.englishTest || app.student?.englishTest || app.academicProfile?.englishTest;
+    const rawEnglishScore = app.englishScore || app.user?.englishScore || app.student?.englishScore || app.academicProfile?.englishScore;
+    pushTestScore(rawEnglishName, rawEnglishScore, "english");
 
-    // English Language Exam (IELTS, TOEFL, PTE, Duolingo, etc.)
-    const englishTestNameRaw =
-        app.englishTest ||
-        app.user?.englishTest ||
-        app.academicProfile?.englishTest ||
-        (parsedTests.ielts ? "IELTS" : parsedTests.toefl ? "TOEFL" : parsedTests.pte ? "PTE" : parsedTests.duolingo ? "Duolingo" : app.ieltsScore ? "IELTS" : app.toeflScore ? "TOEFL" : "");
+    // 2. Individual score columns
+    pushTestScore("GRE", app.greScore ?? normalizedParsedTests.GRE, "entrance");
+    pushTestScore("GMAT", app.gmatScore ?? normalizedParsedTests.GMAT, "entrance");
+    pushTestScore("SAT", app.satScore ?? normalizedParsedTests.SAT, "entrance");
+    pushTestScore("ACT", app.actScore ?? normalizedParsedTests.ACT, "entrance");
+    pushTestScore("IELTS", app.ieltsScore ?? normalizedParsedTests.IELTS, "english");
+    pushTestScore("TOEFL", app.toeflScore ?? normalizedParsedTests.TOEFL, "english");
+    pushTestScore("PTE", app.pteScore ?? normalizedParsedTests.PTE, "english");
+    pushTestScore("DUOLINGO", app.duolingoScore ?? normalizedParsedTests.DUOLINGO, "english");
 
-    const englishTestName = englishTestNameRaw ? String(englishTestNameRaw).trim().toUpperCase() : "";
+    // 3. Any remaining entries in parsedTests JSON
+    Object.entries(normalizedParsedTests).forEach(([key, val]) => {
+        const meta = TEST_META[key];
+        pushTestScore(key, val, meta?.category || "entrance");
+    });
 
-    const englishScoreVal =
-        app.englishScore ||
-        app.user?.englishScore ||
-        app.academicProfile?.englishScore ||
-        (englishTestName === "IELTS" ? (parsedTests.ielts || app.ieltsScore) :
-         englishTestName === "TOEFL" ? (parsedTests.toefl || app.toeflScore) :
-         englishTestName === "PTE" ? (parsedTests.pte || app.pteScore) :
-         englishTestName === "DUOLINGO" ? (parsedTests.duolingo || app.duolingoScore) :
-         (parsedTests.ielts || app.ieltsScore || parsedTests.toefl || app.toeflScore || parsedTests.pte || parsedTests.duolingo));
-
-    const englishUnit = englishTestName.includes("IELTS")
-        ? "Band"
-        : englishTestName.includes("TOEFL")
-        ? "/ 120"
-        : englishTestName.includes("PTE")
-        ? "/ 90"
-        : englishTestName.includes("DUOLINGO")
-        ? "/ 160"
-        : "";
+    const hasEntranceScore = dynamicTestScores.some((t) => t.category === "entrance");
+    const hasEnglishScore = dynamicTestScores.some((t) => t.category === "english");
 
     // Undergrad GPA / Aggregate
     const rawGpaVal =
         app.gpa ??
+        app.cgpa ??
         app.academicPercentage ??
         app.percentage ??
         app.user?.gpa ??
         app.user?.academicPercentage ??
-        app.academicProfile?.gpa;
+        app.student?.gpa ??
+        app.academicProfile?.gpa ??
+        app.academicProfile?.cgpa ??
+        app.academicProfile?.percentage;
 
     const gpaNum = Number(rawGpaVal);
     let gpaDisplayStr = "Under Review";
@@ -352,7 +355,12 @@ export default function BankApplicationDetailView({
     }
 
     // Past Academic Backlogs
-    const rawBacklogsVal = app.backlogs ?? app.user?.backlogs ?? app.academicProfile?.backlogs ?? app.pastBacklogs;
+    const rawBacklogsVal =
+        app.backlogs ??
+        app.user?.backlogs ??
+        app.student?.backlogs ??
+        app.academicProfile?.backlogs ??
+        app.pastBacklogs;
     const backlogsNum = rawBacklogsVal !== undefined && rawBacklogsVal !== null && rawBacklogsVal !== "" ? Number(rawBacklogsVal) : 0;
 
     // Existing Debts & Dynamic FOIR calculation
@@ -442,6 +450,53 @@ export default function BankApplicationDetailView({
         } catch {
             return "Recently";
         }
+    };
+
+    const formatNoteContent = (note: any): { badge?: string; text: string } => {
+        const raw = note?.content || note?.text || note?.remark || "";
+        if (typeof raw === "string" && raw.trim().startsWith("{")) {
+            try {
+                const parsed = JSON.parse(raw);
+                const action = String(parsed?.action || note?.type || "").toLowerCase();
+                if (action === "query_raised") {
+                    return {
+                        badge: "Query Raised",
+                        text: parsed?.content || parsed?.message || "Clarification query raised.",
+                    };
+                }
+                if (action === "disbursement_confirmed") {
+                    const amt = parsed?.disbursementAmount
+                        ? `₹${Number(parsed.disbursementAmount).toLocaleString("en-IN")}`
+                        : "";
+                    const utr = parsed?.utrNumber ? ` • UTR: ${parsed.utrNumber}` : "";
+                    return {
+                        badge: "Disbursement Confirmed",
+                        text: `Tranche ${parsed?.trancheNumber || 1}${amt ? ` — ${amt}` : ""}${utr}`,
+                    };
+                }
+                if (parsed?.action) {
+                    const details = parsed?.details || {};
+                    const detailText =
+                        details?.remarks ||
+                        details?.reason ||
+                        (details?.sanctionAmount
+                            ? `Sanctioned ₹${Number(details.sanctionAmount).toLocaleString("en-IN")}${details?.interestRate ? ` @ ${details.interestRate}%` : ""}`
+                            : "") ||
+                        parsed?.content ||
+                        "";
+                    return {
+                        badge: String(parsed.action).replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase()),
+                        text: detailText || "Action recorded.",
+                    };
+                }
+                if (parsed?.summary) {
+                    return { badge: "AI Review", text: String(parsed.summary) };
+                }
+            } catch {
+                // Fall back to raw string if not valid JSON
+            }
+        }
+        return { text: String(raw) };
     };
 
     // Derive clean address, city, state, pincode without hardcoded fake Bangalore/Karnataka fallbacks
@@ -559,20 +614,30 @@ export default function BankApplicationDetailView({
                             </div>
                             <div className="flex items-center gap-2 mt-1 flex-wrap">
                                 {app.lanNumber && (
-                                    <button
-                                        type="button"
-                                        onClick={handleCopyLan}
-                                        title="Copy LAN number"
-                                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-mono font-medium tabular-nums transition cursor-pointer"
-                                    >
-                                        <span className="w-1.5 h-1.5 rounded-full bg-[#6D28D9]" />
-                                        {app.lanNumber}
-                                        {copiedLan ? (
-                                            <Check className="w-3 h-3 text-[#4F46E5]" />
-                                        ) : (
-                                            <Copy className="w-3 h-3 text-slate-400" />
-                                        )}
-                                    </button>
+                                    <div className="inline-flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={handleCopyLan}
+                                            title="Copy LAN number"
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-mono font-medium tabular-nums transition cursor-pointer"
+                                        >
+                                            <span className="w-1.5 h-1.5 rounded-full bg-[#6D28D9]" />
+                                            {app.lanNumber}
+                                            {copiedLan ? (
+                                                <Check className="w-3 h-3 text-[#4F46E5]" />
+                                            ) : (
+                                                <Copy className="w-3 h-3 text-slate-400" />
+                                            )}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={onOpenLanModal}
+                                            title="Update LAN number"
+                                            className="px-2 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 text-[#5B21B6] border border-purple-200 text-[11px] font-semibold transition cursor-pointer"
+                                        >
+                                            Update LAN
+                                        </button>
+                                    </div>
                                 )}
                                 <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#F8F7FF] border border-[#E9E4FF] text-[#5B21B6] text-[11px] font-semibold tabular-nums">
                                     ₹{(app.amount || 0).toLocaleString("en-IN")} • {securityLabel} • {app.country || "International"}
@@ -981,56 +1046,49 @@ export default function BankApplicationDetailView({
                                 Standardized Entrance & English Scores
                             </h3>
                             <div className="grid grid-cols-2 gap-3 text-xs">
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                                        {entranceTestName ? `${entranceTestName} Score` : "Entrance Exam (GRE / GMAT)"}
-                                    </span>
-                                    {entranceScoreVal ? (
-                                        <>
-                                            <span className="text-xl font-black text-slate-900 font-mono block">
-                                                {entranceScoreVal}{" "}
-                                                {entranceMax && <span className="text-xs font-medium text-slate-500">/ {entranceMax}</span>}
-                                            </span>
-                                            <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-indigo-200 mt-1 inline-block">
-                                                Verified Score
-                                            </span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <span className="text-sm font-bold text-slate-500 font-mono block">
-                                                Not Taken / Waived
-                                            </span>
-                                            <span className="text-[10px] font-medium text-slate-400 mt-1 block">
-                                                No GRE / GMAT required
-                                            </span>
-                                        </>
-                                    )}
-                                </div>
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                                        {englishTestName ? `${englishTestName} Score` : "English Proficiency (IELTS / TOEFL)"}
-                                    </span>
-                                    {englishScoreVal ? (
-                                        <>
-                                            <span className="text-xl font-black text-slate-900 font-mono block">
-                                                {englishScoreVal}{" "}
-                                                {englishUnit && <span className="text-xs font-medium text-slate-500">{englishUnit}</span>}
-                                            </span>
-                                            <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-indigo-200 mt-1 inline-block">
-                                                Verified Proficiency
-                                            </span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <span className="text-sm font-bold text-slate-500 font-mono block">
-                                                Waived / English Medium
-                                            </span>
-                                            <span className="text-[10px] font-medium text-slate-400 mt-1 block">
-                                                Medium of Instruction: English
-                                            </span>
-                                        </>
-                                    )}
-                                </div>
+                                {dynamicTestScores.map((test) => (
+                                    <div key={test.name} className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
+                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                                            {test.name} Score
+                                        </span>
+                                        <span className="text-xl font-black text-slate-900 font-mono block">
+                                            {test.score}{" "}
+                                            {test.max && <span className="text-xs font-medium text-slate-500">/ {test.max}</span>}
+                                            {!test.max && test.unit && <span className="text-xs font-medium text-slate-500">{test.unit}</span>}
+                                        </span>
+                                        <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-indigo-200 mt-1 inline-block">
+                                            {test.category === "english" ? "Verified Proficiency" : "Verified Score"}
+                                        </span>
+                                    </div>
+                                ))}
+
+                                {!hasEntranceScore && (
+                                    <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
+                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                                            Entrance Exam (GRE / GMAT)
+                                        </span>
+                                        <span className="text-sm font-bold text-slate-500 font-mono block">
+                                            Not Taken / Waived
+                                        </span>
+                                        <span className="text-[10px] font-medium text-slate-400 mt-1 block">
+                                            No entrance score submitted
+                                        </span>
+                                    </div>
+                                )}
+
+                                {!hasEnglishScore && (
+                                    <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
+                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                                            English Proficiency (IELTS / TOEFL)
+                                        </span>
+                                        <span className="text-sm font-bold text-slate-500 font-mono block">
+                                            Waived / English Medium
+                                        </span>
+                                        <span className="text-[10px] font-medium text-slate-400 mt-1 block">
+                                            Medium of Instruction: English
+                                        </span>
+                                    </div>
+                                )}
                                 <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
                                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Undergrad GPA / Aggregate</span>
                                     <span className="text-xl font-black text-slate-900 font-mono block">
@@ -1215,27 +1273,6 @@ export default function BankApplicationDetailView({
                                         Request Missing Docs from Staff
                                     </Link>
                                 )}
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                    {[
-                                        { id: "all", label: "All Files" },
-                                        { id: "kyc", label: "KYC & Identity" },
-                                        { id: "academic", label: "Academic" },
-                                        { id: "financial", label: "Financial / ITR" },
-                                    ].map((flt) => (
-                                        <button
-                                            key={flt.id}
-                                            type="button"
-                                            onClick={() => setDocFilter(flt.id as any)}
-                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                                                docFilter === flt.id
-                                                    ? "bg-[#F3F0FF] text-[#5B21B6] border border-[#E9E4FF]"
-                                                    : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
-                                            }`}
-                                        >
-                                            {flt.label}
-                                        </button>
-                                    ))}
-                                </div>
                             </div>
                         </div>
 
@@ -1272,19 +1309,6 @@ export default function BankApplicationDetailView({
                                         </div>
                                     ))}
                                 </div>
-                                {uploadedDocs.length > 0 && (
-                                    <p className="text-xs text-slate-500 text-center pt-1">
-                                        No documents match the selected <strong className="text-slate-700">{docFilter}</strong> filter. Switch to{" "}
-                                        <button
-                                            type="button"
-                                            onClick={() => setDocFilter("all")}
-                                            className="text-[#5B21B6] font-semibold underline cursor-pointer"
-                                        >
-                                            All Files
-                                        </button>{" "}
-                                        to inspect uploaded documents.
-                                    </p>
-                                )}
                             </div>
                         ) : (() => {
                             const safeIdx = Math.min(selectedDocIdx, filteredDocs.length - 1);
@@ -1541,32 +1565,59 @@ export default function BankApplicationDetailView({
                             )}
 
                             {/* Remarks Feed */}
-                            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                    <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
-                                        <span className="material-symbols-outlined text-base">forum</span>
-                                    </span>
-                                    Internal Underwriting Notes & History ({remarks.length})
-                                </h3>
+                            {(() => {
+                                const nonQueryRemarks = remarks.filter((r: any) => {
+                                    if (String(r?.type || "").toLowerCase() === "query_raised") return false;
+                                    const raw = r?.content || r?.text || r?.remark || "";
+                                    if (typeof raw === "string" && raw.trim().startsWith("{")) {
+                                        try {
+                                            const parsed = JSON.parse(raw);
+                                            if (String(parsed?.action || "").toLowerCase() === "query_raised") return false;
+                                        } catch {
+                                            // ignore invalid JSON
+                                        }
+                                    }
+                                    return true;
+                                });
+                                return (
+                                    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
+                                            <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
+                                                <span className="material-symbols-outlined text-base">forum</span>
+                                            </span>
+                                            Internal Underwriting Notes & History ({nonQueryRemarks.length})
+                                        </h3>
 
-                                {remarks.length === 0 ? (
-                                    <div className="py-8 text-center text-xs text-slate-400">
-                                        No internal remarks logged yet. Use the form on the right to add notes for this case.
-                                    </div>
-                                ) : (
-                                    <div className="space-y-3">
-                                        {remarks.map((r: any, idx: number) => (
-                                            <div key={r.id || idx} className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 space-y-1 text-xs">
-                                                <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                                                    <span className="font-bold text-slate-700">{r.authorName || r.author || r.userName || "Bank Officer"}</span>
-                                                    <span>{formatNoteTimestamp(r.createdAt)}</span>
-                                                </div>
-                                                <p className="text-slate-800 font-medium whitespace-pre-wrap">{r.content || r.text || r.remark}</p>
+                                        {nonQueryRemarks.length === 0 ? (
+                                            <div className="py-8 text-center text-xs text-slate-400">
+                                                No internal remarks logged yet. Use the form on the right to add notes for this case.
                                             </div>
-                                        ))}
+                                        ) : (
+                                            <div className="space-y-3">
+                                                {nonQueryRemarks.map((r: any, idx: number) => {
+                                                    const formatted = formatNoteContent(r);
+                                                    return (
+                                                        <div key={r.id || idx} className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 space-y-1.5 text-xs">
+                                                            <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium gap-2">
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="font-bold text-slate-700">{r.authorName || r.author || r.userName || "Bank Officer"}</span>
+                                                                    {formatted.badge && (
+                                                                        <span className="px-2 py-0.5 rounded-full bg-purple-100 text-[#5B21B6] text-[10px] font-semibold">
+                                                                            {formatted.badge}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <span>{formatNoteTimestamp(r.createdAt)}</span>
+                                                            </div>
+                                                            <p className="text-slate-800 font-medium whitespace-pre-wrap">{formatted.text}</p>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
                                     </div>
-                                )}
-                            </div>
+                                );
+                            })()}
                         </div>
 
                         {/* Add Remark Form */}
@@ -1597,66 +1648,6 @@ export default function BankApplicationDetailView({
                     </div>
                 )}
             </div>
-
-            {/* Persistent Application Notes Card (always accessible on any tab in Profile or Review view) */}
-            {activeTab !== "remarks" && onAddRemark && (
-                <section className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                        <div className="flex items-center gap-2.5">
-                            <span className="w-7 h-7 rounded-lg bg-[#F3F0FF] text-[#5B21B6] flex items-center justify-center border border-[#E9E4FF]">
-                                <MessageSquare className="w-4 h-4" />
-                            </span>
-                            <div>
-                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                                    Bank Application Notes ({remarks.length})
-                                </h3>
-                                <p className="text-[11px] text-slate-500">
-                                    Record internal points, observations, or follow-up items for this application.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                        <div className="lg:col-span-2 space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                            {remarks.length === 0 ? (
-                                <div className="py-6 text-center text-xs text-slate-400 bg-slate-50/70 rounded-xl border border-dashed border-slate-200">
-                                    No notes recorded for this application yet. Add your first note on the right.
-                                </div>
-                            ) : (
-                                remarks.map((r: any, idx: number) => (
-                                    <div key={r.id || idx} className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 space-y-1 text-xs">
-                                        <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                                            <span className="font-bold text-slate-700">
-                                                {r.authorName || r.author || r.userName || "Bank Officer"}
-                                            </span>
-                                            <span>{formatNoteTimestamp(r.createdAt)}</span>
-                                        </div>
-                                        <p className="text-slate-800 font-medium whitespace-pre-wrap">{r.content || r.text || r.remark}</p>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-
-                        <form onSubmit={handleRemarkSubmit} className="space-y-2.5">
-                            <textarea
-                                value={newRemarkText}
-                                onChange={(e) => setNewRemarkText(e.target.value)}
-                                placeholder="Write points to note about this application..."
-                                rows={3}
-                                className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#5B21B6] focus:border-transparent resize-none bg-[#F8FAFC]"
-                            />
-                            <button
-                                type="submit"
-                                disabled={submittingRemark || !newRemarkText.trim()}
-                                className="w-full py-2 bg-[#5B21B6] hover:bg-[#4C1D95] disabled:opacity-50 text-white rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-xs"
-                            >
-                                {submittingRemark ? "Saving Note..." : "Add Note"}
-                            </button>
-                        </form>
-                    </div>
-                </section>
-            )}
             </div>
         </div>
     );

@@ -37,13 +37,42 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   async handleConnection(client: Socket) {
     try {
-      let token = client.handshake.auth.token || client.handshake.headers['authorization']?.split(' ')[1];
+      const isJwtFormat = (val: unknown): val is string =>
+        typeof val === 'string' && val.trim().split('.').length === 3;
+
+      const rawAuthToken = client.handshake.auth?.token;
+      const rawHeaderToken = client.handshake.headers['authorization']?.split(' ')[1];
+      let token: string | undefined = isJwtFormat(rawAuthToken)
+        ? rawAuthToken.trim()
+        : isJwtFormat(rawHeaderToken)
+          ? rawHeaderToken.trim()
+          : undefined;
+
       if (!token && client.handshake.headers.cookie) {
-        const rawCookies = client.handshake.headers.cookie.split(';');
-        for (const c of rawCookies) {
-          const [k, v] = c.trim().split('=');
-          if (['bankAccessToken', 'staffAccessToken', 'adminAccessToken', 'itAccessToken', 'agentAccessToken', 'accessToken', 'token'].includes(k)) {
-            token = decodeURIComponent(v || '');
+        const cookieMap = new Map<string, string>();
+        for (const c of client.handshake.headers.cookie.split(';')) {
+          const eqIdx = c.indexOf('=');
+          if (eqIdx === -1) continue;
+          const k = c.slice(0, eqIdx).trim();
+          const v = decodeURIComponent(c.slice(eqIdx + 1).trim());
+          if (k && isJwtFormat(v)) {
+            cookieMap.set(k, v);
+          }
+        }
+        const priorityKeys = [
+          'adminAccessToken',
+          'superAdminAccessToken',
+          'staffAccessToken',
+          'bankAccessToken',
+          'itAccessToken',
+          'agentAccessToken',
+          'accessToken',
+          'token',
+        ];
+        for (const key of priorityKeys) {
+          const candidate = cookieMap.get(key);
+          if (candidate) {
+            token = candidate;
             break;
           }
         }

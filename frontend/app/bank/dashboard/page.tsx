@@ -58,61 +58,36 @@ const QuickAction = ({ icon, label, sublabel, bgColor, iconColor, onClick }: any
     </button>
 );
 
-const StatMiniCard = ({ label, value, subtext, trendType, trendLabel, icon, bgColor, iconColor, delay = 0 }: any) => {
-    let dotColor = "bg-gray-400 shadow-[0_0_8px_#9ca3af]";
-    let sparklineColor = "#9ca3af";
-    if (trendType === "up") {
-        dotColor = "bg-emerald-500 shadow-[0_0_8px_#10b981]";
-        sparklineColor = "#10b981";
-    } else if (trendType === "down") {
-        dotColor = "bg-rose-500 shadow-[0_0_8px_#f43f5e]";
-        sparklineColor = "#f43f5e";
-    } else if (trendType === "neutral" || trendType === "info") {
-        dotColor = "bg-purple-500 shadow-[0_0_8px_#a855f7]";
-        sparklineColor = "#a855f7";
-    }
+const StatMiniCard = ({ label, value, subtext, badgeText, badgeTone = "neutral", icon, bgColor, iconColor, delay = 0 }: any) => {
+    const badgeStyles =
+        badgeTone === "brand"
+            ? "bg-[#FBEAEA] text-[#9D1D27] border-[#F3D1D4]"
+            : badgeTone === "warning"
+            ? "bg-amber-50 text-amber-800 border-amber-200"
+            : "bg-slate-100 text-[#64748B] border-slate-200/80";
 
     return (
         <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay, duration: 0.8, ease: [0.23, 1, 0.32, 1] }}
-            className="glass-card stat-card-gradient p-5 rounded-2xl relative overflow-hidden group flex flex-col justify-between h-full"
+            transition={{ delay, duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
+            className="bg-white border border-[#E2E8F0] rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between h-full"
         >
-            <div className="flex justify-between items-center relative z-10 mb-4">
-                <div className="flex items-center gap-2">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all group-hover:scale-110 duration-500 ${bgColor || 'bg-[#6605c7]/10'} shadow-sm`}>
-                        <span className={`material-symbols-outlined text-base ${iconColor || 'text-[#6605c7]'}`}>{icon}</span>
-                    </div>
-                    <p className="text-gray-500 text-[9px] font-black uppercase tracking-[0.2em]">{label}</p>
+            <div className="flex justify-between items-center mb-3">
+                <p className="text-[#64748B] text-xs font-medium">{label}</p>
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${bgColor || 'bg-slate-100'}`}>
+                    <span className={`material-symbols-outlined text-[17px] ${iconColor || 'text-[#64748B]'}`}>{icon}</span>
                 </div>
-                {trendLabel && trendType !== "none" && (
-                    <div className="flex items-center gap-1.5" title={trendLabel}>
-                        <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${dotColor}`} />
-                    </div>
-                )}
             </div>
 
-            <div className="flex items-end justify-between relative z-10">
-                <div>
-                    <div className="text-2xl font-black font-mono text-gray-900 leading-none tracking-tight">
-                        {value}
-                    </div>
-                    <div className="text-[9.5px] font-bold text-gray-400 uppercase tracking-widest mt-2">{subtext}</div>
+            <div>
+                <div className="text-2xl font-semibold text-[#0F172A] tabular-nums tracking-[-0.02em] leading-tight">
+                    {value}
                 </div>
-
-                {/* Micro Sparkline */}
-                <div className="w-14 h-6 opacity-70 group-hover:opacity-100 transition-opacity duration-300">
-                    <svg viewBox="0 0 60 20" className="w-full h-full overflow-visible">
-                        <path
-                            d={trendType === "up" ? "M0,20 Q15,20 25,10 T40,5 T60,0" : trendType === "down" ? "M0,0 Q15,0 25,10 T40,15 T60,20" : "M0,15 Q15,5 30,15 T60,15"}
-                            fill="none"
-                            stroke={sparklineColor}
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            className="drop-shadow-sm"
-                        />
-                    </svg>
+                <div className="mt-3 flex items-center">
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-medium border tabular-nums ${badgeStyles}`}>
+                        {badgeText || subtext}
+                    </span>
                 </div>
             </div>
         </motion.div>
@@ -368,106 +343,79 @@ export default function BankDashboard() {
     const statusDistribution = useMemo(() => {
         if (!stats?.statusStats) return null;
 
-        const labels = Object.keys(stats.statusStats).map(s => s.charAt(0).toUpperCase() + s.slice(1));
-        const data = Object.values(stats.statusStats);
+        const entries = Object.entries(stats.statusStats);
+        const labels = entries.map(([s]) =>
+            s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+        );
+        const data = entries.map(([, v]) => v);
+        const palette = entries.map(([s], idx) => {
+            const key = s.toLowerCase();
+            if (key.includes("query")) return "#D97706"; // muted amber for query raised
+            if (key.includes("reject")) return "#6E141B"; // deep maroon
+            if (key.includes("sanction") || key.includes("approv") || key.includes("disburs")) return "#9D1D27"; // primary maroon
+            if (key.includes("log") || key.includes("review")) return "#475569"; // slate
+            const fallbackPalette = ["#9D1D27", "#64748B", "#D98A90", "#94A3B8", "#CBD5E1"];
+            return fallbackPalette[idx % fallbackPalette.length];
+        });
 
         return {
             labels,
             datasets: [{
                 data,
-                backgroundColor: [
-                    '#10b981', // emerald
-                    '#f59e0b', // amber
-                    '#ef4444', // rose
-                    '#6605c7', // primary
-                    '#3b82f6', // info
-                ],
-                hoverBackgroundColor: [
-                    '#059669',
-                    '#d97706',
-                    '#dc2626',
-                    '#4a0394',
-                    '#2563eb',
-                ],
-                borderWidth: 0,
-                hoverOffset: 20
+                backgroundColor: palette,
+                hoverBackgroundColor: palette,
+                borderWidth: 2,
+                borderColor: "#FFFFFF",
+                hoverOffset: 6
             }]
         };
     }, [stats]);
+
+    const disbursementTrendRange = useMemo(() => {
+        const labels = portfolio?.disbursementTrend?.length
+            ? portfolio.disbursementTrend.map((t: any) => t.month)
+            : ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        return `${labels[0]} to ${labels[labels.length - 1]}`;
+    }, [portfolio]);
 
     const disbursementData = useMemo(() => {
         const hasData = portfolio?.disbursementTrend?.some((t: any) => t.amount > 0);
         const chartDataValues = hasData
             ? portfolio.disbursementTrend.map((t: any) => t.amount)
-            : [0.45, 0.52, 0.60, 0.48, 0.75, 0.90];
-        const chartLabels = portfolio?.disbursementTrend
+            : [0, 0, 0, 0, 0, 0];
+        const chartLabels = portfolio?.disbursementTrend?.length
             ? portfolio.disbursementTrend.map((t: any) => t.month)
-            : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+            : ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
         return {
             labels: chartLabels,
             datasets: [{
-                label: 'Capital Flow (₹ Cr)',
+                label: 'Capital flow (₹ Cr)',
                 data: chartDataValues,
-                borderColor: '#6605c7',
+                borderColor: '#9D1D27',
                 backgroundColor: (context: any) => {
                     const chart = context.chart;
                     const { ctx, chartArea } = chart;
-                    if (!chartArea) return 'rgba(102, 5, 199, 0.03)';
+                    if (!chartArea) return 'rgba(157, 29, 39, 0.04)';
                     const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
-                    gradient.addColorStop(0, 'rgba(102, 5, 199, 0.01)');
-                    gradient.addColorStop(1, 'rgba(102, 5, 199, 0.08)');
+                    gradient.addColorStop(0, 'rgba(157, 29, 39, 0.0)');
+                    gradient.addColorStop(1, 'rgba(157, 29, 39, 0.12)');
                     return gradient;
                 },
-                tension: 0.4,
+                tension: 0.35,
                 fill: true,
-                pointRadius: 0,
-                pointHoverRadius: 8,
-                pointHoverBackgroundColor: '#6605c7',
-                pointHoverBorderColor: '#fff',
-                pointHoverBorderWidth: 4,
-                borderWidth: 4,
+                pointRadius: 3,
+                pointBackgroundColor: '#9D1D27',
+                pointBorderColor: '#FFFFFF',
+                pointBorderWidth: 1.5,
+                pointHoverRadius: 6,
+                pointHoverBackgroundColor: '#6E141B',
+                pointHoverBorderColor: '#FFFFFF',
+                pointHoverBorderWidth: 2,
+                borderWidth: 2.5,
             }]
         };
     }, [portfolio]);
-
-    const funnelStats = useMemo(() => {
-        if (!stats?.statusStats) {
-            return [
-                { stage: "Created", count: 15, pct: 100, color: "bg-blue-500", icon: "bolt" },
-                { stage: "Submitted", count: 12, pct: 85, color: "bg-blue-600", icon: "send" },
-                { stage: "Documents", count: 10, pct: 75, color: "bg-purple-500", icon: "verified" },
-                { stage: "Submit to Bank", count: 9, pct: 68, color: "bg-purple-600", icon: "account_balance" },
-                { stage: "Credit Check", count: 8, pct: 60, color: "bg-indigo-500", icon: "credit_score" },
-                { stage: "Review", count: 6, pct: 45, color: "bg-[#6605c7]", icon: "rate_review" },
-                { stage: "Sanction", count: 5, pct: 38, color: "bg-teal-500", icon: "assignment_turned_in" },
-                { stage: "Disbursed", count: 4, pct: 30, color: "bg-emerald-500", icon: "payments" }
-            ];
-        }
-
-        const s = stats.statusStats;
-        const total = (s.pending || 0) + (s.submitted || 0) + (s.processing || 0) + (s.approved || 0) + (s.disbursed || 0) + (s.under_bank_review || 0);
-        const max = total || 1;
-        const created = total;
-        const submitted = (s.submitted || 0) + (s.processing || 0) + (s.approved || 0) + (s.disbursed || 0) + (s.under_bank_review || 0);
-        const documents = (s.processing || 0) + (s.approved || 0) + (s.disbursed || 0) + (s.under_bank_review || 0);
-        const submitToBank = (s.processing || 0) + (s.approved || 0) + (s.disbursed || 0) + (s.under_bank_review || 0);
-        const creditCheck = (s.under_bank_review || 0) + (s.approved || 0) + (s.disbursed || 0);
-        const review = (s.under_bank_review || 0) + (s.approved || 0) + (s.disbursed || 0);
-        const sanction = (s.approved || 0) + (s.disbursed || 0);
-        const disbursed = s.disbursed || 0;
-
-        return [
-            { stage: "Created", count: created, pct: 100, color: "bg-blue-500", icon: "bolt" },
-            { stage: "Submitted", count: submitted, pct: Math.round((submitted / max) * 100), color: "bg-blue-600", icon: "send" },
-            { stage: "Documents", count: documents, pct: Math.round((documents / max) * 100), color: "bg-purple-500", icon: "verified" },
-            { stage: "Submit to Bank", count: submitToBank, pct: Math.round((submitToBank / max) * 100), color: "bg-purple-600", icon: "account_balance" },
-            { stage: "Credit Check", count: creditCheck, pct: Math.round((creditCheck / max) * 100), color: "bg-indigo-500", icon: "credit_score" },
-            { stage: "Review", count: review, pct: Math.round((review / max) * 100), color: "bg-[#6605c7]", icon: "rate_review" },
-            { stage: "Sanction", count: sanction, pct: Math.round((sanction / max) * 100), color: "bg-teal-500", icon: "assignment_turned_in" },
-            { stage: "Disbursed", count: disbursed, pct: Math.round((disbursed / max) * 100), color: "bg-emerald-500", icon: "payments" }
-        ];
-    }, [stats]);
 
     const statusColors: Record<string, string> = {
         pending: "bg-amber-50 text-amber-600 border-amber-100 shadow-[0_0_8px_rgba(245,158,11,0.1)]",
@@ -552,108 +500,68 @@ export default function BankDashboard() {
             </AnimatePresence> */}
 
             {/* Header / Greet Section */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-8">
-                <div className="space-y-4">
-                    {/* <motion.div
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        className="inline-flex items-center gap-3 px-4 py-2 bg-white/50 backdrop-blur-xl rounded-full border border-[#6605c7]/10 shadow-sm"
-                    >
-                        <div className="w-2 h-2 rounded-full bg-[#6605c7] animate-pulse shadow-[0_0_8px_#6605c7]" />
-                        <span className="text-[10px] font-black text-[#6605c7] uppercase tracking-[0.2em]">Overview Dashboard</span>
-                    </motion.div> */}
-                    <h2 className="text-3xl lg:text-4xl font-black font-display text-gray-900 tracking-tighter leading-none">
-                        Portfolio <span className="text-[#6605c7]">Overview</span>
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
+                <div>
+                    <h2 className="text-2xl lg:text-3xl font-semibold text-[#0F172A] tracking-tight leading-tight">
+                        Portfolio Overview
                     </h2>
-                </div>
-
-                <div className="flex flex-wrap gap-4 items-center relative">
-
-                    {/* <motion.button
-                        whileHover={{ y: -2 }}
-                        onClick={() => {
-                            const content = document.querySelector('.admin-table')?.parentElement?.innerText || 'Dashboard Data';
-                            const element = document.createElement("a");
-                            const file = new Blob([content], { type: 'text/plain' });
-                            element.href = URL.createObjectURL(file);
-                            element.download = `bank-matrix-audit-${format(new Date(), 'yyyy-MM-dd')}.txt`;
-                            document.body.appendChild(element);
-                            element.click();
-                            document.body.removeChild(element);
-                        }}
-                        className="px-6 py-4 rounded-[1.5rem] bg-white/80 border border-black/10 hover:border-black/20 flex items-center gap-3 text-[10px] font-black uppercase tracking-[0.2em] text-[#111111] hover:bg-white transition-all shadow-sm group"
-                    >
-                        <span className="material-symbols-outlined text-xl group-hover:scale-125 transition-transform">database</span>
-                        Extract Matrix
-                    </motion.button> */}
-                    <motion.button
-                        whileHover={{ y: -2, scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => router.push('/bank/applications')}
-                        className="px-8 py-4 rounded-[1.5rem] bg-[#111111] hover:bg-black text-white border border-white/10 flex items-center gap-3 text-[10px] font-black uppercase tracking-[0.2em] shadow-md hover:shadow-lg transition-all group"
-                    >
-                        <span className="material-symbols-outlined text-xl group-hover:rotate-90 transition-transform duration-500">add_circle</span>
-                        Initialize Pulse
-                    </motion.button>
+                    <p className="text-xs text-[#64748B] mt-1">
+                        Real-time lending pipeline, sanctions, and SLA overview
+                    </p>
                 </div>
             </div>
 
             {/* Performance Matrix */}
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 <StatMiniCard
-                    label="Incoming Queue"
+                    label="Incoming queue"
                     value={incomingVal ? `₹${(incomingVal / 100000).toFixed(0)}L` : "₹0L"}
-                    subtext={incomingCount === 1 ? "1 pending file" : `${incomingCount} files pending`}
-                    trendType="info"
-                    trendLabel="In Queue"
+                    badgeText={incomingCount === 1 ? "1 pending file" : `${incomingCount} files pending`}
+                    badgeTone="neutral"
                     icon="download"
-                    iconColor="text-amber-600"
-                    bgColor="bg-amber-50"
-                    delay={0.1}
+                    iconColor="text-[#64748B]"
+                    bgColor="bg-slate-100"
+                    delay={0.05}
                 />
                 <StatMiniCard
-                    label="Logged Files"
+                    label="Logged files"
                     value={loggedVal ? `₹${(loggedVal / 10000000).toFixed(2)} Cr` : "₹0.00 Cr"}
-                    subtext={loggedCount === 1 ? "1 file active" : `${loggedCount} files active`}
-                    trendType="neutral"
-                    trendLabel="Active"
+                    badgeText={loggedCount === 1 ? "1 active file" : `${loggedCount} active files`}
+                    badgeTone="brand"
                     icon="assignment"
-                    iconColor="text-blue-600"
-                    bgColor="bg-blue-50"
-                    delay={0.2}
+                    iconColor="text-[#9D1D27]"
+                    bgColor="bg-[#FBEAEA]"
+                    delay={0.1}
                 />
                 <StatMiniCard
                     label="Sanctioned"
                     value={sanctionedVal ? `₹${(sanctionedVal / 10000000).toFixed(2)} Cr` : "₹0.00 Cr"}
-                    subtext={sanctionedCount === 1 ? "1 file approved" : `${sanctionedCount} files approved`}
-                    trendType="up"
-                    trendLabel="Approved"
+                    badgeText={sanctionedCount === 1 ? "1 file approved" : `${sanctionedCount} files approved`}
+                    badgeTone="brand"
                     icon="verified"
-                    iconColor="text-emerald-600"
-                    bgColor="bg-emerald-50"
-                    delay={0.3}
+                    iconColor="text-[#9D1D27]"
+                    bgColor="bg-[#FBEAEA]"
+                    delay={0.15}
                 />
                 <StatMiniCard
                     label="Average TAT"
                     value={avgTAT !== null ? `${avgTAT} Days` : "—"}
-                    subtext={avgTAT !== null ? "vs target 5.0 days" : "No completed files"}
-                    trendType={avgTAT !== null ? (avgTAT <= 5.0 ? "up" : "down") : "none"}
-                    trendLabel={avgTAT !== null ? (avgTAT <= 5.0 ? "SLA Met" : "SLA Breach") : ""}
+                    badgeText={avgTAT !== null ? (avgTAT <= 5.0 ? "SLA met (target 5.0d)" : "Above 5.0d target") : "No completed files"}
+                    badgeTone={avgTAT !== null && avgTAT > 5.0 ? "warning" : "neutral"}
                     icon="schedule"
-                    iconColor="text-indigo-600"
-                    bgColor="bg-indigo-50"
-                    delay={0.4}
+                    iconColor="text-[#64748B]"
+                    bgColor="bg-slate-100"
+                    delay={0.2}
                 />
                 <StatMiniCard
-                    label="Pipeline Value"
+                    label="Pipeline value"
                     value={pipelineVal ? `₹${(pipelineVal / 10000000).toFixed(2)} Cr` : "₹0.00 Cr"}
-                    subtext={`${applications.filter(a => a.status !== "approved" && a.status !== "disbursed" && a.status !== "rejected").length} active files`}
-                    trendType="none"
-                    trendLabel=""
+                    badgeText={`${applications.filter(a => a.status !== "approved" && a.status !== "sanctioned" && a.status !== "disbursed" && a.status !== "disbursement_confirmed" && a.status !== "rejected").length} active files`}
+                    badgeTone="neutral"
                     icon="account_balance_wallet"
-                    iconColor="text-[#6605c7]"
-                    bgColor="bg-[#6605c7]/5"
-                    delay={0.5}
+                    iconColor="text-[#9D1D27]"
+                    bgColor="bg-[#FBEAEA]"
+                    delay={0.25}
                 />
             </div>
 
@@ -661,30 +569,30 @@ export default function BankDashboard() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 {/* Capital Flow Visual */}
                 <motion.div
-                    initial={{ opacity: 0, y: 30 }}
+                    initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 }}
-                    className="lg:col-span-8 glass-card p-6 rounded-3xl border-[#6605c7]/10 bg-white/70 relative overflow-hidden group shadow-xl shadow-purple-900/[0.02]"
+                    transition={{ delay: 0.25 }}
+                    className="lg:col-span-8 bg-white p-6 rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] relative overflow-hidden"
                 >
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4 relative z-10">
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
                         <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-[#6605c7]/5 flex items-center justify-center text-[#6605c7]">
+                            <div className="w-9 h-9 rounded-lg bg-[#FBEAEA] flex items-center justify-center text-[#9D1D27]">
                                 <span className="material-symbols-outlined text-lg">monitoring</span>
                             </div>
                             <div>
-                                <h3 className="text-base font-black font-display text-gray-900 tracking-tight">Disbursement Pulse</h3>
-                                <p className="text-[9px] font-bold text-gray-400 uppercase tracking-[0.25em] mt-0.5">Capital Flow — Jan to Jun</p>
+                                <h3 className="text-base font-semibold text-[#0F172A] tracking-tight">Disbursement Pulse</h3>
+                                <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">Capital flow — {disbursementTrendRange}</p>
                             </div>
                         </div>
-                        <div className="flex gap-1.5 p-1 bg-gray-50 rounded-xl border border-gray-100">
+                        <div className="flex gap-1 p-1 bg-slate-100 rounded-lg border border-[#E2E8F0]">
                             {['Real-time', 'Quarterly'].map((mode) => (
-                                <button key={mode} className={`px-3 py-1.5 rounded-lg text-[8.5px] font-black uppercase tracking-widest transition-all ${mode === 'Real-time' ? 'bg-[#6605c7] text-white shadow' : 'text-gray-400 hover:text-gray-900'}`}>
+                                <button key={mode} className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${mode === 'Real-time' ? 'bg-[#9D1D27] text-white shadow-2xs' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
                                     {mode}
                                 </button>
                             ))}
                         </div>
                     </div>
-                    <div className="h-[200px] relative z-10">
+                    <div className="h-[220px]">
                         <Line
                             data={disbursementData}
                             options={{
@@ -693,13 +601,13 @@ export default function BankDashboard() {
                                 plugins: {
                                     legend: { display: false },
                                     tooltip: {
-                                        backgroundColor: 'rgba(255, 255, 255, 0.98)',
-                                        titleColor: '#111',
-                                        bodyColor: '#6605c7',
-                                        padding: 12,
-                                        cornerRadius: 12,
+                                        backgroundColor: '#FFFFFF',
+                                        titleColor: '#0F172A',
+                                        bodyColor: '#9D1D27',
+                                        padding: 10,
+                                        cornerRadius: 8,
                                         displayColors: false,
-                                        borderColor: 'rgba(102, 5, 199, 0.15)',
+                                        borderColor: '#E2E8F0',
                                         borderWidth: 1,
                                         titleFont: { weight: 'bold', size: 11 },
                                         bodyFont: { weight: 'bold', size: 13 },
@@ -709,14 +617,14 @@ export default function BankDashboard() {
                                 scales: {
                                     y: {
                                         border: { display: false },
-                                        grid: { color: 'rgba(0,0,0,0.06)' },
-                                        ticks: { font: { weight: 'bold', size: 11 }, color: '#666', padding: 6 },
+                                        grid: { color: '#F1F5F9' },
+                                        ticks: { font: { weight: 'normal', size: 11 }, color: '#64748B', padding: 6 },
                                         beginAtZero: true
                                     },
                                     x: {
                                         border: { display: false },
                                         grid: { display: false },
-                                        ticks: { font: { weight: 'bold', size: 11 }, color: '#666', padding: 4 }
+                                        ticks: { font: { weight: 'normal', size: 11 }, color: '#64748B', padding: 4 }
                                     }
                                 }
                             }}
@@ -726,19 +634,19 @@ export default function BankDashboard() {
 
                 {/* Status Matrix */}
                 <motion.div
-                    initial={{ opacity: 0, y: 30 }}
+                    initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.6 }}
-                    className="lg:col-span-4 glass-card p-6 rounded-3xl border-[#6605c7]/10 bg-white/70 flex flex-col shadow-xl shadow-purple-900/[0.02]"
+                    transition={{ delay: 0.3 }}
+                    className="lg:col-span-4 bg-white p-6 rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col"
                 >
-                    <h3 className="text-sm font-black font-display text-gray-900 mb-3 text-center uppercase tracking-widest">Application Status</h3>
-                    <div className="relative flex items-center justify-center mb-4" style={{ height: 160 }}>
+                    <h3 className="text-sm font-semibold text-[#0F172A] mb-4">Application Status</h3>
+                    <div className="relative flex items-center justify-center mb-5" style={{ height: 156 }}>
                         {statusDistribution && (
-                            <div className="w-full max-w-[160px]">
+                            <div className="w-full max-w-[156px]">
                                 <Doughnut
                                     data={statusDistribution}
                                     options={{
-                                        cutout: '78%',
+                                        cutout: '83%',
                                         plugins: { legend: { display: false } },
                                         animation: { animateScale: true, animateRotate: true }
                                     }}
@@ -746,85 +654,45 @@ export default function BankDashboard() {
                             </div>
                         )}
                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                            <span className="text-3xl font-black font-display text-gray-900 tracking-tighter leading-none">{stats?.total || 0}</span>
-                            <span className="text-[8px] font-black uppercase tracking-[0.2em] text-gray-400 mt-1">Total</span>
+                            <span className="text-2xl font-semibold text-[#0F172A] tabular-nums tracking-tight leading-none">{stats?.total || 0}</span>
+                            <span className="text-[11px] font-medium text-[#64748B] mt-1">Total</span>
                         </div>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                         {statusDistribution?.labels?.map((label, i) => (
-                            <div key={label} className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-gray-50/60 border border-gray-100/60">
-                                <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: statusDistribution?.datasets?.[0]?.backgroundColor?.[i] }} />
-                                <p className="text-[9px] font-black uppercase tracking-wider text-gray-500 flex-1 truncate">{label}</p>
-                                <p className="text-[11px] font-black text-gray-900">{String(statusDistribution?.datasets?.[0]?.data?.[i] ?? 0)}</p>
+                            <div key={label} className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]/80">
+                                <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: statusDistribution?.datasets?.[0]?.backgroundColor?.[i] as string }} />
+                                <p className="text-xs font-medium text-[#475569] flex-1 truncate">{label}</p>
+                                <p className="text-xs font-semibold text-[#0F172A] tabular-nums">{String(statusDistribution?.datasets?.[0]?.data?.[i] ?? 0)}</p>
                             </div>
                         ))}
                     </div>
                 </motion.div>
             </div>
 
-            {/* Pipeline Funnel Section */}
-            <motion.div
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.65 }}
-                className="glass-card p-8 rounded-3xl border-[#6605c7]/10 bg-white/70 shadow-xl shadow-purple-900/[0.02] text-left"
-            >
-                <div className="flex items-center gap-3 mb-6">
-                    <div className="w-9 h-9 rounded-xl bg-[#6605c7]/5 flex items-center justify-center text-[#6605c7]">
-                        <span className="material-symbols-outlined text-lg">filter_alt</span>
-                    </div>
-                    <div>
-                        <h3 className="text-base font-black font-display text-gray-900 tracking-tight">Underwriting Pipeline Funnel</h3>
-                        <p className="text-[9px] font-bold text-gray-400 uppercase tracking-[0.25em] mt-0.5">Workflow conversion metrics across core phases</p>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-                    {funnelStats.map((item, idx) => {
-                        const isEmpty = item.count === 0;
-                        return (
-                            <div key={idx} className={`relative p-3.5 sm:p-4 rounded-2xl transition-all group flex flex-col justify-between border border-transparent min-h-[120px] ${isEmpty ? 'bg-gray-50/40 opacity-50 grayscale' : 'bg-gray-50/80 hover:bg-white hover:border-gray-200 hover:shadow-md'}`}>
-                                <div className="relative z-10 flex flex-col items-center text-center">
-                                    <div className="flex items-center gap-1.5 mb-1.5">
-                                        <span className="material-symbols-outlined text-[15px] text-[#6605c7]">{item.icon}</span>
-                                        <span className={`text-[9px] font-black uppercase tracking-widest ${isEmpty ? 'text-gray-400' : 'text-[#6605c7]'}`}>0{idx + 1}</span>
-                                    </div>
-                                    <h4 className={`text-xs font-black uppercase tracking-tight text-center truncate w-full ${isEmpty ? 'text-gray-500' : 'text-gray-900'}`}>{item.stage}</h4>
-                                    <div className="mt-2.5 flex items-baseline gap-1">
-                                        <span className={`font-mono text-xl font-black leading-none ${isEmpty ? 'text-gray-400' : 'text-gray-900'}`}>{item.count}</span>
-                                        <span className="text-[8px] font-bold text-gray-400 uppercase tracking-widest">files</span>
-                                    </div>
-                                </div>
-                                <div className={`absolute bottom-0 left-0 right-0 h-1 rounded-b-2xl ${item.color} ${isEmpty ? 'opacity-30' : 'opacity-100'}`} style={{ width: `${item.pct}%` }} />
-                            </div>
-                        )
-                    })}
-                </div>
-            </motion.div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Priority Desk (F29 Today's Dashboard) */}
                 <motion.div
-                    initial={{ opacity: 0, y: 30 }}
+                    initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.7 }}
-                    className="lg:col-span-2 glass-card rounded-[3rem] border-[#6605c7]/10 bg-white/70 overflow-hidden shadow-2xl shadow-purple-900/[0.03]"
+                    transition={{ delay: 0.35 }}
+                    className="lg:col-span-2 bg-white rounded-xl border border-[#E2E8F0] overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                 >
-                    <div className="p-8 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                        <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 rounded-2xl bg-purple-50 text-[#6605c7] flex items-center justify-center shadow-inner">
-                                <span className="material-symbols-outlined text-xl">priority_high</span>
+                    <div className="p-6 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-lg bg-[#FBEAEA] text-[#9D1D27] flex items-center justify-center">
+                                <span className="material-symbols-outlined text-lg">priority_high</span>
                             </div>
                             <div>
-                                <h3 className="text-xl font-black font-display text-gray-900 tracking-tight">Today's Priority Desk</h3>
-                                <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">SLA focused underwriting worklists</p>
+                                <h3 className="text-base font-semibold text-[#0F172A] tracking-tight">Today&apos;s Priority Desk</h3>
+                                <p className="text-xs text-[#64748B] mt-0.5">SLA focused underwriting worklists</p>
                             </div>
                         </div>
                     </div>
 
                     {/* F29 5-Tabs Grid */}
-                    <div className="px-8 border-b border-gray-100 flex flex-wrap gap-2 pb-2">
+                    <div className="px-6 border-b border-[#E2E8F0] flex flex-wrap gap-2 pb-3">
                         {(["urgent", "new", "queries", "disbursements", "pending"] as const).map(tab => {
                             const queue =
                                 tab === "urgent" ? urgentQueue :
@@ -835,7 +703,7 @@ export default function BankDashboard() {
 
                             const labels = {
                                 urgent: "Urgent",
-                                new: "New Files",
+                                new: "New files",
                                 queries: "Queries",
                                 disbursements: "Disbursements",
                                 pending: "Pending"
@@ -845,13 +713,13 @@ export default function BankDashboard() {
                                 <button
                                     key={tab}
                                     onClick={() => setActiveTab(tab)}
-                                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${activeTab === tab
-                                        ? "bg-[#111111] text-white border border-white/10 shadow-md"
-                                        : "text-gray-500 hover:text-gray-900 hover:bg-gray-100/50"
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === tab
+                                        ? "bg-[#9D1D27] text-white shadow-2xs"
+                                        : "text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
                                         }`}
                                 >
                                     <span>{labels[tab]}</span>
-                                    <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-bold ${activeTab === tab ? "bg-white/25 text-white" : "bg-gray-100 text-gray-500"}`}>
+                                    <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${activeTab === tab ? "bg-white/20 text-white" : "bg-slate-100 text-[#64748B]"}`}>
                                         {queue.length}
                                     </span>
                                 </button>
@@ -859,7 +727,7 @@ export default function BankDashboard() {
                         })}
                     </div>
 
-                    <div className="p-8 pt-4">
+                    <div className="p-6 pt-3">
                         <div className="overflow-x-auto no-scrollbar max-h-[350px] overflow-y-auto">
                             {(() => {
                                 const activeQueue =
@@ -872,64 +740,64 @@ export default function BankDashboard() {
                                 if (activeQueue.length === 0) {
                                     return (
                                         <div className="py-12 text-center flex flex-col items-center justify-center">
-                                            <span className="material-symbols-outlined text-gray-200 text-5xl mb-2">check_circle</span>
-                                            <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Queue Clear</p>
-                                            <p className="text-[9px] text-gray-400 mt-1 uppercase tracking-wider">No applications match this filter criteria.</p>
+                                            <span className="material-symbols-outlined text-slate-300 text-4xl mb-2">check_circle</span>
+                                            <p className="text-xs font-semibold text-[#475569]">Queue clear</p>
+                                            <p className="text-xs text-[#94A3B8] mt-1">No applications match this filter criteria.</p>
                                         </div>
                                     );
                                 }
 
                                 return (
                                     <table className="w-full text-left">
-                                        <thead className="bg-[#6605c7]/[0.01] border-b border-gray-100 sticky top-0 bg-white z-10">
+                                        <thead className="border-b border-[#E2E8F0] sticky top-0 bg-white z-10">
                                             <tr>
-                                                <th className="px-4 py-4 text-[9px] font-black uppercase tracking-[0.25em] text-[#6605c7]">Applicant Node</th>
-                                                <th className="px-4 py-4 text-[9px] font-black uppercase tracking-[0.25em] text-[#6605c7]">Quantum Seek</th>
-                                                <th className="px-4 py-4 text-[9px] font-black uppercase tracking-[0.25em] text-[#6605c7]">File Age</th>
-                                                <th className="px-4 py-4 text-[9px] font-black uppercase tracking-[0.25em] text-right text-[#6605c7]">Action</th>
+                                                <th className="px-4 py-3 text-xs font-semibold text-[#64748B]">Applicant</th>
+                                                <th className="px-4 py-3 text-xs font-semibold text-[#64748B]">Loan amount</th>
+                                                <th className="px-4 py-3 text-xs font-semibold text-[#64748B]">File age</th>
+                                                <th className="px-4 py-3 text-xs font-semibold text-right text-[#64748B]">Action</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-gray-50/50">
+                                        <tbody className="divide-y divide-slate-100">
                                             {activeQueue.map((app, i) => {
                                                 const dateStr = app.lanEnteredAt || app.submittedAt || app.createdAt;
                                                 const ageDays = dateStr ? differenceInDays(new Date(), new Date(dateStr)) : 0;
 
                                                 return (
-                                                    <tr key={app.id || i} className="group hover:bg-[#6605c7]/[0.03] transition-all duration-300">
-                                                        <td className="px-4 py-4">
+                                                    <tr key={app.id || i} className="group hover:bg-[#F8FAFC] transition-colors">
+                                                        <td className="px-4 py-3.5">
                                                             <div className="flex items-center gap-3">
-                                                                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6605c7]/10 to-transparent flex items-center justify-center font-black text-[#6605c7] text-[10px] border border-[#6605c7]/5 group-hover:scale-110 group-hover:rotate-6 transition-all duration-500">
+                                                                <div className="w-9 h-9 rounded-lg bg-[#FBEAEA] flex items-center justify-center font-semibold text-[#9D1D27] text-xs border border-[#F3D1D4]">
                                                                     {app.firstName?.[0] || "A"}{app.lastName?.[0] || "P"}
                                                                 </div>
                                                                 <div>
-                                                                    <p className="text-xs font-black text-gray-950 tracking-tight uppercase">{app.firstName} {app.lastName}</p>
-                                                                    <p className="text-[8.5px] font-bold text-gray-400 font-mono tracking-tighter uppercase mt-0.5">{app.lanNumber || app.applicationNumber || "Pending LAN"}</p>
+                                                                    <p className="text-xs font-semibold text-[#0F172A]">{app.firstName} {app.lastName}</p>
+                                                                    <p className="text-[11px] font-mono text-[#64748B] tabular-nums mt-0.5">{app.lanNumber || app.applicationNumber || "Pending LAN"}</p>
                                                                 </div>
                                                             </div>
                                                         </td>
-                                                        <td className="px-4 py-4">
-                                                            <p className="text-xs font-black text-[#6605c7] font-mono tracking-tight">₹{app.amount?.toLocaleString()}</p>
-                                                            <p className="text-[8.5px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">{app.universityName || "Global University"}</p>
+                                                        <td className="px-4 py-3.5">
+                                                            <p className="text-xs font-semibold text-[#0F172A] tabular-nums">₹{app.amount?.toLocaleString("en-IN")}</p>
+                                                            <p className="text-[11px] text-[#64748B] mt-0.5">{app.universityName || "Global University"}</p>
                                                         </td>
-                                                        <td className="px-4 py-4">
-                                                            <span className={`px-2 py-0.5 rounded-full text-[8.5px] font-black uppercase tracking-wider ${ageDays >= 4 ? "bg-rose-50 text-rose-600 border border-rose-100" : "bg-gray-50 text-gray-500 border border-gray-100"}`}>
+                                                        <td className="px-4 py-3.5">
+                                                            <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${ageDays >= 4 ? "bg-[#FBEAEA] text-[#9D1D27] border border-[#F3D1D4]" : "bg-slate-100 text-[#64748B] border border-slate-200"}`}>
                                                                 {ageDays} {ageDays === 1 ? "day" : "days"} old
                                                             </span>
                                                         </td>
-                                                        <td className="px-4 py-4 text-right">
+                                                        <td className="px-4 py-3.5 text-right">
                                                             <div className="flex items-center justify-end gap-1.5">
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => router.push(`/bank/chat?applicationId=${app.id}&applicationNumber=${app.applicationNumber || ''}&bank=${encodeURIComponent(app.bank || '')}`)}
-                                                                    className="px-3 py-1.5 bg-purple-50 hover:bg-[#6605c7] hover:text-white text-[#6605c7] text-[9px] font-black uppercase tracking-widest rounded-xl transition-all shadow-xs flex items-center gap-1 cursor-pointer"
+                                                                    className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-[#475569] border border-[#E2E8F0] text-xs font-medium rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                                                                     title="Chat with Staff for this application"
                                                                 >
-                                                                    <span className="material-symbols-outlined text-[13px]">forum</span>
+                                                                    <span className="material-symbols-outlined text-[14px]">forum</span>
                                                                     Chat
                                                                 </button>
                                                                 <button
                                                                     onClick={() => router.push(`/bank/applications?id=${app.id}`)}
-                                                                    className="px-3.5 py-1.5 bg-[#6605c7]/5 hover:bg-[#6605c7] hover:text-white text-[#6605c7] text-[9px] font-black uppercase tracking-widest rounded-xl transition-all shadow-sm"
+                                                                    className="px-3 py-1.5 bg-[#9D1D27] hover:bg-[#6E141B] text-white text-xs font-medium rounded-lg transition-colors cursor-pointer"
                                                                 >
                                                                     Review
                                                                 </button>
@@ -948,29 +816,27 @@ export default function BankDashboard() {
 
                 {/* Directive & Security Matrix */}
                 <motion.div
-                    initial={{ opacity: 0, y: 30 }}
+                    initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.8 }}
+                    transition={{ delay: 0.4 }}
                     className="space-y-4"
                 >
-
-
                     {portfolio?.topUniversities && portfolio.topUniversities.length > 0 && (
-                        <div className="glass-card p-5 rounded-2xl relative overflow-hidden group">
+                        <div className="bg-white p-5 rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                             <div className="flex justify-between items-center mb-3">
-                                <h3 className="text-xs font-black font-display text-gray-900 uppercase tracking-widest">Top University Partners</h3>
-                                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Approved %</span>
+                                <h3 className="text-sm font-semibold text-[#0F172A]">Top university partners</h3>
+                                <span className="text-xs font-medium text-[#64748B]">Approved %</span>
                             </div>
-                            <div className="space-y-2">
+                            <div className="space-y-2.5">
                                 {portfolio.topUniversities.map((uni: any, idx: number) => (
                                     <div key={idx} className="flex justify-between items-center gap-3">
                                         <div className="flex items-center gap-2 flex-1 min-w-0">
-                                            <span className="material-symbols-outlined text-sm text-[#6605c7]">school</span>
-                                            <span className="text-[10px] font-black text-gray-700 truncate">{uni.name}</span>
+                                            <span className="material-symbols-outlined text-sm text-[#9D1D27]">school</span>
+                                            <span className="text-xs font-medium text-[#334155] truncate">{uni.name}</span>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
-                                            <span className="text-[8px] font-bold text-gray-400">{uni.count} apps</span>
-                                            <span className={`px-1.5 py-0.5 rounded text-[8px] font-black ${uni.approvalRate >= 70 ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'}`}>
+                                            <span className="text-[11px] text-[#64748B] tabular-nums">{uni.count} apps</span>
+                                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold tabular-nums ${uni.approvalRate >= 70 ? 'bg-[#FBEAEA] text-[#9D1D27]' : 'bg-slate-100 text-[#475569]'}`}>
                                                 {uni.approvalRate}%
                                             </span>
                                         </div>
@@ -981,28 +847,27 @@ export default function BankDashboard() {
                     )}
 
                     <div
-                        className="p-5 rounded-2xl overflow-hidden relative group"
+                        className="p-5 rounded-xl overflow-hidden relative border border-[#6E141B]"
                         style={{
-                            background: 'linear-gradient(135deg, #6605c7 0%, #8b24e5 100%)',
-                            boxShadow: '0 8px 32px rgba(102,5,199,0.30)'
+                            background: 'linear-gradient(135deg, #0F172A 0%, #6E141B 100%)',
                         }}
                     >
                         <div className="relative z-10">
-                            <h3 className="text-sm font-black text-white mb-2 uppercase tracking-widest">Compliance Shield</h3>
-                            <p className="text-white/70 text-[9px] font-bold uppercase tracking-[0.18em] mb-4 leading-relaxed">
+                            <h3 className="text-sm font-semibold text-white mb-1.5">Compliance shield</h3>
+                            <p className="text-white/80 text-xs mb-4 leading-relaxed tabular-nums">
                                 {compliance?.overallCompliance !== undefined
-                                    ? `Compliance Score: ${compliance.overallCompliance}%`
+                                    ? `Compliance score: ${compliance.overallCompliance}%`
                                     : 'Compliance checks active.'}
                             </p>
                             <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
-                                    <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_10px_#4ade80]" />
+                                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
+                                    <div className="w-2 h-2 rounded-full bg-[#D98A90]" />
                                 </div>
                                 <div>
-                                    <span className="text-[9px] font-black text-white uppercase tracking-[0.25em] block">
-                                        {compliance ? 'System Validated' : 'Sentinel Engine Live'}
+                                    <span className="text-xs font-semibold text-white block">
+                                        {compliance ? 'System validated' : 'Sentinel engine live'}
                                     </span>
-                                    <span className="text-[7.5px] font-bold text-white/40 uppercase tracking-widest">
+                                    <span className="text-[11px] text-white/60">
                                         {compliance?.gstCompliance?.status === 'warning'
                                             ? compliance.gstCompliance.detail
                                             : 'All nodes stable & verified'}
@@ -1010,7 +875,7 @@ export default function BankDashboard() {
                                 </div>
                             </div>
                         </div>
-                        <span className="material-symbols-outlined text-[8rem] absolute -right-6 -bottom-6 text-white/5 group-hover:scale-125 transition-transform duration-700 pointer-events-none select-none">verified_user</span>
+                        <span className="material-symbols-outlined text-[7rem] absolute -right-4 -bottom-4 text-white/5 pointer-events-none select-none">verified_user</span>
                     </div>
                 </motion.div>
             </div>

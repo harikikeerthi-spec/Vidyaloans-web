@@ -1725,6 +1725,10 @@ export class BankService {
               if (!data.englishTest && acadRec.englishTest) data.englishTest = acadRec.englishTest;
               if (!data.englishScore && acadRec.englishScore) data.englishScore = acadRec.englishScore;
               if (!data.gpa && acadRec.gpa) data.gpa = acadRec.gpa;
+              if (!data.tests && acadRec.tests) data.tests = acadRec.tests;
+              if ((data.backlogs === undefined || data.backlogs === null) && acadRec.backlogs !== undefined && acadRec.backlogs !== null) {
+                data.backlogs = acadRec.backlogs;
+              }
             }
           } catch (_) {}
 

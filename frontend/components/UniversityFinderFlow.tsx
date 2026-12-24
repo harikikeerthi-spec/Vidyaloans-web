@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import ProfileBuilder from "./university-finder/ProfileBuilder";
 import ProgramExplorer from "./university-finder/ProgramExplorer";
 import SmartMatches from "./university-finder/SmartMatches";
@@ -34,6 +35,8 @@ type University = {
 };
 
 export default function UniversityFinderFlow() {
+  const { settings } = useSiteSettings();
+  const siteName = settings?.siteName || "VidyaLoans";
   const [currentStep, setCurrentStep] = useState<Step>("profile");
   const [profile, setProfile] = useState<UserProfile>({
     gpa: null,
@@ -260,7 +263,7 @@ export default function UniversityFinderFlow() {
             <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
             <span className="text-[10px] font-black text-purple-600 uppercase tracking-widest">AI Intelligence Engine</span>
             <span className="w-px h-3 bg-purple-100 mx-1" />
-            <span className="text-[10px] font-bold text-gray-400">Powered by GradRight</span>
+            <span className="text-[10px] font-bold text-gray-400">Powered by {siteName}</span>
           </div>
           <h1 className="text-4xl md:text-5xl font-black text-gray-900 mb-6 tracking-tight leading-tight">
             Discover Your Perfect <br /><span className="text-[#6605c7] italic">Match</span>

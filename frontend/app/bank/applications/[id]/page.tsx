@@ -99,26 +99,45 @@ export default function BankApplicationDetailPage() {
 
     const handleLogFile = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!app || !lanNumber.trim()) return;
+        const trimmedLan = lanNumber.trim();
+        if (!app || !trimmedLan) return;
 
-        if (lanNumber.length < 15 || lanNumber.length > 20) {
+        const isUpdatingLan = Boolean(app.lanNumber);
+        if (isUpdatingLan && trimmedLan === app.lanNumber) {
+            alert("Please enter a new LAN number to update.");
+            return;
+        }
+
+        const lanRegex = /^[a-zA-Z0-9-]+$/;
+        if (trimmedLan.length < 15 || trimmedLan.length > 20) {
             alert("LAN number must be between 15 and 20 characters long.");
+            return;
+        }
+        if (!lanRegex.test(trimmedLan)) {
+            alert("LAN number can only contain letters, numbers, and hyphens (-).");
             return;
         }
 
         try {
-            const payload = {
-                lanNumber: lanNumber.trim(),
-                lanEnteredAt: new Date().toISOString(),
-                stage: "under_review",
-                status: "file_logged",
-            };
+            const payload: Record<string, any> = isUpdatingLan
+                ? {
+                    lanNumber: trimmedLan,
+                    lanEnteredAt: new Date().toISOString(),
+                }
+                : {
+                    lanNumber: trimmedLan,
+                    lanEnteredAt: new Date().toISOString(),
+                    stage: "under_review",
+                    status: "file_logged",
+                };
             const appId = app.id || app._id;
-            const res: any = await adminApi.updateApplication(appId, payload);
-            if (res && res.success) {
+            const res: any = await bankApi.updateApplication(appId, payload);
+            if (res && res.success !== false) {
                 setShowLanModal(false);
                 setLanNumber("");
                 fetchApplicationData();
+            } else {
+                alert(res?.message || "Failed to update LAN number");
             }
         } catch (err) {
             console.error("Error logging file:", err);
@@ -177,7 +196,10 @@ export default function BankApplicationDetailPage() {
                 loading={loading}
                 onBack={handleBack}
                 onRefresh={fetchApplicationData}
-                onOpenLanModal={() => setShowLanModal(true)}
+                onOpenLanModal={() => {
+                    setLanNumber(app?.lanNumber || "");
+                    setShowLanModal(true);
+                }}
                 onOpenDecisionModal={() => setShowDecisionModal(true)}
                 aiReview={aiReview}
                 remarks={remarks}
@@ -194,11 +216,25 @@ export default function BankApplicationDetailPage() {
                             exit={{ scale: 0.95, opacity: 0 }}
                             className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200"
                         >
-                            <h3 className="text-base font-bold text-slate-900 uppercase tracking-tight">Assign Loan Account Number (LAN)</h3>
-                            <p className="text-xs text-slate-500 mt-1">Assign an official CBS LAN to register this file in underwriting.</p>
+                            <h3 className="text-base font-bold text-slate-900 uppercase tracking-tight">
+                                {app.lanNumber ? "Update Loan Account Number (LAN)" : "Assign Loan Account Number (LAN)"}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-1">
+                                {app.lanNumber
+                                    ? "Update the official CBS LAN for this application."
+                                    : "Assign an official CBS LAN to register this file in underwriting."}
+                            </p>
                             <form onSubmit={handleLogFile} className="mt-4 space-y-4">
+                                {/* {app.lanNumber && (
+                                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Last LAN Number</span>
+                                        <span className="text-xs font-mono font-bold text-[#6B21A8]">{app.lanNumber}</span>
+                                    </div>
+                                )} */}
                                 <div>
-                                    <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">LAN Number</label>
+                                    <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
+                                        {app.lanNumber ? "New LAN Number" : "LAN Number"}
+                                    </label>
                                     <input
                                         type="text"
                                         value={lanNumber}
@@ -220,7 +256,7 @@ export default function BankApplicationDetailPage() {
                                         type="submit"
                                         className="px-4 py-1.5 bg-[#6B21A8] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm"
                                     >
-                                        Confirm LAN
+                                        {app.lanNumber ? "Update LAN" : "Confirm LAN"}
                                     </button>
                                 </div>
                             </form>
@@ -255,11 +291,10 @@ export default function BankApplicationDetailPage() {
                                                 key={t.id}
                                                 type="button"
                                                 onClick={() => setDecisionType(t.id as any)}
-                                                className={`p-2.5 rounded-xl font-bold uppercase tracking-wider text-center border transition-all ${
-                                                    decisionType === t.id
-                                                        ? "bg-purple-100 text-purple-900 border-purple-300 shadow-2xs"
-                                                        : "bg-slate-50 text-slate-600 border-slate-200"
-                                                }`}
+                                                className={`p-2.5 rounded-xl font-bold uppercase tracking-wider text-center border transition-all ${decisionType === t.id
+                                                    ? "bg-purple-100 text-purple-900 border-purple-300 shadow-2xs"
+                                                    : "bg-slate-50 text-slate-600 border-slate-200"
+                                                    }`}
                                             >
                                                 {t.label}
                                             </button>

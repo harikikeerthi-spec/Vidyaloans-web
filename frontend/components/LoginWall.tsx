@@ -41,6 +41,7 @@ export default function LoginWall({ children }: { children: React.ReactNode }) {
         "/compare-universities",
         "/grade-converter",
         "/loan-eligibility",
+        "/repayment-stress",
         "/bank",
         "/bank-reviews",
         "/compare-loans",

@@ -26,12 +26,12 @@ const NavItem = ({ icon, label, path, active, collapsed, badge }: any) => {
         <Link
             href={path}
             title={label}
-            className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors text-xs font-medium relative ${active
-                ? "bg-indigo-500/10 text-indigo-400 font-bold"
-                : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 transition-colors text-xs font-medium relative border-l-2 ${active
+                ? "border-[#9D1D27] bg-white/[0.07] text-white font-semibold"
+                : "border-transparent text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
                 }`}
         >
-            <span className={`material-symbols-outlined text-[18px] flex-shrink-0 ${active ? "text-indigo-400" : "text-slate-400"}`}>
+            <span className={`material-symbols-outlined text-[18px] flex-shrink-0 ${active ? "text-[#D98A90]" : "text-slate-400"}`}>
                 {icon}
             </span>
 
@@ -42,9 +42,9 @@ const NavItem = ({ icon, label, path, active, collapsed, badge }: any) => {
             )}
 
             {(typeof badge === 'number' ? badge > 0 : !!badge) && !collapsed && (
-                <span className={`px-2 py-0.5 rounded-full text-xs font-bold shrink-0 transition-opacity duration-200 ${active
-                    ? "bg-indigo-500 text-white"
-                    : "bg-slate-700 text-slate-300"
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0 transition-opacity duration-200 ${active
+                    ? "bg-[#9D1D27] text-white"
+                    : "bg-slate-800 text-slate-300"
                     }`}>
                     {badge > 99 ? '99+' : badge}
                 </span>
@@ -301,12 +301,12 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
 
     if (isLoading) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="flex flex-col items-center gap-6">
-                    <div className="w-16 h-16 border-4 border-gray-100 rounded-full animate-spin"
-                        style={{ borderTopColor: '#6605c7' }} />
-                    <p className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-400 animate-pulse">
-                        Synchronizing Node...
+            <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC]">
+                <div className="flex flex-col items-center gap-4">
+                    <div className="w-12 h-12 border-4 border-slate-200 rounded-full animate-spin"
+                        style={{ borderTopColor: '#9D1D27' }} />
+                    <p className="text-xs font-medium text-slate-500">
+                        Loading workspace...
                     </p>
                 </div>
             </div>
@@ -320,9 +320,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
     const contentShiftWidth = collapsed ? 80 : 280;
 
     return (
-        <div className="bank-portal min-h-screen flex overflow-hidden" style={{
-            background: "linear-gradient(180deg, #F8F9FA 0%, #F4F5F7 100%)"
-        }}>
+        <div className="bank-portal min-h-screen flex overflow-hidden bg-[#F8FAFC] font-sans text-[#0F172A]">
             <motion.aside
                 initial={false}
                 animate={{ width: sidebarWidth }}
@@ -354,7 +352,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
                                 className="flex items-center gap-2 min-w-0 flex-1"
                             >
                                 <span className="font-semibold text-[13px] text-white tracking-wide whitespace-nowrap">
-                                    {siteSettings?.siteName || "VidyaLoans"}<span className="text-indigo-400"> Bank</span>
+                                    {siteSettings?.siteName || "VidyaLoans"}<span className="text-[#D98A90]"> Bank</span>
                                 </span>
                                 {selectedBankKey && bankLogos[selectedBankKey] && (
                                     <>

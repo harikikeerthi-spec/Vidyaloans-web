@@ -121,7 +121,7 @@ export default function ApplicationManagement() {
                         setAuditVerdicts(res.data);
                     }
                 })
-                .catch(() => {});
+                .catch(() => { });
         }
     }, [currentBankId, mounted]);
 
@@ -493,19 +493,21 @@ export default function ApplicationManagement() {
 
     const handleLogFile = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedApp || !lanNumber.trim()) return;
+        const trimmedLan = lanNumber.trim();
+        if (!selectedApp || !trimmedLan) return;
 
-        if (selectedApp.lanNumber) {
-            alert("LAN number has already been assigned and cannot be changed.");
+        const isUpdatingLan = Boolean(selectedApp.lanNumber);
+        if (isUpdatingLan && trimmedLan === selectedApp.lanNumber) {
+            alert("Please enter a new LAN number to update.");
             return;
         }
 
         const lanRegex = /^[a-zA-Z0-9-]+$/;
-        if (lanNumber.length < 15 || lanNumber.length > 20) {
+        if (trimmedLan.length < 15 || trimmedLan.length > 20) {
             alert("LAN number must be between 15 and 20 characters long.");
             return;
         }
-        if (!lanRegex.test(lanNumber)) {
+        if (!lanRegex.test(trimmedLan)) {
             alert("LAN number can only contain letters, numbers, and hyphens (-).");
             return;
         }
@@ -516,18 +518,26 @@ export default function ApplicationManagement() {
         }
 
         try {
-            const remarkText = `[Bank System - Logged]: Assigned LAN: ${lanNumber.trim()} to officer ${assignedOfficer}`;
+            const remarkText = isUpdatingLan
+                ? `[Bank System - LAN Updated]: Updated LAN from ${selectedApp.lanNumber} to ${trimmedLan}`
+                : `[Bank System - Logged]: Assigned LAN: ${trimmedLan} to officer ${assignedOfficer}`;
             const mergedRemarks = selectedApp.remarks
                 ? `${selectedApp.remarks}\n${remarkText}`
                 : remarkText;
 
-            const payload = {
-                lanNumber: lanNumber.trim(),
-                lanEnteredAt: new Date().toISOString(),
-                stage: "under_review",
-                status: "file_logged",
-                remarks: mergedRemarks
-            };
+            const payload: Record<string, any> = isUpdatingLan
+                ? {
+                    lanNumber: trimmedLan,
+                    lanEnteredAt: new Date().toISOString(),
+                    remarks: mergedRemarks,
+                }
+                : {
+                    lanNumber: trimmedLan,
+                    lanEnteredAt: new Date().toISOString(),
+                    stage: "under_review",
+                    status: "file_logged",
+                    remarks: mergedRemarks,
+                };
             const appId = selectedApp.id || selectedApp._id;
             const res: any = await bankApi.updateApplication(appId, payload);
             if (res && res.success !== false) {
@@ -539,16 +549,16 @@ export default function ApplicationManagement() {
 
                 const updatedApp = {
                     ...(fullPageApp || selectedApp),
-                    lanNumber: lanNumber.trim(),
-                    status: "file_logged",
-                    stage: "under_review"
+                    lanNumber: trimmedLan,
+                    ...(isUpdatingLan ? {} : { status: "file_logged", stage: "under_review" }),
                 };
 
                 // As requested: "after adding the lan number audit log should open"
-                if (pendingReviewAfterLan || fullPageMode === "review" || !fullPageApp) {
+                if (pendingReviewAfterLan || (!isUpdatingLan && (fullPageMode === "review" || !fullPageApp))) {
                     setPendingReviewAfterLan(false);
                     openReviewDossier(updatedApp);
                 } else if (fullPageAppId || fullPageApp) {
+                    setFullPageApp(updatedApp);
                     loadFullPageDossier(fullPageAppId || fullPageApp?.id, updatedApp);
                 }
             } else {
@@ -567,8 +577,8 @@ export default function ApplicationManagement() {
         // Calculate optimistic target status
         const targetStatus = decisionType === "sanctioned" ? "approved"
             : decisionType === "rejected" ? "rejected"
-            : decisionType === "conditional" ? "conditional_sanction"
-            : "counter_offer";
+                : decisionType === "conditional" ? "conditional_sanction"
+                    : "counter_offer";
 
         const optimisticApp = {
             ...selectedApp,
@@ -775,73 +785,97 @@ export default function ApplicationManagement() {
         }
     };
 
-    const renderLanModal = () => (
-        <AnimatePresence>
-            {showLanModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans text-[#0F172A]">
-                    <div className="fixed inset-0 bg-black/45 backdrop-blur-sm" onClick={() => { setShowLanModal(false); setConfirmingLog(false); setPendingReviewAfterLan(false); }} />
-                    <motion.div
-                        initial={{ scale: 0.95, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.95, opacity: 0 }}
-                        className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xl p-6 max-w-md w-full z-10 relative overflow-hidden"
-                    >
-                        <h3 className="text-2xl font-bold text-[#0F172A] mb-1 uppercase tracking-tight">Log File & Assign LAN</h3>
-                        <p className="text-xs text-[#64748B] mb-6 font-medium">Assign the core banking Loan Account Number (LAN) to register this file and proceed to active audit review.</p>
+    const renderLanModal = () => {
+        const isUpdatingLan = Boolean(selectedApp?.lanNumber);
+        return (
+            <AnimatePresence>
+                {showLanModal && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans text-[#0F172A]">
+                        <div className="fixed inset-0 bg-black/45 backdrop-blur-sm" onClick={() => { setShowLanModal(false); setConfirmingLog(false); setPendingReviewAfterLan(false); }} />
+                        <motion.div
+                            initial={{ scale: 0.95, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.95, opacity: 0 }}
+                            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xl p-6 max-w-md w-full z-10 relative overflow-hidden"
+                        >
+                            <h3 className="text-2xl font-bold text-[#0F172A] mb-1 uppercase tracking-tight">
+                                {isUpdatingLan ? "Update LAN Number" : "Log File & Assign LAN"}
+                            </h3>
+                            <p className="text-xs text-[#64748B] mb-6 font-medium">
+                                {isUpdatingLan
+                                    ? "Update the core banking Loan Account Number (LAN) for this application."
+                                    : "Assign the core banking Loan Account Number (LAN) to register this file and proceed to active audit review."}
+                            </p>
 
-                        <form onSubmit={handleLogFile} className="space-y-5">
-                            <div>
-                                <label className="text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider block mb-1">Loan Account Number (LAN)</label>
-                                <input
-                                    type="text"
-                                    required
-                                    minLength={15}
-                                    maxLength={20}
-                                    placeholder="e.g. LAN-BANK-0000000"
-                                    value={lanNumber}
-                                    onChange={(e) => setLanNumber(e.target.value.toUpperCase())}
-                                    className="w-full px-4 py-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl text-sm font-semibold text-[#0F172A] focus:outline-none focus:border-[#6B21A8] focus:ring-2 focus:ring-[#6B21A8]/10 transition-all font-mono"
-                                />
-                            </div>
+                            <form onSubmit={handleLogFile} className="space-y-5">
+                                {/* {isUpdatingLan && (
+                                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Last LAN Number</span>
+                                        <span className="text-xs font-mono font-bold text-[#6B21A8]">{selectedApp.lanNumber}</span>
+                                    </div>
+                                )} */}
 
-                            {confirmingLog && (
-                                <motion.div
-                                    initial={{ height: 0, opacity: 0 }}
-                                    animate={{ height: "auto", opacity: 1 }}
-                                    className="p-4 bg-purple-50 border border-purple-100 rounded-xl text-xs text-[#6B21A8] font-medium leading-relaxed"
-                                >
-                                    <p className="font-bold uppercase tracking-wider text-[10px] mb-1">Confirm Configuration</p>
-                                    <p>You are assigning LAN <span className="font-bold font-mono">{lanNumber}</span> to <strong>{assignedOfficer}</strong>. This file will move to active review.</p>
-                                </motion.div>
-                            )}
+                                <div>
+                                    <label className="text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider block mb-1">
+                                        {isUpdatingLan ? "New Loan Account Number (LAN)" : "Loan Account Number (LAN)"}
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        minLength={15}
+                                        maxLength={20}
+                                        placeholder="e.g. LAN-BANK-0000000"
+                                        value={lanNumber}
+                                        onChange={(e) => setLanNumber(e.target.value.toUpperCase())}
+                                        className="w-full px-4 py-3 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl text-sm font-semibold text-[#0F172A] focus:outline-none focus:border-[#6B21A8] focus:ring-2 focus:ring-[#6B21A8]/10 transition-all font-mono"
+                                    />
+                                </div>
 
-                            <div className="flex gap-4 pt-3">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        if (confirmingLog) setConfirmingLog(false);
-                                        else {
-                                            setShowLanModal(false);
-                                            setPendingReviewAfterLan(false);
-                                        }
-                                    }}
-                                    className="flex-1 bg-white hover:bg-[#F8FAFC] hover:border-[#94A3B8] text-[#475569] border border-[#CBD5E1] font-semibold text-sm px-5 py-2.5 rounded-xl cursor-pointer transition-all duration-200"
-                                >
-                                    {confirmingLog ? "Back" : "Cancel"}
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="flex-1 bg-[#6B21A8] hover:bg-[#581C87] text-white font-semibold text-sm px-5 py-2.5 rounded-xl border-0 shadow-md shadow-purple-900/20 cursor-pointer transition-all duration-200"
-                                >
-                                    {confirmingLog ? "Confirm Log" : "Log File"}
-                                </button>
-                            </div>
-                        </form>
-                    </motion.div>
-                </div>
-            )}
-        </AnimatePresence>
-    );
+                                {confirmingLog && (
+                                    <motion.div
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: "auto", opacity: 1 }}
+                                        className="p-4 bg-purple-50 border border-purple-100 rounded-xl text-xs text-[#6B21A8] font-medium leading-relaxed"
+                                    >
+                                        <p className="font-bold uppercase tracking-wider text-[10px] mb-1">Confirm Configuration</p>
+                                        {isUpdatingLan ? (
+                                            <p>You are updating LAN from <span className="font-bold font-mono">{selectedApp.lanNumber}</span> to <span className="font-bold font-mono">{lanNumber}</span>.</p>
+                                        ) : (
+                                            <p>You are assigning LAN <span className="font-bold font-mono">{lanNumber}</span> to <strong>{assignedOfficer}</strong>. This file will move to active review.</p>
+                                        )}
+                                    </motion.div>
+                                )}
+
+                                <div className="flex gap-4 pt-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            if (confirmingLog) setConfirmingLog(false);
+                                            else {
+                                                setShowLanModal(false);
+                                                setPendingReviewAfterLan(false);
+                                            }
+                                        }}
+                                        className="flex-1 bg-white hover:bg-[#F8FAFC] hover:border-[#94A3B8] text-[#475569] border border-[#CBD5E1] font-semibold text-sm px-5 py-2.5 rounded-xl cursor-pointer transition-all duration-200"
+                                    >
+                                        {confirmingLog ? "Back" : "Cancel"}
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="flex-1 bg-[#6B21A8] hover:bg-[#581C87] text-white font-semibold text-sm px-5 py-2.5 rounded-xl border-0 shadow-md shadow-purple-900/20 cursor-pointer transition-all duration-200"
+                                    >
+                                        {confirmingLog
+                                            ? (isUpdatingLan ? "Confirm Update" : "Confirm Log")
+                                            : (isUpdatingLan ? "Update LAN" : "Log File")}
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
+        );
+    };
 
     const renderDecisionModal = () => (
         <AnimatePresence>
@@ -1083,6 +1117,8 @@ export default function ApplicationManagement() {
                     onRefresh={() => loadFullPageDossier(fullPageAppId || fullPageApp?.id, fullPageApp)}
                     onOpenLanModal={() => {
                         setSelectedApp(fullPageApp);
+                        setLanNumber(fullPageApp?.lanNumber || "");
+                        setConfirmingLog(false);
                         setShowLanModal(true);
                     }}
                     onOpenDecisionModal={() => {
@@ -1132,10 +1168,11 @@ export default function ApplicationManagement() {
                 <div className="p-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-4 bg-white">
                     <div className="flex flex-wrap items-center gap-2.5">
                         {[
-                            { key: "incoming", label: "INCOMING FILES", count: tabCounts.incoming },
+
                             { key: "active", label: "LOGGED / REVIEW", count: tabCounts.active },
                             { key: "sanctioned", label: "SANCTIONED QUEUE", count: tabCounts.sanctioned },
                             { key: "rejected", label: "REJECTED QUEUE", count: tabCounts.rejected },
+                            { key: "incoming", label: "INCOMING FILES", count: tabCounts.incoming },
                         ].map((tab) => {
                             const isActive = activeTab === tab.key;
                             return (
@@ -1239,18 +1276,18 @@ export default function ApplicationManagement() {
                                                         colorKey === "emerald" || colorKey === "indigo"
                                                             ? "bg-[#EEF2FF] text-[#4338CA] border-indigo-200"
                                                             : colorKey === "rose"
-                                                            ? "bg-rose-50 text-[#BE123C] border-rose-200"
-                                                            : colorKey === "violet"
-                                                            ? "bg-[#F3F0FF] text-[#5B21B6] border-purple-200"
-                                                            : "bg-amber-50 text-[#B45309] border-amber-200";
+                                                                ? "bg-rose-50 text-[#BE123C] border-rose-200"
+                                                                : colorKey === "violet"
+                                                                    ? "bg-[#F3F0FF] text-[#5B21B6] border-purple-200"
+                                                                    : "bg-amber-50 text-[#B45309] border-amber-200";
                                                     const dotCls =
                                                         colorKey === "emerald" || colorKey === "indigo"
                                                             ? "bg-[#4F46E5]"
                                                             : colorKey === "rose"
-                                                            ? "bg-[#BE123C]"
-                                                            : colorKey === "violet"
-                                                            ? "bg-[#6D28D9]"
-                                                            : "bg-[#D97706]";
+                                                                ? "bg-[#BE123C]"
+                                                                : colorKey === "violet"
+                                                                    ? "bg-[#6D28D9]"
+                                                                    : "bg-[#D97706]";
                                                     return (
                                                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border capitalize whitespace-nowrap ${badgeCls}`}>
                                                             <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
