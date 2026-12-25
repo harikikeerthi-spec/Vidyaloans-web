@@ -278,7 +278,6 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
             items: [
                 { icon: "forum", label: "Secure Chat Stream", path: "/bank/chat", badge: chatCount },
                 { icon: "confirmation_number", label: "Support Tickets", path: "/bank/support-tickets" },
-                { icon: "calendar_month", label: "Calendar View", path: "/bank/calendar" },
                 { icon: "folder_shared", label: "Document Vault", path: "/bank/documents" },
                 { icon: "receipt_long", label: "Processing Fees", path: "/bank/fees" },
             ]

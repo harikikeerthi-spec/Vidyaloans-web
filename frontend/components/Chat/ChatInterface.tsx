@@ -134,6 +134,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
 
     const { token: authContextToken, user } = useAuth();
     const token = authContextToken || getToken() || '';
+    const bearerToken = token && token !== 'session-cookie' ? token : '';
     const isMessageFromMe = (msg: Message) => {
         const currentUserId = user?.id || (user as any)?._id || (user as any)?.uid;
         const currentUserEmail = user?.email;
@@ -454,7 +455,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
     const fetchConversations = async () => {
         try {
             const res = await fetch(HttpApiPaths.chat.conversations(role, resolvedBankName), {
-                headers: { Authorization: `Bearer ${token}` }
+                headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}
             });
             const data: Conversation[] = await res.json();
             if (Array.isArray(data)) {
@@ -973,7 +974,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                 try {
                     const headers: Record<string, string> = {
                         'Content-Type': 'application/json',
-                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
                     };
                     try {
                         const csrfRes = await fetch('/api/csrf-token');
@@ -1085,10 +1086,11 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
             return;
         }
         const activeToken = token || getToken() || '';
+        const activeBearer = activeToken && activeToken !== 'session-cookie' ? activeToken : '';
         const doFetch = async (retried = false): Promise<any> => {
             const headers: Record<string, string> = {
                 'Content-Type': 'application/json',
-                ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+                ...(activeBearer ? { Authorization: `Bearer ${activeBearer}` } : {}),
             };
             // Try to include CSRF token if available
             try {

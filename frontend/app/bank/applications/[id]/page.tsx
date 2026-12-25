@@ -35,7 +35,6 @@ export default function BankApplicationDetailPage() {
     const [counterRate, setCounterRate] = useState("");
     const [counterTenure, setCounterTenure] = useState("");
     const [confirmingLog, setConfirmingLog] = useState(false);
-    const [assignedOfficer, setAssignedOfficer] = useState("Sarah Jenkins (Senior Underwriter)");
 
     const fetchApplicationData = async () => {
         if (!id) return;

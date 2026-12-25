@@ -112,17 +112,6 @@ export default function BankSettings() {
     const [savingReports, setSavingReports] = useState(false);
     const [reportSaveStatus, setReportSaveStatus] = useState(false);
 
-    // F41: Auto-Assignment States
-    const [assignmentRules, setAssignmentRules] = useState([
-        { id: "1", conditionType: "amount", operator: "gt", value: "₹15,00,000", targetOfficer: "Sarah Jenkins" },
-        { id: "2", conditionType: "course", operator: "eq", value: "STEM Study Abroad", targetOfficer: "Vijay Kumar" },
-        { id: "3", conditionType: "collateral", operator: "eq", value: "Property Deed", targetOfficer: "Rahul Verma" }
-    ]);
-    const [newRuleCondition, setNewRuleCondition] = useState("amount");
-    const [newRuleOperator, setNewRuleOperator] = useState("gt");
-    const [newRuleValue, setNewRuleValue] = useState("");
-    const [newRuleOfficer, setNewRuleOfficer] = useState("Sarah Jenkins");
-
     // F43: Metadata & Tags States
     const [tags, setTags] = useState([
         { name: "High Net Worth", color: "#eab308", bg: "#fef9c3", text: "#854d0e", count: 12 },
@@ -141,9 +130,6 @@ export default function BankSettings() {
     const [feedbackRecommend, setFeedbackRecommend] = useState("Yes");
     const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
     const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
-
-    // F25: FAQ Search State
-    const [faqSearch, setFaqSearch] = useState("");
 
     // Dynamic Live Stats & Partnership Data
     const [auditorStats, setAuditorStats] = useState<{
@@ -187,13 +173,12 @@ export default function BankSettings() {
                 if (typeof parsed.smsAlerts === "boolean") setSmsAlerts(parsed.smsAlerts);
                 if (typeof parsed.autoAssign === "boolean") setAutoAssign(parsed.autoAssign);
                 if (parsed.slaThreshold) setSlaThreshold(String(parsed.slaThreshold));
-                if (Array.isArray(parsed.assignmentRules)) setAssignmentRules(parsed.assignmentRules);
                 if (parsed.reportFrequency) setReportFrequency(parsed.reportFrequency);
                 if (parsed.reportDispatchHour) setReportDispatchHour(parsed.reportDispatchHour);
                 if (parsed.reportRecipients !== undefined) setReportRecipients(parsed.reportRecipients);
                 if (parsed.reportFormat) setReportFormat(parsed.reportFormat);
             }
-        } catch {}
+        } catch { }
 
         setLoadingDynamic(true);
         Promise.allSettled([
@@ -211,18 +196,18 @@ export default function BankSettings() {
                 const filesList: any[] = Array.isArray(filesRaw)
                     ? filesRaw
                     : Array.isArray(filesRaw?.data)
-                    ? filesRaw.data
-                    : Array.isArray(filesRaw?.files)
-                    ? filesRaw.files
-                    : [];
+                        ? filesRaw.data
+                        : Array.isArray(filesRaw?.files)
+                            ? filesRaw.files
+                            : [];
 
                 const officersList: any[] = Array.isArray(officersRaw)
                     ? officersRaw
                     : Array.isArray(officersRaw?.data)
-                    ? officersRaw.data
-                    : Array.isArray(officersRaw?.officers)
-                    ? officersRaw.officers
-                    : [];
+                        ? officersRaw.data
+                        : Array.isArray(officersRaw?.officers)
+                            ? officersRaw.officers
+                            : [];
 
                 const totalFiles =
                     analytics?.totalFiles ??
@@ -274,16 +259,6 @@ export default function BankSettings() {
             .finally(() => setLoadingDynamic(false));
     }, [mounted, user, activeBankName]);
 
-    // Change operator list when condition type changes
-    useEffect(() => {
-        if (newRuleCondition === "amount") {
-            setNewRuleOperator("gt");
-        } else {
-            setNewRuleOperator("eq");
-        }
-        setNewRuleValue("");
-    }, [newRuleCondition]);
-
     const persistBankSettings = (overrides: Record<string, any> = {}) => {
         try {
             const storageKey = `bank_settings_${activeBankName.toLowerCase().replace(/\s+/g, "_")}`;
@@ -292,7 +267,6 @@ export default function BankSettings() {
                 smsAlerts,
                 autoAssign,
                 slaThreshold,
-                assignmentRules,
                 reportFrequency,
                 reportDispatchHour,
                 reportRecipients,
@@ -300,7 +274,7 @@ export default function BankSettings() {
                 ...overrides,
             };
             localStorage.setItem(storageKey, JSON.stringify(payload));
-        } catch {}
+        } catch { }
     };
 
     const handleSave = (e: React.FormEvent) => {
@@ -316,45 +290,6 @@ export default function BankSettings() {
         }, 400);
     };
 
-    // Helper label mapping
-    const getCriteriaLabel = (c: string) => {
-        if (c === "amount") return "Loan Amount (INR)";
-        if (c === "course") return "Course Category";
-        if (c === "collateral") return "Collateral Provided";
-        return c;
-    };
-
-    const getOperatorLabel = (o: string) => {
-        if (o === "gt") return "is Greater Than (>)";
-        if (o === "lt") return "is Less Than (<)";
-        if (o === "eq") return "Equals (=)";
-        return o;
-    };
-
-    // Auto assignment action handlers
-    const handleDeleteRule = (id: string) => {
-        setAssignmentRules(prev => prev.filter(r => r.id !== id));
-    };
-
-    const handleAddRule = () => {
-        if (!newRuleValue) return;
-
-        const val = newRuleCondition === "amount" 
-            ? Number(newRuleValue).toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })
-            : newRuleValue;
-
-        const newRule = {
-            id: String(Date.now()).slice(-4),
-            conditionType: newRuleCondition,
-            operator: newRuleOperator,
-            value: val,
-            targetOfficer: newRuleOfficer
-        };
-
-        setAssignmentRules(prev => [...prev, newRule]);
-        setNewRuleValue("");
-    };
-
     // Tag handlers
     const handleDeleteTag = (name: string) => {
         setTags(prev => prev.filter(t => t.name !== name));
@@ -367,7 +302,7 @@ export default function BankSettings() {
         // Choose text/bg colors based on preset mapping
         let text = "#6605c7";
         let bg = "#f3e8ff";
-        
+
         if (newTagColor === "#ef4444") {
             text = "#b91c1c";
             bg = "#fee2e2";
@@ -426,37 +361,13 @@ export default function BankSettings() {
                 createdAt: new Date().toISOString(),
             });
             localStorage.setItem(fbKey, JSON.stringify(existing));
-        } catch {}
+        } catch { }
         setTimeout(() => {
             setFeedbackSubmitting(false);
             setFeedbackSubmitted(true);
             setFeedbackText("");
         }, 400);
     };
-
-    const allFAQs = [
-        {
-            question: "How is the auto-assignment score calculated?",
-            answer: "The auto-allocation engine checks loan parameters (e.g. quantum exceeding ₹15L, abroad STEM, or property-backed cases) and assigns to designated specialist roles to expedite processing."
-        },
-        {
-            question: "What is the SLA response timeline for queries?",
-            answer: "Queries raised by auditors default to a 48-hour resolution window. Using the 'Hold Application' toggle freezes the SLA countdown and displays a Hold status block."
-        },
-        {
-            question: "How do we reverse processing fee waivers?",
-            answer: "If a waiver is configured in the Underwriting Decisions screen, checking the waiver select dropdown triggers recalculation. Contact your VidyaLoans RM via Direct Chat for manual ledger adjustments."
-        },
-        {
-            question: "Can tags be filtered globally across folders?",
-            answer: "Yes, you can filter applications directly inside the Application Management queue using search, status tabs, or tags."
-        }
-    ];
-
-    const filteredFAQs = allFAQs.filter(faq => 
-        faq.question.toLowerCase().includes(faqSearch.toLowerCase()) ||
-        faq.answer.toLowerCase().includes(faqSearch.toLowerCase())
-    );
 
     if (!mounted || !user) return null;
 
@@ -519,12 +430,12 @@ export default function BankSettings() {
                             v.color === "emerald"
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 : v.color === "rose"
-                                ? "bg-rose-50 text-rose-700 border-rose-200"
-                                : v.color === "violet"
-                                ? "bg-purple-50 text-purple-700 border-purple-200"
-                                : v.color === "amber"
-                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : "bg-indigo-50 text-indigo-700 border-indigo-200";
+                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                    : v.color === "violet"
+                                        ? "bg-purple-50 text-purple-700 border-purple-200"
+                                        : v.color === "amber"
+                                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                                            : "bg-indigo-50 text-indigo-700 border-indigo-200";
                         return (
                             <div key={v.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/60">
                                 {isEditing ? (
@@ -620,7 +531,7 @@ export default function BankSettings() {
                             <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide">Email Transmissions</h4>
                             <p className="text-[9px] text-gray-400 mt-0.5">Send a digest of incoming application files daily.</p>
                         </div>
-                        <button 
+                        <button
                             type="button"
                             onClick={() => setEmailAlerts(!emailAlerts)}
                             className={`w-10 h-6 rounded-full transition-all relative ${emailAlerts ? 'bg-[#6605c7]' : 'bg-gray-200'}`}
@@ -634,7 +545,7 @@ export default function BankSettings() {
                             <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide">SMS Security Alerts</h4>
                             <p className="text-[9px] text-gray-400 mt-0.5">Alert mobile phone when critical priority file is logged.</p>
                         </div>
-                        <button 
+                        <button
                             type="button"
                             onClick={() => setSmsAlerts(!smsAlerts)}
                             className={`w-10 h-6 rounded-full transition-all relative ${smsAlerts ? 'bg-[#6605c7]' : 'bg-gray-200'}`}
@@ -648,7 +559,7 @@ export default function BankSettings() {
                             <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide">Auto-Allocation Algorithm</h4>
                             <p className="text-[9px] text-gray-400 mt-0.5">Distribute incoming files to active credit officers automatically.</p>
                         </div>
-                        <button 
+                        <button
                             type="button"
                             onClick={() => setAutoAssign(!autoAssign)}
                             className={`w-10 h-6 rounded-full transition-all relative ${autoAssign ? 'bg-[#6605c7]' : 'bg-gray-200'}`}
@@ -662,7 +573,7 @@ export default function BankSettings() {
                 <div className="grid grid-cols-1 md:w-1/2 gap-4 border-t border-purple-50/50 pt-6">
                     <div>
                         <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">SLA Escalation Threshold</label>
-                        <select 
+                        <select
                             value={slaThreshold}
                             onChange={(e) => setSlaThreshold(e.target.value)}
                             className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
@@ -707,7 +618,7 @@ export default function BankSettings() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                         <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Dispatch Frequency</label>
-                        <select 
+                        <select
                             value={reportFrequency}
                             onChange={(e) => setReportFrequency(e.target.value)}
                             className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
@@ -720,7 +631,7 @@ export default function BankSettings() {
 
                     <div>
                         <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Dispatch Time</label>
-                        <input 
+                        <input
                             type="time"
                             value={reportDispatchHour}
                             onChange={(e) => setReportDispatchHour(e.target.value)}
@@ -731,7 +642,7 @@ export default function BankSettings() {
 
                 <div>
                     <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Email Recipients (comma separated)</label>
-                    <input 
+                    <input
                         type="text"
                         value={reportRecipients}
                         onChange={(e) => setReportRecipients(e.target.value)}
@@ -744,28 +655,28 @@ export default function BankSettings() {
                     <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-2">Report Attachments</label>
                     <div className="flex gap-4">
                         <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
-                            <input 
+                            <input
                                 type="checkbox"
                                 checked={reportFormat.csv}
-                                onChange={(e) => setReportFormat({...reportFormat, csv: e.target.checked})}
+                                onChange={(e) => setReportFormat({ ...reportFormat, csv: e.target.checked })}
                                 className="accent-[#6605c7]"
                             />
                             Excel CSV Format
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
-                            <input 
+                            <input
                                 type="checkbox"
                                 checked={reportFormat.pdf}
-                                onChange={(e) => setReportFormat({...reportFormat, pdf: e.target.checked})}
+                                onChange={(e) => setReportFormat({ ...reportFormat, pdf: e.target.checked })}
                                 className="accent-[#6605c7]"
                             />
                             PDF Analytics Dossier
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
-                            <input 
+                            <input
                                 type="checkbox"
                                 checked={reportFormat.xlsx}
-                                onChange={(e) => setReportFormat({...reportFormat, xlsx: e.target.checked})}
+                                onChange={(e) => setReportFormat({ ...reportFormat, xlsx: e.target.checked })}
                                 className="accent-[#6605c7]"
                             />
                             XLSX Spreadsheet
@@ -793,150 +704,6 @@ export default function BankSettings() {
                 </div>
             </form>
 
-            {/* F41: Auto-Assignment Rule Builder */}
-            <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
-                <div className="border-b border-purple-50/50 pb-4">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                        <span className="material-symbols-outlined text-purple-600">alt_route</span>
-                        Auto-Assignment Routing Rules
-                    </h3>
-                    <p className="text-[9px] text-gray-400 mt-0.5">Route applications dynamically based on loan amount, course, or collateral criteria.</p>
-                </div>
-
-                {/* Rules List */}
-                <div className="space-y-2">
-                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">Active Assignment Logic</span>
-                    {assignmentRules.length === 0 ? (
-                        <div className="text-center py-6 border border-dashed border-gray-200 rounded-2xl text-xs text-gray-400">
-                            No active assignment rules. All applications will fall back to manual allocation.
-                        </div>
-                    ) : (
-                        <div className="space-y-2">
-                            {assignmentRules.map((rule) => (
-                                <div key={rule.id} className="flex items-center justify-between p-3 bg-[#6605c7]/[0.02] border border-[#6605c7]/10 rounded-xl">
-                                    <div className="flex items-center gap-2 text-xs">
-                                        <span className="px-2 py-0.5 bg-white text-purple-700 border border-purple-100 rounded-lg text-[9px] font-black uppercase tracking-wider">
-                                            RULE #{rule.id}
-                                        </span>
-                                        <span className="text-gray-700 font-medium">
-                                            If <strong className="text-purple-950 font-black">{getCriteriaLabel(rule.conditionType)}</strong> {getOperatorLabel(rule.operator)} <strong className="text-purple-950 font-black">{rule.value}</strong>
-                                        </span>
-                                        <span className="material-symbols-outlined text-[14px] text-gray-400">arrow_right_alt</span>
-                                        <span className="text-gray-600">
-                                            Assign to <strong className="text-purple-950 font-black">{rule.targetOfficer}</strong>
-                                        </span>
-                                    </div>
-                                    <button 
-                                        type="button"
-                                        onClick={() => handleDeleteRule(rule.id)}
-                                        className="text-gray-400 hover:text-rose-600 p-1 hover:bg-rose-50 rounded-lg transition-all"
-                                        title="Delete Rule"
-                                    >
-                                        <span className="material-symbols-outlined text-[16px]">delete</span>
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                {/* Add Rule Form */}
-                <div className="border-t border-purple-50/50 pt-6 space-y-4">
-                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">Configure New Routing Logic</span>
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                        <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Criteria</label>
-                            <select 
-                                value={newRuleCondition}
-                                onChange={(e) => setNewRuleCondition(e.target.value)}
-                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                            >
-                                <option value="amount">Loan Amount (INR)</option>
-                                <option value="course">Course Category</option>
-                                <option value="collateral">Collateral Provided</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Operator</label>
-                            <select 
-                                value={newRuleOperator}
-                                onChange={(e) => setNewRuleOperator(e.target.value)}
-                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                            >
-                                {newRuleCondition === "amount" ? (
-                                    <>
-                                        <option value="gt">Greater Than (&gt;)</option>
-                                        <option value="lt">Less Than (&lt;)</option>
-                                    </>
-                                ) : (
-                                    <option value="eq">Equals (=)</option>
-                                )}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Trigger Value</label>
-                            {newRuleCondition === "amount" ? (
-                                <input 
-                                    type="number"
-                                    value={newRuleValue}
-                                    onChange={(e) => setNewRuleValue(e.target.value)}
-                                    placeholder="e.g. 1500000"
-                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                                />
-                            ) : newRuleCondition === "course" ? (
-                                <select
-                                    value={newRuleValue}
-                                    onChange={(e) => setNewRuleValue(e.target.value)}
-                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                                >
-                                    <option value="">Select Option</option>
-                                    <option value="STEM Study Abroad">STEM Study Abroad</option>
-                                    <option value="Domestic MBA">Domestic MBA</option>
-                                    <option value="Medical Program">Medical Program</option>
-                                </select>
-                            ) : (
-                                <select
-                                    value={newRuleValue}
-                                    onChange={(e) => setNewRuleValue(e.target.value)}
-                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                                >
-                                    <option value="">Select Option</option>
-                                    <option value="Property Deed">Property Deed</option>
-                                    <option value="FD Receipt">FD Receipt</option>
-                                    <option value="Govt Bond">Govt Bond</option>
-                                </select>
-                            )}
-                        </div>
-
-                        <div>
-                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Assign To Officer</label>
-                            <select 
-                                value={newRuleOfficer}
-                                onChange={(e) => setNewRuleOfficer(e.target.value)}
-                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                            >
-                                <option value="Sarah Jenkins">Sarah Jenkins (Senior)</option>
-                                <option value="Vijay Kumar">Vijay Kumar (Abroad)</option>
-                                <option value="Rahul Verma">Rahul Verma (Collateral)</option>
-                                <option value="Priya Sharma">Priya Sharma (Auditor)</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div className="flex justify-end pt-2">
-                        <button
-                            type="button"
-                            onClick={handleAddRule}
-                            className="px-5 py-2.5 bg-gradient-to-r from-[#6605c7] to-[#8b24e5] hover:opacity-95 text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-purple-500/20 transition-all flex items-center justify-center gap-2"
-                        >
-                            <span className="material-symbols-outlined text-sm font-black">add_circle</span>
-                            Add Assignment Rule
-                        </button>
-                    </div>
-                </div>
-            </div>
         </div>
     );
 
@@ -957,11 +724,11 @@ export default function BankSettings() {
                     <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">Active Metadata Tags</span>
                     <div className="flex flex-wrap gap-3">
                         {tags.map((tag) => (
-                            <div 
-                                key={tag.name} 
+                            <div
+                                key={tag.name}
                                 className="flex items-center gap-2 px-3 py-1.5 border rounded-2xl transition-all duration-300"
-                                style={{ 
-                                    backgroundColor: tag.bg, 
+                                style={{
+                                    backgroundColor: tag.bg,
                                     color: tag.text,
                                     borderColor: tag.color + "30"
                                 }}
@@ -990,7 +757,7 @@ export default function BankSettings() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Tag Label</label>
-                            <input 
+                            <input
                                 type="text"
                                 value={newTagName}
                                 onChange={(e) => setNewTagName(e.target.value)}
@@ -1014,9 +781,8 @@ export default function BankSettings() {
                                         key={c.hex}
                                         type="button"
                                         onClick={() => setNewTagColor(c.hex)}
-                                        className={`w-6 h-6 rounded-full border transition-all relative ${
-                                            newTagColor === c.hex ? "scale-110 border-gray-900 shadow-md" : "border-transparent hover:scale-105"
-                                        }`}
+                                        className={`w-6 h-6 rounded-full border transition-all relative ${newTagColor === c.hex ? "scale-110 border-gray-900 shadow-md" : "border-transparent hover:scale-105"
+                                            }`}
                                         style={{ backgroundColor: c.hex }}
                                         title={c.name}
                                     >
@@ -1061,246 +827,210 @@ export default function BankSettings() {
         const sanctionRate = totalEvaluated > 0 ? Math.round((auditorStats.sanctionedCount / totalEvaluated) * 100) : 0;
 
         return (
-        <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* F45: Dynamic Relationship Manager / Partner Desk Card */}
-                <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01] flex flex-col justify-between">
-                    <div>
-                        <div className="border-b border-purple-50/50 pb-4">
-                            <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                                <span className="material-symbols-outlined text-purple-600">contact_mail</span>
-                                Dedicated Partnership Desk
-                            </h3>
-                            <p className="text-[9px] text-gray-400 mt-0.5">Direct coordination channel for {activeBankName}.</p>
-                        </div>
+            <div className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* F45: Dynamic Relationship Manager / Partner Desk Card */}
+                    <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01] flex flex-col justify-between">
+                        <div>
+                            <div className="border-b border-purple-50/50 pb-4">
+                                <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-purple-600">contact_mail</span>
+                                    Dedicated Partnership Desk
+                                </h3>
+                                <p className="text-[9px] text-gray-400 mt-0.5">Direct coordination channel for {activeBankName}.</p>
+                            </div>
 
-                        <div className="flex items-center gap-4 mt-6">
-                            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center text-xl font-black shadow-md shadow-purple-500/25 shrink-0">
-                                {rmInitials}
-                            </div>
-                            <div>
-                                <h4 className="text-xs font-black text-gray-900 uppercase tracking-wide">{rmName}</h4>
-                                <p className="text-[9px] text-[#6605c7] font-black uppercase tracking-widest mt-0.5">{rmRole}</p>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-[#4338CA] border border-indigo-200 rounded-lg text-[8px] font-black uppercase tracking-widest mt-1">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-pulse" />
-                                    Live Channel Active
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="border-t border-purple-50/50 mt-6 pt-6 space-y-2 text-xs">
-                            <div className="flex items-center justify-between text-gray-600">
-                                <span className="font-bold">Support Email:</span>
-                                <span className="text-[#6605c7] font-black">{rmEmail}</span>
-                            </div>
-                            <div className="flex items-center justify-between text-gray-600">
-                                <span className="font-bold">Direct Phone:</span>
-                                <span className="font-bold text-gray-800">{rmPhone}</span>
-                            </div>
-                            <div className="flex items-center justify-between text-gray-600">
-                                <span className="font-bold">SLA Compliance:</span>
-                                <span className="font-bold text-[#4338CA]">{auditorStats.slaMet}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="pt-4">
-                        <Link 
-                            href="/bank/chat"
-                            className="w-full py-2.5 bg-[#6605c7]/5 hover:bg-[#6605c7]/10 text-[#6605c7] border border-[#6605c7]/20 text-[9px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-2"
-                        >
-                            <span className="material-symbols-outlined text-sm font-black">forum</span>
-                            Open Direct Chat Stream
-                        </Link>
-                    </div>
-                </div>
-
-                {/* F46: Dynamic Partner Portfolio & SLA Snapshot */}
-                <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
-                    <div>
-                        <div className="border-b border-purple-50/50 pb-4">
-                            <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                                <span className="material-symbols-outlined text-purple-600">analytics</span>
-                                Live Partnership Snapshot
-                            </h3>
-                            <p className="text-[9px] text-gray-400 mt-0.5">Real-time operational metrics synced for {activeBankName}.</p>
-                        </div>
-
-                        <div className="flex justify-between items-center mt-6 gap-4">
-                            <div className="text-center bg-[#6605c7]/[0.03] border border-purple-100/40 p-4 rounded-2xl w-1/2">
-                                <span className="text-3xl font-black text-[#6605c7] tracking-tighter tabular-nums">
-                                    {loadingDynamic ? "—" : totalEvaluated}
-                                </span>
-                                <span className="text-[9px] font-black text-purple-700 block uppercase tracking-wider mt-1">
-                                    Total Files Synced
-                                </span>
-                            </div>
-                            <div className="w-1/2 space-y-2 text-xs">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-gray-500 font-bold">Sanctioned</span>
-                                    <span className="font-black text-[#4338CA] tabular-nums">{auditorStats.sanctionedCount}</span>
+                            <div className="flex items-center gap-4 mt-6">
+                                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center text-xl font-black shadow-md shadow-purple-500/25 shrink-0">
+                                    {rmInitials}
                                 </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-gray-500 font-bold">In Review</span>
-                                    <span className="font-black text-[#B45309] tabular-nums">{auditorStats.pendingCount}</span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-gray-500 font-bold">Active Officers</span>
-                                    <span className="font-black text-gray-800 tabular-nums">{auditorStats.officersCount}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="space-y-2 mt-6 border-t border-purple-50/50 pt-4">
-                            <div className="flex items-center justify-between text-[10px]">
-                                <span className="font-black text-gray-400 uppercase tracking-widest">Sanction Conversion</span>
-                                <span className="font-black text-[#6605c7] tabular-nums">{sanctionRate}%</span>
-                            </div>
-                            <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                                <div className="h-full bg-[#6605c7] transition-all duration-500" style={{ width: `${sanctionRate}%` }} />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* F24: Partnership Feedback Form */}
-            <form onSubmit={handleFeedbackSubmit} className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
-                <div className="border-b border-purple-50/50 pb-4">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                        <span className="material-symbols-outlined text-purple-600">rate_review</span>
-                        VidyaLoans Portal Integration Feedback
-                    </h3>
-                    <p className="text-[9px] text-gray-400 mt-0.5">Rate the digital integration performance and request support optimizations.</p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-2">Integration Star Rating</label>
-                        <div className="flex gap-1.5 text-amber-500">
-                            {[1, 2, 3, 4, 5].map((s) => (
-                                <button
-                                    key={s}
-                                    type="button"
-                                    onClick={() => setFeedbackRating(s)}
-                                    className="focus:outline-none transform hover:scale-110 transition-transform"
-                                >
-                                    <span className="material-symbols-outlined text-2xl font-black">
-                                        {feedbackRating >= s ? "star" : "star_border"}
+                                <div>
+                                    <h4 className="text-xs font-black text-gray-900 uppercase tracking-wide">{rmName}</h4>
+                                    <p className="text-[9px] text-[#6605c7] font-black uppercase tracking-widest mt-0.5">{rmRole}</p>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-[#4338CA] border border-indigo-200 rounded-lg text-[8px] font-black uppercase tracking-widest mt-1">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-pulse" />
+                                        Live Channel Active
                                     </span>
-                                </button>
+                                </div>
+                            </div>
+
+                            <div className="border-t border-purple-50/50 mt-6 pt-6 space-y-2 text-xs">
+                                <div className="flex items-center justify-between text-gray-600">
+                                    <span className="font-bold">Support Email:</span>
+                                    <span className="text-[#6605c7] font-black">{rmEmail}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-gray-600">
+                                    <span className="font-bold">Direct Phone:</span>
+                                    <span className="font-bold text-gray-800">{rmPhone}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-gray-600">
+                                    <span className="font-bold">SLA Compliance:</span>
+                                    <span className="font-bold text-[#4338CA]">{auditorStats.slaMet}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="pt-4">
+                            <Link
+                                href="/bank/chat"
+                                className="w-full py-2.5 bg-[#6605c7]/5 hover:bg-[#6605c7]/10 text-[#6605c7] border border-[#6605c7]/20 text-[9px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-2"
+                            >
+                                <span className="material-symbols-outlined text-sm font-black">forum</span>
+                                Open Direct Chat Stream
+                            </Link>
+                        </div>
+                    </div>
+
+                    {/* F46: Dynamic Partner Portfolio & SLA Snapshot */}
+                    <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
+                        <div>
+                            <div className="border-b border-purple-50/50 pb-4">
+                                <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-purple-600">analytics</span>
+                                    Live Partnership Snapshot
+                                </h3>
+                                <p className="text-[9px] text-gray-400 mt-0.5">Real-time operational metrics synced for {activeBankName}.</p>
+                            </div>
+
+                            <div className="flex justify-between items-center mt-6 gap-4">
+                                <div className="text-center bg-[#6605c7]/[0.03] border border-purple-100/40 p-4 rounded-2xl w-1/2">
+                                    <span className="text-3xl font-black text-[#6605c7] tracking-tighter tabular-nums">
+                                        {loadingDynamic ? "—" : totalEvaluated}
+                                    </span>
+                                    <span className="text-[9px] font-black text-purple-700 block uppercase tracking-wider mt-1">
+                                        Total Files Synced
+                                    </span>
+                                </div>
+                                <div className="w-1/2 space-y-2 text-xs">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-gray-500 font-bold">Sanctioned</span>
+                                        <span className="font-black text-[#4338CA] tabular-nums">{auditorStats.sanctionedCount}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-gray-500 font-bold">In Review</span>
+                                        <span className="font-black text-[#B45309] tabular-nums">{auditorStats.pendingCount}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-gray-500 font-bold">Active Officers</span>
+                                        <span className="font-black text-gray-800 tabular-nums">{auditorStats.officersCount}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-2 mt-6 border-t border-purple-50/50 pt-4">
+                                <div className="flex items-center justify-between text-[10px]">
+                                    <span className="font-black text-gray-400 uppercase tracking-widest">Sanction Conversion</span>
+                                    <span className="font-black text-[#6605c7] tabular-nums">{sanctionRate}%</span>
+                                </div>
+                                <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                                    <div className="h-full bg-[#6605c7] transition-all duration-500" style={{ width: `${sanctionRate}%` }} />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* F24: Partnership Feedback Form */}
+                <form onSubmit={handleFeedbackSubmit} className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
+                    <div className="border-b border-purple-50/50 pb-4">
+                        <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                            <span className="material-symbols-outlined text-purple-600">rate_review</span>
+                            VidyaLoans Portal Integration Feedback
+                        </h3>
+                        <p className="text-[9px] text-gray-400 mt-0.5">Rate the digital integration performance and request support optimizations.</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-2">Integration Star Rating</label>
+                            <div className="flex gap-1.5 text-amber-500">
+                                {[1, 2, 3, 4, 5].map((s) => (
+                                    <button
+                                        key={s}
+                                        type="button"
+                                        onClick={() => setFeedbackRating(s)}
+                                        className="focus:outline-none transform hover:scale-110 transition-transform"
+                                    >
+                                        <span className="material-symbols-outlined text-2xl font-black">
+                                            {feedbackRating >= s ? "star" : "star_border"}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Optimization Module Needed</label>
+                            <select
+                                value={feedbackService}
+                                onChange={(e) => setFeedbackService(e.target.value)}
+                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
+                            >
+                                <option value="API Synch Speed">API Synchronization Speed</option>
+                                <option value="Document Vault Retrieval">Document Vault Retrieval speed</option>
+                                <option value="Query SLA Resolution">Query SLA Resolution times</option>
+                                <option value="RM Communication">RM Communication latency</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Provide Collaboration Suggestions</label>
+                        <textarea
+                            value={feedbackText}
+                            onChange={(e) => setFeedbackText(e.target.value)}
+                            className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:border-[#6605c7] text-gray-700 h-20"
+                            placeholder="Detail how we can improve our joint processing efficiency..."
+                        />
+                    </div>
+
+                    <div>
+                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Recommend VidyaLoans platform to other credit units?</label>
+                        <div className="flex gap-4">
+                            {["Yes", "Neutral", "No"].map((opt) => (
+                                <label key={opt} className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
+                                    <input
+                                        type="radio"
+                                        name="recommend"
+                                        value={opt}
+                                        checked={feedbackRecommend === opt}
+                                        onChange={(e) => setFeedbackRecommend(e.target.value)}
+                                        className="accent-[#6605c7]"
+                                    />
+                                    {opt}
+                                </label>
                             ))}
                         </div>
                     </div>
 
-                    <div>
-                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Optimization Module Needed</label>
-                        <select 
-                            value={feedbackService}
-                            onChange={(e) => setFeedbackService(e.target.value)}
-                            className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                        >
-                            <option value="API Synch Speed">API Synchronization Speed</option>
-                            <option value="Document Vault Retrieval">Document Vault Retrieval speed</option>
-                            <option value="Query SLA Resolution">Query SLA Resolution times</option>
-                            <option value="RM Communication">RM Communication latency</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div>
-                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Provide Collaboration Suggestions</label>
-                    <textarea 
-                        value={feedbackText}
-                        onChange={(e) => setFeedbackText(e.target.value)}
-                        className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:border-[#6605c7] text-gray-700 h-20"
-                        placeholder="Detail how we can improve our joint processing efficiency..."
-                    />
-                </div>
-
-                <div>
-                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Recommend VidyaLoans platform to other credit units?</label>
-                    <div className="flex gap-4">
-                        {["Yes", "Neutral", "No"].map((opt) => (
-                            <label key={opt} className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
-                                <input 
-                                    type="radio"
-                                    name="recommend"
-                                    value={opt}
-                                    checked={feedbackRecommend === opt}
-                                    onChange={(e) => setFeedbackRecommend(e.target.value)}
-                                    className="accent-[#6605c7]"
-                                />
-                                {opt}
-                            </label>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="flex justify-between items-center border-t border-purple-50/50 pt-6">
-                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
-                        {feedbackSubmitted && (
-                            <span className="text-emerald-600 flex items-center gap-1 font-black">
-                                <span className="material-symbols-outlined text-sm">verified_user</span>
-                                Feedback Submitted (Ref ID: #FDB-9021)
-                            </span>
-                        )}
-                    </span>
-                    <button
-                        type="submit"
-                        disabled={feedbackSubmitting}
-                        className="px-5 py-2.5 bg-[#6605c7] hover:bg-[#8b24e5] text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-purple-500/20 transition-all flex items-center justify-center gap-2"
-                    >
-                        <span className="material-symbols-outlined text-sm font-black">send</span>
-                        {feedbackSubmitting ? "Submitting..." : "Submit Integration Review"}
-                    </button>
-                </div>
-            </form>
-
-            {/* F25: Help Center & Integration FAQs */}
-            <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
-                <div className="border-b border-purple-50/50 pb-4">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                        <span className="material-symbols-outlined text-purple-600">help_center</span>
-                        Help Center &amp; Integration FAQs
-                    </h3>
-                    <p className="text-[9px] text-gray-400 mt-0.5">Search integration FAQs or reach out directly via the partnership chat channel.</p>
-                </div>
-
-                {/* FAQ Search Accordion */}
-                <div className="space-y-4">
-                    <div className="relative">
-                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-                            <span className="material-symbols-outlined text-sm">search</span>
+                    <div className="flex justify-between items-center border-t border-purple-50/50 pt-6">
+                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
+                            {feedbackSubmitted && (
+                                <span className="text-emerald-600 flex items-center gap-1 font-black">
+                                    <span className="material-symbols-outlined text-sm">verified_user</span>
+                                    Feedback Submitted (Ref ID: #FDB-9021)
+                                </span>
+                            )}
                         </span>
-                        <input
-                            type="text"
-                            value={faqSearch}
-                            onChange={(e) => setFaqSearch(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:border-[#6605c7] text-gray-700"
-                            placeholder="Search support FAQs (e.g. Assignment, SLA, Hold)..."
-                        />
+                        <button
+                            type="submit"
+                            disabled={feedbackSubmitting}
+                            className="px-5 py-2.5 bg-[#6605c7] hover:bg-[#8b24e5] text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-purple-500/20 transition-all flex items-center justify-center gap-2"
+                        >
+                            <span className="material-symbols-outlined text-sm font-black">send</span>
+                            {feedbackSubmitting ? "Submitting..." : "Submit Integration Review"}
+                        </button>
                     </div>
-
-                    <div className="space-y-2">
-                        {filteredFAQs.map((faq, idx) => (
-                            <FAQItem key={idx} question={faq.question} answer={faq.answer} />
-                        ))}
-                        {filteredFAQs.length === 0 && (
-                            <p className="text-xs text-gray-400 text-center py-4">No matching FAQ found. Use Direct Chat above to contact our team.</p>
-                        )}
-                    </div>
-                </div>
+                </form>
             </div>
-        </div>
         );
     };
 
     return (
         <div className="w-full space-y-8 relative z-10">
             {/* Page Header */}
-            <PageHeader 
-                title="Settings & Profile" 
+            <PageHeader
+                title="Settings & Profile"
                 description="Manage your credit auditor account settings, configure automated task rules, and adjust notification preferences."
                 moduleName="Settings & Profile"
                 icon="settings"
@@ -1312,18 +1042,18 @@ export default function BankSettings() {
                     {/* Profile Card */}
                     <div className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl text-center relative overflow-hidden shadow-lg shadow-purple-900/[0.01]">
                         <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-purple-600 to-indigo-600" />
-                        
+
                         <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#6605c7] to-[#8b24e5] text-white flex items-center justify-center text-2xl font-black mx-auto shadow-md shadow-purple-500/25 mb-4">
                             {user.firstName?.[0]}{user.lastName?.[0]}
                         </div>
-                        
+
                         <h3 className="text-base font-black text-gray-900 uppercase tracking-tight">
                             {user.firstName} {user.lastName}
                         </h3>
                         <p className="text-[9px] font-black text-[#6605c7] uppercase tracking-widest mt-1">
                             Bank Auditor Node
                         </p>
-                        
+
                         <div className="border-t border-purple-50/50 mt-6 pt-6 text-left space-y-3">
                             <div>
                                 <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block">Email Address</span>
@@ -1371,9 +1101,8 @@ export default function BankSettings() {
                         <button
                             type="button"
                             onClick={() => setActiveTab("preferences")}
-                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                activeTab === "preferences" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
-                            }`}
+                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "preferences" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
+                                }`}
                         >
                             <span className="material-symbols-outlined text-[16px]">tune</span>
                             Preferences & Routing
@@ -1384,9 +1113,8 @@ export default function BankSettings() {
                         <button
                             type="button"
                             onClick={() => setActiveTab("verdicts")}
-                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                activeTab === "verdicts" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
-                            }`}
+                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "verdicts" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
+                                }`}
                         >
                             <span className="material-symbols-outlined text-[16px]">gavel</span>
                             Audit Verdicts
@@ -1397,9 +1125,8 @@ export default function BankSettings() {
                         <button
                             type="button"
                             onClick={() => setActiveTab("support")}
-                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                                activeTab === "support" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
-                            }`}
+                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "support" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
+                                }`}
                         >
                             <span className="material-symbols-outlined text-[16px]">chat_bubble</span>
                             Partnership & Support
@@ -1426,29 +1153,6 @@ export default function BankSettings() {
                     </AnimatePresence>
                 </div>
             </div>
-        </div>
-    );
-}
-
-function FAQItem({ question, answer }: { question: string; answer: string }) {
-    const [open, setOpen] = useState(false);
-    return (
-        <div className="border border-purple-100/50 rounded-2xl overflow-hidden bg-purple-50/10">
-            <button
-                type="button"
-                onClick={() => setOpen(!open)}
-                className="w-full px-4 py-3 flex justify-between items-center text-left hover:bg-purple-50/30 transition-all focus:outline-none"
-            >
-                <span className="text-xs font-black uppercase tracking-wide text-gray-800">{question}</span>
-                <span className="material-symbols-outlined text-gray-400 transition-transform duration-200" style={{ transform: open ? "rotate(180deg)" : "rotate(0)" }}>
-                    expand_more
-                </span>
-            </button>
-            {open && (
-                <div className="px-4 pb-3 text-xs text-gray-600 leading-relaxed border-t border-purple-50/30 pt-2 font-medium">
-                    {answer}
-                </div>
-            )}
         </div>
     );
 }

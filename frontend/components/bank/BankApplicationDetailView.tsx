@@ -36,7 +36,7 @@ interface BankApplicationDetailViewProps {
     onBack: () => void;
     onRefresh: () => void;
     onOpenLanModal: () => void;
-    onOpenDecisionModal: () => void;
+    onOpenDecisionModal?: () => void;
     aiReview?: any;
     remarks?: any[];
     onAddRemark?: (content: string) => Promise<void>;
@@ -75,7 +75,7 @@ export default function BankApplicationDetailView({
         }
     }, [mode, initialTab]);
 
-    // Keyboard-first navigation: 1-6 switches tabs, D opens Credit Decision
+    // Keyboard-first navigation: 1-6 switches tabs, D switches to Decision Hub
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement | null;
@@ -93,12 +93,12 @@ export default function BankApplicationDetailView({
             if (num >= 1 && num <= order.length && order[num - 1]) {
                 setActiveTab(order[num - 1]);
             } else if ((e.key === "d" || e.key === "D") && hasLan) {
-                onOpenDecisionModal();
+                setActiveTab("decisions");
             }
         };
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [mode, app?.lanNumber, onOpenDecisionModal]);
+    }, [mode, app?.lanNumber]);
 
     if (loading) {
         return (
@@ -664,7 +664,7 @@ export default function BankApplicationDetailView({
                             <span>Chat with Staff</span>
                         </Link>
 
-                        {!app.lanNumber ? (
+                        {!app.lanNumber && (
                             <button
                                 type="button"
                                 onClick={onOpenLanModal}
@@ -672,16 +672,6 @@ export default function BankApplicationDetailView({
                             >
                                 <Pin className="w-3.5 h-3.5" />
                                 <span>Assign LAN</span>
-                            </button>
-                        ) : (
-                            <button
-                                type="button"
-                                onClick={onOpenDecisionModal}
-                                title="Open Credit Decision (Shortcut: D)"
-                                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-                            >
-                                <Gavel className="w-3.5 h-3.5" />
-                                <span>Credit Decision</span>
                             </button>
                         )}
                     </div>

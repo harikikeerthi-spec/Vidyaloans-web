@@ -78,15 +78,8 @@ export default function ApplicationManagement() {
         { id: "verdict-rejected", code: "rejected", label: "Rejected", color: "rose" },
     ]);
 
-    // Advanced Log File Modal states (Task 9)
-    const [assignedOfficer, setAssignedOfficer] = useState("Sarah Jenkins (Senior Underwriter)");
+    // Advanced Log File Modal states
     const [confirmingLog, setConfirmingLog] = useState(false);
-    const [officers] = useState<string[]>([
-        "Sarah Jenkins (Senior Underwriter)",
-        "David Lee (Credit Analyst)",
-        "Amanda Vance (Risk Assessor)",
-        "Rajesh Patel (Loan Manager)"
-    ]);
 
     useEffect(() => {
         setMounted(true);
@@ -520,7 +513,7 @@ export default function ApplicationManagement() {
         try {
             const remarkText = isUpdatingLan
                 ? `[Bank System - LAN Updated]: Updated LAN from ${selectedApp.lanNumber} to ${trimmedLan}`
-                : `[Bank System - Logged]: Assigned LAN: ${trimmedLan} to officer ${assignedOfficer}`;
+                : `[Bank System - Logged]: Assigned LAN: ${trimmedLan}`;
             const mergedRemarks = selectedApp.remarks
                 ? `${selectedApp.remarks}\n${remarkText}`
                 : remarkText;
@@ -841,7 +834,7 @@ export default function ApplicationManagement() {
                                         {isUpdatingLan ? (
                                             <p>You are updating LAN from <span className="font-bold font-mono">{selectedApp.lanNumber}</span> to <span className="font-bold font-mono">{lanNumber}</span>.</p>
                                         ) : (
-                                            <p>You are assigning LAN <span className="font-bold font-mono">{lanNumber}</span> to <strong>{assignedOfficer}</strong>. This file will move to active review.</p>
+                                            <p>You are assigning LAN <span className="font-bold font-mono">{lanNumber}</span>. This file will move to active review.</p>
                                         )}
                                     </motion.div>
                                 )}

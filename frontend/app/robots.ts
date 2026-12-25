@@ -30,7 +30,6 @@ export default function robots(): MetadataRoute.Robots {
           '/bank/applications',
           '/bank/analytics',
           '/bank/assignment',
-          '/bank/calendar',
           '/bank/chat',
           '/bank/decisions',
           '/bank/disbursements',

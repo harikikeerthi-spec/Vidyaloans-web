@@ -516,15 +516,15 @@ function ApplicationsPageInner() {
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-1.5">
                                                         <p
-                                                             onClick={(e) => {
-                                                                 e.stopPropagation();
-                                                                 const uid = item.studentId || item.student?.studentId || item.userId || item.user_id || item.student?.id;
-                                                                 if (uid) {
-                                                                     router.push(`/staff/users/${uid}`);
-                                                                 } else {
-                                                                     router.push(`/staff/users?search=${encodeURIComponent(item.firstName || '')}`);
-                                                                 }
-                                                             }}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                const uid = item.studentId || item.student?.studentId || item.userId || item.user_id || item.student?.id;
+                                                                if (uid) {
+                                                                    router.push(`/staff/users/${uid}`);
+                                                                } else {
+                                                                    router.push(`/staff/users?search=${encodeURIComponent(item.firstName || '')}`);
+                                                                }
+                                                            }}
                                                             className="text-sm font-semibold text-slate-900 hover:text-indigo-600 cursor-pointer transition-colors whitespace-nowrap truncate max-w-[170px]"
                                                             title={`${item.firstName || ''} ${item.lastName || ''}`}
                                                         >
@@ -690,9 +690,9 @@ function ApplicationsPageInner() {
                             >
                                 <span className="material-symbols-outlined text-[15px]">first_page</span>
                             </button>
-                            <button disabled={currentPage === 1 || loading} onClick={() => setCurrentPage(p => Math.max(1, p - 1))} className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-all flex items-center gap-1 shadow-2xs">
+                            {/* <button disabled={currentPage === 1 || loading} onClick={() => setCurrentPage(p => Math.max(1, p - 1))} className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-all flex items-center gap-1 shadow-2xs">
                                 <span className="material-symbols-outlined text-[15px]">chevron_left</span>Prev
-                            </button>
+                            </button> */}
                             {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
                                 const startPage = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
                                 const page = startPage + i;
@@ -703,9 +703,9 @@ function ApplicationsPageInner() {
                                     </button>
                                 );
                             })}
-                            <button disabled={currentPage >= totalPages || loading} onClick={() => setCurrentPage(p => p + 1)} className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-all flex items-center gap-1 shadow-2xs">
+                            {/* <button disabled={currentPage >= totalPages || loading} onClick={() => setCurrentPage(p => p + 1)} className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-all flex items-center gap-1 shadow-2xs">
                                 Next<span className="material-symbols-outlined text-[15px]">chevron_right</span>
-                            </button>
+                            </button> */}
                             <button
                                 disabled={currentPage >= totalPages || loading}
                                 onClick={() => setCurrentPage(totalPages)}

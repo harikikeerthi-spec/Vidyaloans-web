@@ -24,8 +24,12 @@ export class UserGuard implements CanActivate {
             if (type !== 'Bearer' || !tokenStr) {
                 throw new UnauthorizedException('Invalid authorization format');
             }
-            token = tokenStr;
-        } else if (request.query && request.query.token) {
+            if (tokenStr !== 'session-cookie' && tokenStr !== 'null' && tokenStr !== 'undefined') {
+                token = tokenStr;
+            }
+        }
+
+        if (!token && request.query && request.query.token) {
             // Allow token in query string for file preview, view, download, and export routes
             const path = (request.path || request.url || '').toLowerCase();
             const isDownloadRoute =
@@ -37,7 +41,9 @@ export class UserGuard implements CanActivate {
             if (isDownloadRoute) {
                 token = request.query.token as string;
             }
-        } else if (request.cookies) {
+        }
+
+        if (!token && request.cookies) {
             token =
                 request.cookies.bankAccessToken ||
                 request.cookies.itAccessToken ||
