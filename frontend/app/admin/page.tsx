@@ -67,6 +67,77 @@ const getApplicationStageLabel = (app: any, progress: number): string => {
     return "Disbursed";
 };
 
+const getAppPipelineCategory = (app: any): "pending" | "processing" | "sanctioned" | "disbursed" | "rejected" => {
+    const status = (app.status || "").toLowerCase().trim();
+    const stage = (app.stage || "").toLowerCase().trim();
+    const bankWorkflow = (app.bankWorkflowStatus || "").toUpperCase().trim();
+
+    if (
+        status === "rejected" ||
+        status === "cancelled" ||
+        status === "declined" ||
+        status === "ineligible"
+    ) {
+        return "rejected";
+    }
+    if (
+        status === "disbursed" ||
+        status === "disbursement_confirmed" ||
+        status === "partially_disbursed" ||
+        status === "closed" ||
+        bankWorkflow === "DISBURSED" ||
+        stage === "disbursement"
+    ) {
+        return "disbursed";
+    }
+    if (
+        status === "approved" ||
+        status === "sanctioned" ||
+        status === "conditional_sanction" ||
+        status === "partial_sanction" ||
+        status === "counter_offer" ||
+        stage === "sanction" ||
+        stage === "sanctioned"
+    ) {
+        return "sanctioned";
+    }
+    if (
+        status === "processing" ||
+        status === "in_progress" ||
+        status === "in_review" ||
+        status === "under_review" ||
+        status === "under_bank_review" ||
+        status === "file_logged" ||
+        status === "submitted_to_bank" ||
+        status === "routed_multiparty" ||
+        status === "query_raised" ||
+        status === "staff_verified" ||
+        status === "docs_received" ||
+        status === "docs_uploaded" ||
+        status === "pending_docs" ||
+        stage === "bank_review" ||
+        stage === "credit_check" ||
+        stage === "submit_to_bank" ||
+        stage === "bank_submission" ||
+        stage === "document_verification" ||
+        stage === "documents_verification"
+    ) {
+        return "processing";
+    }
+    if (
+        status === "pending" ||
+        status === "submitted" ||
+        status === "draft" ||
+        status === "created" ||
+        status === "pending_review" ||
+        stage === "application_submitted"
+    ) {
+        return "pending";
+    }
+    const progress = getApplicationDisplayProgress(app);
+    return progress > 25 ? "processing" : "pending";
+};
+
 const renderBankLogo = (name?: string, sizeClass: string = "h-5") => {
     if (!name) return null;
     const b = name.trim().toLowerCase();
@@ -1015,6 +1086,8 @@ export default function AdminDashboardPage() {
                         ...prev,
                         userCount: uStats.total ?? prev.userCount,
                         studentCount: uStats.student ?? prev.studentCount,
+                        studentRegisteredCount: uStats.studentRegistered ?? prev.studentRegisteredCount,
+                        studentNotRegisteredCount: uStats.studentNotRegistered ?? prev.studentNotRegisteredCount,
                         staffCount: uStats.staff ?? prev.staffCount,
                         bankCount: uStats.bank ?? prev.bankCount,
                         agentCount: uStats.agent ?? prev.agentCount,
@@ -1036,7 +1109,6 @@ export default function AdminDashboardPage() {
                 setData(res.data || []);
             } else if (activeSection === "applications") {
                 const params: any = { limit: '1000' };
-                if (filterStatus !== "all") params.status = filterStatus;
                 if (filterBank !== "all") params.bank = filterBank;
                 if (filterLoanType !== "all") params.loanType = filterLoanType;
                 if (filterStage !== "all") params.stage = filterStage;
@@ -1162,7 +1234,7 @@ export default function AdminDashboardPage() {
         } finally {
             if (!isSilent) setLoading(false);
         }
-    }, [activeSection, filterStatus, filterBank, filterLoanType, filterStage, filterFromDate, filterToDate, lastSearchQuery, filterBlogTime, currentPage, roleFilter]);
+    }, [activeSection, filterBank, filterLoanType, filterStage, filterFromDate, filterToDate, lastSearchQuery, filterBlogTime, currentPage, roleFilter]);
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -2281,12 +2353,12 @@ export default function AdminDashboardPage() {
             if (!matchesQuery) return false;
 
             if (filterStatus !== 'all') {
-                const status = (item.status || '').toLowerCase();
-                if (filterStatus === 'pending' && status !== 'pending' && status !== 'submitted') return false;
-                if (filterStatus === 'processing' && status !== 'processing' && status !== 'in_progress' && status !== 'under_review') return false;
-                if (filterStatus === 'approved' && status !== 'approved' && status !== 'sanctioned' && status !== 'conditional_sanction') return false;
-                if (filterStatus === 'disbursed' && status !== 'disbursed' && status !== 'partially_disbursed') return false;
-                if (filterStatus === 'rejected' && status !== 'rejected' && status !== 'cancelled') return false;
+                const category = getAppPipelineCategory(item);
+                if (filterStatus === 'pending' && category !== 'pending') return false;
+                if (filterStatus === 'processing' && category !== 'processing') return false;
+                if (filterStatus === 'approved' && category !== 'sanctioned') return false;
+                if (filterStatus === 'disbursed' && category !== 'disbursed') return false;
+                if (filterStatus === 'rejected' && category !== 'rejected') return false;
             }
 
             if (filterBank !== 'all') {
@@ -3536,42 +3608,54 @@ export default function AdminDashboardPage() {
                     {isUserSection && (
                         <div className="space-y-6 animate-fade-in max-w-[1400px] mx-auto">
                             {/* Section Header */}
-                            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-                                <div>
-                                    <h2 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-2.5">
-                                        <span className="material-symbols-outlined text-indigo-600 text-[24px]">
+                            {/* Top Banner / Header */}
+                            <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#6605c7] to-indigo-600 flex items-center justify-center text-white shadow-md shadow-purple-500/20 shrink-0">
+                                        <span className="material-symbols-outlined text-[20px]">
                                             {activeSection === "users_students" ? "school" :
                                                 activeSection === "users_staff" ? "badge" :
                                                     activeSection === "users_agents" ? "support_agent" :
                                                         activeSection === "users_banks" ? "account_balance" :
                                                             activeSection === "users_callers" ? "headset_mic" : "groups"}
                                         </span>
-                                        {activeSection === "users_students" ? "Students & User Accounts" :
-                                            activeSection === "users_staff" ? "Staff & Operations Team" :
-                                                activeSection === "users_agents" ? "Channel Agents & Partners" :
-                                                    activeSection === "users_banks" ? "Bank Representatives & Officers" :
-                                                        activeSection === "users_callers" ? "Callers & Telecallers" : "User Identity Directory"}
-                                    </h2>
-                                    {/* <p className="text-slate-500 text-[11px] mt-1 font-medium flex items-center gap-1.5">
-                                        <span className="material-symbols-outlined text-[14px]">info</span>
-                                        {activeSection === "users_students" ? `Managing ${stats.studentCount || 0} registered student accounts and study abroad applicants` :
-                                            activeSection === "users_staff" ? `Managing ${stats.staffCount || 0} loan processing officers, underwriters, and operations staff` :
-                                                activeSection === "users_agents" ? `Managing ${stats.agentCount || 0} referral partners, consultants, and channel agents` :
-                                                    activeSection === "users_banks" ? `Managing ${stats.bankCount || 0} bank partner accounts and financial institution officers` :
-                                                        `Managing ${stats.userCount || 0} authenticated platform identity nodes`}
-                                    </p> */}
+                                    </div>
+                                    <div>
+                                        <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                                            {activeSection === "users_students" ? "Students & User Accounts" :
+                                                activeSection === "users_staff" ? "Staff & Operations Team" :
+                                                    activeSection === "users_agents" ? "Channel Agents & Partners" :
+                                                        activeSection === "users_banks" ? "Bank Representatives & Officers" :
+                                                            activeSection === "users_callers" ? "Callers & Telecallers" : "User Identity Directory"}
+                                        </h2>
+                                        <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                                            {activeSection === "users_students" ? `Managing ${stats.studentCount || totalItems || 0} registered student accounts & applicants` :
+                                                activeSection === "users_staff" ? `Managing ${stats.staffCount || 0} loan processing officers & operations staff` :
+                                                    activeSection === "users_agents" ? `Managing ${stats.agentCount || 0} referral partners & channel agents` :
+                                                        activeSection === "users_banks" ? `Managing ${stats.bankCount || 0} bank partner accounts & officers` :
+                                                            activeSection === "users_callers" ? `Managing ${stats.callerCount || 0} callers & telecallers` :
+                                                                `Managing ${stats.userCount || 0} authenticated platform accounts`}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="flex gap-2 items-center">
+                                <div className="flex gap-2 items-center flex-wrap">
+                                    <button
+                                        onClick={() => loadData()}
+                                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all shadow-xs cursor-pointer"
+                                        title="Refresh directory"
+                                    >
+                                        <span className="material-symbols-outlined text-[16px]">refresh</span>
+                                    </button>
                                     {activeSection === "users_staff" && (
                                         <button
                                             onClick={() => {
                                                 loadOffices();
                                                 setShowAddOfficeModal(true);
                                             }}
-                                            className="px-3.5 py-2 bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300 rounded-lg text-xs font-semibold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                                            className="px-3.5 py-2 bg-white border border-purple-200 text-purple-700 hover:bg-purple-50 hover:border-purple-300 rounded-xl text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
                                             title="Register new office location (Location, City, Office)"
                                         >
-                                            <span className="material-symbols-outlined text-[16px] text-indigo-600">domain_add</span>
+                                            <span className="material-symbols-outlined text-[16px] text-purple-600">domain_add</span>
                                             Add Office
                                         </button>
                                     )}
@@ -3589,7 +3673,7 @@ export default function AdminDashboardPage() {
                                                 openCreateUserModal("user");
                                             }
                                         }}
-                                        className="px-3.5 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#6605c7] to-indigo-600 hover:opacity-95 shadow-md shadow-purple-500/20 transition-all cursor-pointer"
                                     >
                                         <span className="material-symbols-outlined text-[16px]">person_add</span>
                                         {activeSection === "users_students" ? "Create Student Profile" :
@@ -3612,14 +3696,70 @@ export default function AdminDashboardPage() {
                                 </div>
                             )}
 
-                            {activeSection === "users_students" && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                    <StatCard label="Registered Students" value={stats.studentCount || totalItems || 0} icon="school" color="text-indigo-600" loading={loading} />
-                                    <StatCard label="Total Applications" value={stats.appCount || 0} icon="receipt_long" color="text-blue-600" loading={loading} />
-                                    <StatCard label="Disbursed Loans" value={stats.disbursedCount || 0} icon="electric_bolt" color="text-emerald-600" loading={loading} />
-                                    <StatCard label="Active Students" value={activeUsersCount || 0} icon="insights" color="text-amber-600" loading={loading} />
-                                </div>
-                            )}
+                            {activeSection === "users_students" && (() => {
+                                const totalStudentsCount = stats.studentCount ?? totalItems ?? data.length;
+                                const registeredCount = stats.studentRegisteredCount ?? data.filter((u: any) => Boolean(u.isRegistered)).length;
+                                const notRegisteredCount = stats.studentNotRegisteredCount ?? Math.max(0, totalStudentsCount - registeredCount);
+                                return (
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <button
+                                            type="button"
+                                            onClick={() => setRegistrationStatusFilter("all")}
+                                            className={`text-left bg-white p-5 rounded-2xl border shadow-xs transition-all cursor-pointer ${registrationStatusFilter === "all"
+                                                ? "border-purple-300 ring-2 ring-purple-500/15"
+                                                : "border-slate-200/80 hover:border-slate-300"
+                                                }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Students</span>
+                                                <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
+                                                    <span className="material-symbols-outlined text-[17px]">school</span>
+                                                </div>
+                                            </div>
+                                            <div className="text-2xl font-black text-slate-900 tabular-nums">{totalStudentsCount}</div>
+                                            <p className="text-[11px] text-slate-500 mt-1 font-medium">
+                                                All student accounts globally
+                                            </p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setRegistrationStatusFilter(registrationStatusFilter === "registered" ? "all" : "registered")}
+                                            className={`text-left bg-white p-5 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-white to-emerald-50/30 shadow-xs transition-all cursor-pointer ${registrationStatusFilter === "registered"
+                                                ? "ring-2 ring-emerald-500/20 border-emerald-400"
+                                                : "hover:border-emerald-300"
+                                                }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">OTP Registered</span>
+                                                <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700">
+                                                    <span className="material-symbols-outlined text-[17px]">verified_user</span>
+                                                </div>
+                                            </div>
+                                            <div className="text-2xl font-black text-emerald-900 tabular-nums">{registeredCount}</div>
+                                            <p className="text-[11px] text-emerald-700/80 mt-1 font-medium">Verified student accounts</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setRegistrationStatusFilter(registrationStatusFilter === "not_registered" ? "all" : "not_registered")}
+                                            className={`text-left bg-white p-5 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-white to-amber-50/30 shadow-xs transition-all cursor-pointer ${registrationStatusFilter === "not_registered"
+                                                ? "ring-2 ring-amber-500/20 border-amber-400"
+                                                : "hover:border-amber-300"
+                                                }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold uppercase tracking-wider text-amber-700">Not Registered</span>
+                                                <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center text-amber-700">
+                                                    <span className="material-symbols-outlined text-[17px]">pending</span>
+                                                </div>
+                                            </div>
+                                            <div className="text-2xl font-black text-amber-800 tabular-nums">{notRegisteredCount}</div>
+                                            <p className="text-[11px] text-amber-700/80 mt-1 font-medium">Pending OTP verification</p>
+                                        </button>
+                                    </div>
+                                );
+                            })()}
 
                             {activeSection === "users_staff" && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -3657,27 +3797,27 @@ export default function AdminDashboardPage() {
                             )}
 
                             {/* Entity Registry Table */}
-                            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-                                <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                                <div className="p-5 border-b border-slate-200/80 bg-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                                     <div>
-                                        <h3 className="text-sm font-semibold text-slate-900">
+                                        <h3 className="text-sm font-bold text-slate-900 tracking-tight">
                                             {activeSection === "users_students" ? "Student Registry" :
                                                 activeSection === "users_staff" ? "Staff Operations Roster" :
                                                     activeSection === "users_agents" ? "Agent Partner Directory" :
                                                         activeSection === "users_banks" ? "Bank Officers Directory" :
                                                             activeSection === "users_callers" ? "Caller Directory" : "Entity Registry"}
                                         </h3>
-                                        <p className="text-[11px] text-slate-500 mt-1">{totalItems} records active in current buffer</p>
+                                        <p className="text-[11px] text-slate-500 mt-0.5 font-medium">{filteredData.length} of {totalItems} records in current view</p>
                                     </div>
-                                    <div className="flex flex-wrap gap-3 items-center">
+                                    <div className="flex flex-wrap gap-2.5 items-center">
                                         <div className="relative">
-                                            <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[14px]">search</span>
+                                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[16px]">search</span>
                                             <input
                                                 type="text"
                                                 value={searchQuery}
                                                 onChange={e => setSearchQuery(e.target.value)}
-                                                placeholder="Query identity..."
-                                                className="pl-8 pr-4 py-1.5 bg-white border border-slate-200 rounded text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500 w-48 transition-all"
+                                                placeholder="Search student, email, phone..."
+                                                className="pl-9 pr-4 py-2 bg-slate-50/60 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 w-56 transition-all"
                                             />
                                         </div>
                                         {activeSection === "users" && (
@@ -3693,12 +3833,30 @@ export default function AdminDashboardPage() {
                                                 ))}
                                             </div>
                                         )}
-                                        {(activeSection === "users_students" || activeSection === "users") && (
-                                            <div className="flex bg-slate-100 p-0.5 rounded border border-slate-200">
+                                        {/* {(activeSection === "users_students" || activeSection === "users") && (
+                                            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80">
                                                 {[
-                                                    { key: "all", label: "All", count: data.length },
-                                                    { key: "registered", label: "Registered", count: data.filter((u: any) => Boolean(u.isRegistered)).length },
-                                                    { key: "not_registered", label: "Not Registered", count: data.filter((u: any) => !u.isRegistered).length },
+                                                    {
+                                                        key: "all",
+                                                        label: "All",
+                                                        count: activeSection === "users_students"
+                                                            ? (stats.studentCount ?? totalItems ?? data.length)
+                                                            : data.length,
+                                                    },
+                                                    {
+                                                        key: "registered",
+                                                        label: "Registered",
+                                                        count: activeSection === "users_students"
+                                                            ? (stats.studentRegisteredCount ?? data.filter((u: any) => Boolean(u.isRegistered)).length)
+                                                            : data.filter((u: any) => Boolean(u.isRegistered)).length,
+                                                    },
+                                                    {
+                                                        key: "not_registered",
+                                                        label: "Not Registered",
+                                                        count: activeSection === "users_students"
+                                                            ? (stats.studentNotRegisteredCount ?? data.filter((u: any) => !u.isRegistered).length)
+                                                            : data.filter((u: any) => !u.isRegistered).length,
+                                                    },
                                                 ].map((opt) => (
                                                     <button
                                                         key={opt.key}
@@ -3719,7 +3877,7 @@ export default function AdminDashboardPage() {
                                                     </button>
                                                 ))}
                                             </div>
-                                        )}
+                                        )} */}
                                         {(activeSection === "users_banks" || activeSection === "users") && bankPartners.length > 0 && (
                                             <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded px-2.5 py-1 shadow-xs">
                                                 <span className="material-symbols-outlined text-[15px] text-emerald-600">account_balance</span>
@@ -3790,10 +3948,10 @@ export default function AdminDashboardPage() {
                                 </div>
 
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-left">
-                                        <thead className="bg-slate-50 border-b border-slate-200 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                                    <table className="w-full text-left text-xs border-collapse">
+                                        <thead className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                             <tr>
-                                                <th className="px-5 py-3 w-10">
+                                                <th className="px-5 py-3.5 w-10">
                                                     <input
                                                         type="checkbox"
                                                         checked={filteredData.length > 0 && filteredData.every((u: any) => selectedUsers.includes(u.id))}
@@ -3825,7 +3983,7 @@ export default function AdminDashboardPage() {
                                                 filteredData.map((item: any, idx: number) => {
                                                     const itemAssignedBank = getAssignedBank(item);
                                                     return (
-                                                        <tr key={idx} className={`group hover:bg-slate-50/50 transition-all ${selectedUsers.includes(item.id) ? 'bg-indigo-50/30' : ''}`}>
+                                                        <tr key={idx} className={`group hover:bg-purple-50/30 transition-colors ${selectedUsers.includes(item.id) ? 'bg-purple-50/50' : ''}`}>
                                                             <td className="px-5 py-3">
                                                                 <input
                                                                     type="checkbox"
@@ -4327,67 +4485,44 @@ export default function AdminDashboardPage() {
 
                     {/* ─── APPLICATIONS DASHBOARD ──────────────────────────────────────── */}
                     {activeSection === "applications" && (
-                        <div className="space-y-5 animate-fade-in max-w-[1400px] mx-auto">
-                            {/* ─── Top Header & Global Actions ─── */}
-                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                                <div>
-                                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Applications</h1>
-                                    {/* <p className="text-xs text-slate-500 mt-0.5 font-normal">
-                                        Loan pipeline management, staff allocation & lifecycle progression
-                                    </p> */}
-                                </div>
-                                <div className="flex items-center gap-2.5 self-stretch sm:self-auto justify-end flex-wrap">
-                                    {/* Auto-Assign Unassigned (Solid Primary Button) */}
-                                    <button
-                                        onClick={handleAutoAssignAll}
-                                        className="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors cursor-pointer"
-                                        title="Distribute all unassigned applications across active staff members via round-robin"
-                                    >
-                                        <span className="material-symbols-outlined text-[16px]">autorenew</span>
-                                        Auto-Assign
-                                    </button>
-
-                                    {/* Live Sync Subtle Toggle */}
-                                    {/* <button
-                                        onClick={() => setAutoRefreshEnabled(!autoRefreshEnabled)}
-                                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${autoRefreshEnabled
-                                            ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200/80 hover:bg-emerald-100/70'
-                                            : 'bg-white text-slate-600 border-slate-200/80 hover:bg-slate-50'
-                                            }`}
-                                        title={autoRefreshEnabled ? "Live auto-sync enabled (click to pause)" : "Auto-sync paused (click to enable)"}
-                                    >
-                                        <span className={`w-2 h-2 rounded-full ${autoRefreshEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
-                                        <span>{autoRefreshEnabled ? 'Live' : 'Paused'}</span>
-                                    </button> */}
-
-                                    {/* Refresh Icon Button */}
-                                    <button
-                                        onClick={() => loadData()}
-                                        className="p-2 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200/80 rounded-lg shadow-2xs transition-colors cursor-pointer"
-                                        title="Refresh applications now"
-                                    >
-                                        <span className="material-symbols-outlined text-[18px] block">refresh</span>
-                                    </button>
-                                </div>
-                            </div>
-
+                        <div className="space-y-6 animate-fade-in max-w-[1440px] mx-auto pb-12">
                             {/* ─── Staff Workload Overview (Compact Horizontal Chips) ─── */}
-                            <div className="bg-white p-3.5 rounded-xl border border-slate-200/70 shadow-xs">
-                                <div className="flex items-center justify-between mb-2.5">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Staff Workload</span>
-                                        <span className="text-[11px] text-slate-400 font-normal">
-                                            · {data.length} Applications across {staffMembers.length} Staff
+                            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                                    <div className="flex items-center gap-2.5">
+                                        <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Staff Workload</span>
+                                        <span className="text-[11px] text-slate-500 font-medium bg-slate-100 px-2.5 py-0.5 rounded-full">
+                                            {filteredData.length} of {data.length} Applications · {staffMembers.length} Staff
                                         </span>
                                     </div>
-                                    {filterStaff !== 'all' && (
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        {filterStaff !== 'all' && (
+                                            <button
+                                                onClick={() => setFilterStaff('all')}
+                                                className="text-xs text-purple-600 hover:text-purple-700 font-semibold cursor-pointer mr-1"
+                                            >
+                                                Reset staff filter
+                                            </button>
+                                        )}
+                                        {/* Auto-Assign Unassigned (Gradient Primary Button) */}
                                         <button
-                                            onClick={() => setFilterStaff('all')}
-                                            className="text-[11px] text-indigo-600 hover:text-indigo-700 font-medium cursor-pointer"
+                                            onClick={handleAutoAssignAll}
+                                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-[#6605c7] to-indigo-600 hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-md shadow-purple-500/20 transition-all cursor-pointer"
+                                            title="Distribute all unassigned applications across active staff members via round-robin"
                                         >
-                                            Reset staff filter
+                                            <span className="material-symbols-outlined text-[15px]">autorenew</span>
+                                            Auto-Assign
                                         </button>
-                                    )}
+
+                                        {/* Refresh Icon Button */}
+                                        <button
+                                            onClick={() => loadData()}
+                                            className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center"
+                                            title="Refresh applications now"
+                                        >
+                                            <span className="material-symbols-outlined text-[16px] block">refresh</span>
+                                        </button>
+                                    </div>
                                 </div>
                                 <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                                     {/* Unassigned Chip - Highlighted in Light Red */}
@@ -4465,83 +4600,161 @@ export default function AdminDashboardPage() {
                             </div>
 
                             {/* ─── Pipeline Status Summary Cards (4 Uniform Metric Cards) ─── */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                                {/* Card 1: Pending Review */}
-                                <div className="bg-white p-4 rounded-xl border border-slate-200/70 shadow-xs hover:border-amber-200/80 transition-colors">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                                            <span className="material-symbols-outlined text-[18px]">pending_actions</span>
-                                        </div>
-                                        <span className="text-[10px] font-semibold text-amber-700 bg-amber-50/80 px-2 py-0.5 rounded border border-amber-100 uppercase tracking-wider">
-                                            Pending Review
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <div className="text-2xl font-bold text-slate-900 tracking-tight">
-                                            {data.filter((a: any) => a.status === 'pending').length}
-                                        </div>
-                                        <p className="text-xs text-slate-400 mt-0.5 font-normal">Initial submission queue</p>
-                                    </div>
-                                </div>
+                            {(() => {
+                                const query = searchQuery.toLowerCase().trim();
+                                const appsMatchingFilters = data.filter((item: any) => {
+                                    const matchesQuery = !query || (
+                                        item.applicationNumber?.toLowerCase().includes(query) ||
+                                        item.id?.toLowerCase().includes(query) ||
+                                        item.firstName?.toLowerCase().includes(query) ||
+                                        item.lastName?.toLowerCase().includes(query) ||
+                                        item.bank?.toLowerCase().includes(query) ||
+                                        item.email?.toLowerCase().includes(query) ||
+                                        item.staffName?.toLowerCase().includes(query) ||
+                                        item.processingStaff?.toLowerCase().includes(query) ||
+                                        item.targetUniversity?.toLowerCase().includes(query) ||
+                                        item.universityName?.toLowerCase().includes(query)
+                                    );
+                                    if (!matchesQuery) return false;
+                                    if (filterBank !== 'all' && !(item.bank || '').toLowerCase().includes(filterBank.toLowerCase())) return false;
+                                    if (filterLoanType !== 'all') {
+                                        const type = (item.loanType || '').toLowerCase();
+                                        if (filterLoanType === 'unsecured' && !type.includes('unsecured') && !type.includes('abroad')) return false;
+                                        if (filterLoanType === 'secured' && !type.includes('secured') && !type.includes('property')) return false;
+                                    }
+                                    if (filterStaff === 'unassigned') {
+                                        return !item.assignedStaffId || item.assignedStaffId === 'unassigned' || item.assignedStaffId === 'null';
+                                    } else if (filterStaff !== 'all') {
+                                        return (
+                                            item.assignedStaffId === filterStaff ||
+                                            item.staffName === filterStaff ||
+                                            item.processingStaff === filterStaff ||
+                                            item.staffEmail === filterStaff
+                                        );
+                                    }
+                                    return true;
+                                });
 
-                                {/* Card 2: Processing */}
-                                <div className="bg-white p-4 rounded-xl border border-slate-200/70 shadow-xs hover:border-blue-200/80 transition-colors">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                                            <span className="material-symbols-outlined text-[18px]">hourglass_bottom</span>
-                                        </div>
-                                        <span className="text-[10px] font-semibold text-blue-700 bg-blue-50/80 px-2 py-0.5 rounded border border-blue-100 uppercase tracking-wider">
-                                            Processing
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <div className="text-2xl font-bold text-slate-900 tracking-tight">
-                                            {data.filter((a: any) => a.status === 'processing').length}
-                                        </div>
-                                        <p className="text-xs text-slate-400 mt-0.5 font-normal">Under active review</p>
-                                    </div>
-                                </div>
+                                const summaryCounts = appsMatchingFilters.reduce(
+                                    (acc: { pending: number; processing: number; sanctioned: number; disbursed: number }, app: any) => {
+                                        const cat = getAppPipelineCategory(app);
+                                        if (cat === "pending") acc.pending++;
+                                        else if (cat === "processing") acc.processing++;
+                                        else if (cat === "sanctioned") acc.sanctioned++;
+                                        else if (cat === "disbursed") acc.disbursed++;
+                                        return acc;
+                                    },
+                                    { pending: 0, processing: 0, sanctioned: 0, disbursed: 0 }
+                                );
 
-                                {/* Card 3: Sanctioned */}
-                                <div className="bg-white p-4 rounded-xl border border-slate-200/70 shadow-xs hover:border-emerald-200/80 transition-colors">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                                            <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                                        </div>
-                                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50/80 px-2 py-0.5 rounded border border-emerald-100 uppercase tracking-wider">
-                                            Sanctioned
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <div className="text-2xl font-bold text-slate-900 tracking-tight">
-                                            {data.filter((a: any) => a.status === 'approved' || a.status === 'sanctioned').length}
-                                        </div>
-                                        <p className="text-xs text-slate-400 mt-0.5 font-normal">Approved by lenders</p>
-                                    </div>
-                                </div>
+                                return (
+                                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                        {/* Card 1: Pending Review */}
+                                        <button
+                                            type="button"
+                                            onClick={() => setFilterStatus(filterStatus === 'pending' ? 'all' : 'pending')}
+                                            className={`text-left bg-white p-5 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-white to-amber-50/30 shadow-xs transition-all cursor-pointer ${filterStatus === 'pending'
+                                                ? 'border-amber-400 ring-2 ring-amber-400/25'
+                                                : 'hover:border-amber-300'
+                                                }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+                                                    Pending Review
+                                                </span>
+                                                <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                                                    <span className="material-symbols-outlined text-[18px]">pending_actions</span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-2xl font-black text-amber-800 tracking-tight tabular-nums">
+                                                    {summaryCounts.pending}
+                                                </div>
+                                                <p className="text-[11px] text-amber-700/80 mt-1 font-medium">Initial submission queue</p>
+                                            </div>
+                                        </button>
 
-                                {/* Card 4: Disbursed */}
-                                <div className="bg-white p-4 rounded-xl border border-slate-200/70 shadow-xs hover:border-indigo-200/80 transition-colors">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                                            <span className="material-symbols-outlined text-[18px]">account_balance_wallet</span>
-                                        </div>
-                                        <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50/80 px-2 py-0.5 rounded border border-indigo-100 uppercase tracking-wider">
-                                            Disbursed
-                                        </span>
+                                        {/* Card 2: Processing */}
+                                        <button
+                                            type="button"
+                                            onClick={() => setFilterStatus(filterStatus === 'processing' ? 'all' : 'processing')}
+                                            className={`text-left bg-white p-5 rounded-2xl border border-purple-200/80 bg-gradient-to-br from-white to-purple-50/30 shadow-xs transition-all cursor-pointer ${filterStatus === 'processing'
+                                                ? 'border-purple-400 ring-2 ring-purple-400/25'
+                                                : 'hover:border-purple-300'
+                                                }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold uppercase tracking-wider text-purple-700">
+                                                    Processing
+                                                </span>
+                                                <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
+                                                    <span className="material-symbols-outlined text-[18px]">hourglass_bottom</span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-2xl font-black text-purple-900 tracking-tight tabular-nums">
+                                                    {summaryCounts.processing}
+                                                </div>
+                                                <p className="text-[11px] text-purple-700/80 mt-1 font-medium">Under active review</p>
+                                            </div>
+                                        </button>
+
+                                        {/* Card 3: Sanctioned */}
+                                        <button
+                                            type="button"
+                                            onClick={() => setFilterStatus(filterStatus === 'approved' ? 'all' : 'approved')}
+                                            className={`text-left bg-white p-5 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-white to-emerald-50/30 shadow-xs transition-all cursor-pointer ${filterStatus === 'approved'
+                                                ? 'border-emerald-400 ring-2 ring-emerald-400/25'
+                                                : 'hover:border-emerald-300'
+                                                }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                                                    Sanctioned
+                                                </span>
+                                                <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                                                    <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-2xl font-black text-emerald-900 tracking-tight tabular-nums">
+                                                    {summaryCounts.sanctioned}
+                                                </div>
+                                                <p className="text-[11px] text-emerald-700/80 mt-1 font-medium">Approved by lenders</p>
+                                            </div>
+                                        </button>
+
+                                        {/* Card 4: Disbursed */}
+                                        <button
+                                            type="button"
+                                            onClick={() => setFilterStatus(filterStatus === 'disbursed' ? 'all' : 'disbursed')}
+                                            className={`text-left bg-white p-5 rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-white to-indigo-50/30 shadow-xs transition-all cursor-pointer ${filterStatus === 'disbursed'
+                                                ? 'border-indigo-400 ring-2 ring-indigo-400/25'
+                                                : 'hover:border-indigo-300'
+                                                }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+                                                    Disbursed
+                                                </span>
+                                                <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                                                    <span className="material-symbols-outlined text-[18px]">account_balance_wallet</span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-2xl font-black text-indigo-900 tracking-tight tabular-nums">
+                                                    {summaryCounts.disbursed}
+                                                </div>
+                                                <p className="text-[11px] text-indigo-700/80 mt-1 font-medium">Fully settled loans</p>
+                                            </div>
+                                        </button>
                                     </div>
-                                    <div>
-                                        <div className="text-2xl font-bold text-slate-900 tracking-tight">
-                                            {data.filter((a: any) => a.status === 'disbursed').length}
-                                        </div>
-                                        <p className="text-xs text-slate-400 mt-0.5 font-normal">Fully settled loans</p>
-                                    </div>
-                                </div>
-                            </div>
+                                );
+                            })()}
 
                             {/* ─── Filter Bar (Single Horizontal Row) ─── */}
-                            <div className="bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200/70 shadow-xs">
-                                <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+                            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                                <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
                                     {/* Quick Search with embedded magnifying glass */}
                                     <div className="relative flex-1 min-w-[220px]">
                                         <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none">
@@ -4552,7 +4765,7 @@ export default function AdminDashboardPage() {
                                             value={searchQuery}
                                             onChange={e => setSearchQuery(e.target.value)}
                                             placeholder="Quick search by applicant, email, app ID, staff..."
-                                            className="w-full pl-9 pr-8 py-2 bg-slate-50/70 hover:bg-slate-50 focus:bg-white border border-slate-200/80 hover:border-slate-300 focus:border-indigo-500 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/10 transition-all"
+                                            className="w-full pl-9 pr-8 py-2 bg-slate-50/60 hover:bg-slate-50 focus:bg-white border border-slate-200 focus:border-purple-500 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 transition-all"
                                         />
                                         {searchQuery && (
                                             <button
@@ -4570,7 +4783,7 @@ export default function AdminDashboardPage() {
                                         <select
                                             value={filterStaff}
                                             onChange={e => setFilterStaff(e.target.value)}
-                                            className="px-2.5 py-2 border border-slate-200/80 hover:border-slate-300 rounded-lg text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/10 transition-colors cursor-pointer"
+                                            className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/20 transition-colors cursor-pointer"
                                         >
                                             <option value="all">All Staff</option>
                                             <option value="unassigned">⚠️ Unassigned Only</option>
@@ -4693,12 +4906,12 @@ export default function AdminDashboardPage() {
                             )}
 
                             {/* ─── Main Data Table (Pure White, Horizontal Dividers Only) ─── */}
-                            <div className="rounded-xl border border-slate-200/70 shadow-xs bg-white overflow-hidden">
+                            <div className="rounded-2xl border border-slate-200/80 shadow-xs bg-white overflow-hidden">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-left text-xs border-collapse">
-                                        <thead className="bg-slate-50/75 border-b border-slate-200/80">
+                                        <thead className="bg-slate-50/80 border-b border-slate-200/80">
                                             <tr>
-                                                <th className="px-4 py-3 font-semibold text-slate-500 text-[10px] uppercase tracking-wider w-10">
+                                                <th className="px-4 py-3.5 font-bold text-slate-500 text-[11px] uppercase tracking-wider w-10">
                                                     <input
                                                         type="checkbox"
                                                         className="rounded cursor-pointer accent-indigo-600 w-3.5 h-3.5"

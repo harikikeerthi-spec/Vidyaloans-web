@@ -5,6 +5,7 @@ import { SupabaseService } from '../supabase/supabase.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EmailService } from '../auth/email.service';
 import { AssignmentService } from '../assignment/assignment.service';
+import { resolveRegistrationStatus } from '../common/registration-status.helper';
 
 export const USER_VALID_COLUMNS = new Set([
   'id',
@@ -1065,12 +1066,25 @@ export class UsersService implements OnModuleInit {
 
   async getUserStats() {
     try {
-      const { data: users } = await this.db
+      let users: any[] | null = null;
+      const fullRes = await this.db
         .from('User')
-        .select('role');
+        .select('role, emailVerified, phoneVerified, isRegistered, registrationSource, last_login_at, refreshToken');
+
+      if (fullRes.error) {
+        const fallbackRes = await this.db
+          .from('User')
+          .select('role');
+        users = fallbackRes.data || [];
+      } else {
+        users = fullRes.data || [];
+      }
 
       const all = users || [];
-      const student = all.filter((u: any) => u.role === 'student' || u.role === 'user').length;
+      const studentUsers = all.filter((u: any) => u.role === 'student' || u.role === 'user');
+      const student = studentUsers.length;
+      const studentRegistered = studentUsers.filter((u: any) => resolveRegistrationStatus(u).isRegistered).length;
+      const studentNotRegistered = Math.max(0, student - studentRegistered);
       const bank = all.filter((u: any) => u.role === 'bank' || u.role === 'partner_bank').length;
       const staff = all.filter((u: any) => u.role === 'staff' || u.role === 'staff_admin').length;
       const agent = all.filter((u: any) => u.role === 'agent' || u.role === 'partner_agent').length;
@@ -1082,6 +1096,8 @@ export class UsersService implements OnModuleInit {
       return {
         total,
         student,
+        studentRegistered,
+        studentNotRegistered,
         bank,
         staff,
         agent,
@@ -1091,7 +1107,18 @@ export class UsersService implements OnModuleInit {
       };
     } catch (e) {
       console.error('[getUserStats] Exception:', e);
-      return { total: 0, student: 0, bank: 0, staff: 0, agent: 0, caller: 0, admin: 0, other: 0 };
+      return {
+        total: 0,
+        student: 0,
+        studentRegistered: 0,
+        studentNotRegistered: 0,
+        bank: 0,
+        staff: 0,
+        agent: 0,
+        caller: 0,
+        admin: 0,
+        other: 0,
+      };
     }
   }
 

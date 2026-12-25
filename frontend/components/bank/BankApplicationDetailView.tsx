@@ -658,9 +658,9 @@ export default function BankApplicationDetailView({
                     <div className="flex items-center gap-2.5 flex-wrap">
                         <Link
                             href={chatBaseHref}
-                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 shadow-xs transition-all cursor-pointer"
                         >
-                            <MessageSquare className="w-3.5 h-3.5 text-[#6D28D9]" />
+                            <MessageSquare className="w-3.5 h-3.5 text-[#6605c7]" />
                             <span>Chat with Staff</span>
                         </Link>
 
@@ -668,7 +668,7 @@ export default function BankApplicationDetailView({
                             <button
                                 type="button"
                                 onClick={onOpenLanModal}
-                                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#6605c7] to-indigo-600 hover:opacity-95 text-white text-xs font-bold shadow-md shadow-purple-500/20 transition-all cursor-pointer"
                             >
                                 <Pin className="w-3.5 h-3.5" />
                                 <span>Assign LAN</span>
@@ -684,7 +684,7 @@ export default function BankApplicationDetailView({
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
                     {/* Student Identity */}
                     <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[#6D28D9] to-[#4C1D95] text-white flex items-center justify-center text-lg font-semibold shadow-xs shrink-0">
+                        <div className="w-14 h-14 rounded-xl bg-gradient-to-tr from-[#6605c7] to-indigo-600 text-white flex items-center justify-center text-lg font-black shadow-md shadow-purple-500/20 shrink-0">
                             {initials}
                         </div>
                         <div>
@@ -716,18 +716,18 @@ export default function BankApplicationDetailView({
                     </div>
 
                     {/* Requested Loan Callout */}
-                    <div className="flex items-center gap-3.5 bg-[#F8F7FF] border border-[#E9E4FF] rounded-xl px-5 py-3.5 shrink-0">
-                        <div className="w-10 h-10 rounded-lg bg-white border border-[#E9E4FF] flex items-center justify-center text-[#6D28D9]">
+                    <div className="flex items-center gap-3.5 bg-gradient-to-br from-white to-purple-50/40 border border-purple-200/80 rounded-2xl px-5 py-3.5 shadow-xs shrink-0">
+                        <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center text-purple-700">
                             <Wallet className="w-5 h-5" />
                         </div>
                         <div className="text-right">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9] block">
+                            <span className="text-xs font-bold uppercase tracking-wider text-purple-700 block">
                                 Requested Loan Amount
                             </span>
-                            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
+                            <div className="text-2xl font-black text-slate-900 tabular-nums mt-0.5">
                                 ₹{(app.amount || 0).toLocaleString("en-IN")}
                             </div>
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-[11px] font-medium text-slate-500">
                                 {securityLabel} • {app.loanType || "Education Loan"}
                             </span>
                         </div>

@@ -860,7 +860,7 @@ export default function AdminUserDetailPage() {
                                 <span className="material-symbols-outlined text-[18px] pointer-events-none select-none">arrow_back</span>
                             </button>
                             <div className="relative shrink-0">
-                                <div className="w-11 h-11 rounded-full bg-[#EEF2FF] text-[#4F46E5] ring-2 ring-[#C7D2FE] flex items-center justify-center text-sm font-bold">
+                                <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#6605c7] to-indigo-600 text-white flex items-center justify-center text-sm font-black shadow-md shadow-purple-500/20">
                                     {(userData.firstName?.[0] || "U").toUpperCase()}{(userData.lastName?.[0] || "").toUpperCase()}
                                 </div>
                                 <span
@@ -870,10 +870,10 @@ export default function AdminUserDetailPage() {
                             </div>
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2.5 flex-wrap">
-                                    <h1 className="text-[20px] font-semibold text-[#0F172A] tracking-tight truncate capitalize">
+                                    <h1 className="text-xl font-bold text-slate-900 tracking-tight truncate capitalize">
                                         {userData.firstName || "—"} {userData.lastName || ""}
                                     </h1>
-                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#EEF2FF] text-[#3730A3] border border-[#C7D2FE]">
+                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200">
                                         {userData.role?.replace("_", " ") || "USER"}
                                     </span>
                                 </div>
@@ -964,7 +964,7 @@ export default function AdminUserDetailPage() {
                                         <button
                                             type="button"
                                             onClick={() => setShowEditStaffModal(true)}
-                                            className="px-3.5 py-2 bg-[#4F46E5] hover:bg-[#4338CA] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                                            className="px-4 py-2 bg-gradient-to-r from-[#6605c7] to-indigo-600 hover:opacity-95 text-white rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-md shadow-purple-500/20"
                                         >
                                             <span className="material-symbols-outlined text-[15px]">edit</span>
                                             Edit Profile
@@ -975,7 +975,7 @@ export default function AdminUserDetailPage() {
                                         {userData.email && (
                                             <a
                                                 href={`mailto:${userData.email}`}
-                                                className="px-3 py-2 bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-xs text-[#475569] font-semibold transition-colors inline-flex items-center gap-1.5"
+                                                className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-xl text-xs text-slate-700 font-semibold transition-all shadow-xs inline-flex items-center gap-1.5"
                                             >
                                                 <span className="material-symbols-outlined text-[15px]">mail</span>
                                                 Send Message
@@ -984,7 +984,7 @@ export default function AdminUserDetailPage() {
                                         <button
                                             type="button"
                                             onClick={openEditUserModal}
-                                            className="px-3.5 py-2 bg-[#4F46E5] hover:bg-[#4338CA] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                                            className="px-4 py-2 bg-gradient-to-r from-[#6605c7] to-indigo-600 hover:opacity-95 text-white rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-md shadow-purple-500/20"
                                         >
                                             <span className="material-symbols-outlined text-[15px]">edit</span>
                                             Edit Profile
@@ -995,62 +995,64 @@ export default function AdminUserDetailPage() {
                                     <button
                                         type="button"
                                         onClick={() => setShowMoreActionsMenu((prev) => !prev)}
-                                        className="w-9 h-9 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#475569] flex items-center justify-center transition-colors cursor-pointer"
+                                        className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 flex items-center justify-center transition-all shadow-xs cursor-pointer"
                                         title="More Actions"
                                         aria-label="More Actions"
                                     >
                                         <span className="material-symbols-outlined text-[18px]">more_vert</span>
                                     </button>
                                     {showMoreActionsMenu && (
-                                        <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-40 text-xs">
-                                            {!isBankUser && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowMoreActionsMenu(false);
-                                                        setActiveTab("activity");
-                                                        setActivityCategoryFilter("audit");
-                                                    }}
-                                                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                                >
-                                                    <span className="material-symbols-outlined text-[15px] text-slate-400">policy</span>
-                                                    View Audit Trail
-                                                </button>
-                                            )}
+                                        <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl border border-slate-200/80 shadow-xl py-1.5 z-40 text-xs">
                                             <button
                                                 type="button"
                                                 onClick={() => {
                                                     setShowMoreActionsMenu(false);
-                                                    setActiveTab("applications");
+                                                    const esc = (v: any) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+                                                    const rows: string[][] = [
+                                                        ["Section", "Field / Item", "Value / Details"],
+                                                        ["Profile", "User ID", userData.studentId || userData.staffId || userData.id || userId],
+                                                        ["Profile", "Full Name", `${userData.firstName || ""} ${userData.lastName || ""}`.trim()],
+                                                        ["Profile", "Email", userData.email || ""],
+                                                        ["Profile", "Phone", userData.phoneNumber || userData.mobile || ""],
+                                                        ["Profile", "Role", userData.role || ""],
+                                                        ["Profile", "Date of Birth", userData.dateOfBirth || ""],
+                                                        ["Profile", "Gender", userData.gender || ""],
+                                                        ["Profile", "Marital Status", userData.maritalStatus || ""],
+                                                        ["Profile", "Study Destination", userData.studyDestination || ""],
+                                                        ["Profile", "Course Name", userData.courseName || ""],
+                                                        ["Profile", "Target University", userData.targetUniversity || ""],
+                                                        ["Profile", "Intake Season", userData.intakeSeason || ""],
+                                                        ["Profile", "Joined", userData.createdAt || userData.created_at ? formatIST(userData.createdAt || userData.created_at, true) : ""],
+                                                        ["Profile", "Last Login", userData.last_login_at ? formatIST(userData.last_login_at, true) : ""],
+                                                        ...userApplications.map((app: any, idx: number) => [
+                                                            "Application",
+                                                            app.applicationNumber || app.id || `App #${idx + 1}`,
+                                                            `${app.bank || "Unassigned Bank"} | ₹${Number(app.amount || app.loanAmount || 0).toLocaleString("en-IN")} | Status: ${app.status || "pending"}`,
+                                                        ]),
+                                                        ...userDocuments.map((doc: any, idx: number) => [
+                                                            "Document",
+                                                            doc.docType || doc.title || doc.name || `Document #${idx + 1}`,
+                                                            `Status: ${doc.status || "pending"} | Uploaded: ${doc.createdAt ? formatIST(doc.createdAt, true) : ""}`,
+                                                        ]),
+                                                        ...((Array.isArray(activityData?.timeline) ? activityData.timeline : []).map((ev: any) => [
+                                                            "Activity",
+                                                            ev.timestamp ? formatIST(ev.timestamp, true) : "",
+                                                            `${ev.category || ""} | ${ev.title || ""} | ${ev.status || ""} | ${(ev.description || "").replace(/\r?\n/g, " ")}`,
+                                                        ])),
+                                                    ];
+                                                    const csvContent = rows.map((r) => r.map(esc).join(",")).join("\n");
+                                                    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+                                                    const url = URL.createObjectURL(blob);
+                                                    const a = document.createElement("a");
+                                                    a.href = url;
+                                                    a.download = `${userData.studentId || userData.staffId || userId}-student-data.csv`;
+                                                    a.click();
+                                                    URL.revokeObjectURL(url);
                                                 }}
-                                                className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                                className="w-full px-3.5 py-2 text-left font-semibold text-slate-700 hover:bg-purple-50/60 hover:text-purple-700 flex items-center gap-2 cursor-pointer transition-colors"
                                             >
-                                                <span className="material-symbols-outlined text-[15px] text-slate-400">description</span>
-                                                Jump to Applications
-                                            </button>
-                                            {!isStaffUser && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowMoreActionsMenu(false);
-                                                        setActiveTab("documents");
-                                                    }}
-                                                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                                >
-                                                    <span className="material-symbols-outlined text-[15px] text-slate-400">folder</span>
-                                                    Jump to Documents
-                                                </button>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setShowMoreActionsMenu(false);
-                                                    copyToClipboard(userData.staffId || userData.studentId || userId, "ID");
-                                                }}
-                                                className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                            >
-                                                <span className="material-symbols-outlined text-[15px] text-slate-400">content_copy</span>
-                                                Copy User ID
+                                                <span className="material-symbols-outlined text-[16px] text-purple-600">download</span>
+                                                Download Student Data
                                             </button>
                                         </div>
                                     )}
@@ -1060,24 +1062,24 @@ export default function AdminUserDetailPage() {
                 </div>
 
                 {/* Sticky Tab Navigation Bar */}
-                <div className="max-w-7xl mx-auto px-6 flex gap-7 border-t border-[#E2E8F0] overflow-x-auto">
+                <div className="max-w-7xl mx-auto px-6 flex gap-7 border-t border-slate-200/80 overflow-x-auto">
                     {tabs.map((tab) => {
                         const isActive = activeTab === tab.id;
                         return (
                             <button
                                 key={tab.id}
                                 onClick={() => setActiveTab(tab.id as any)}
-                                className={`py-3.5 font-semibold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${isActive
-                                    ? "border-[#4F46E5] text-[#4F46E5]"
-                                    : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+                                className={`py-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${isActive
+                                    ? "border-[#6605c7] text-[#6605c7]"
+                                    : "border-transparent text-slate-500 hover:text-slate-900"
                                     }`}
                             >
                                 <span className="material-symbols-outlined text-[17px]">{tab.icon}</span>
                                 <span>{tab.label}</span>
                                 {tab.count !== undefined && (
                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${isActive
-                                        ? "bg-[#EEF2FF] text-[#4F46E5]"
-                                        : "bg-[#F1F5F9] text-[#64748B]"
+                                        ? "bg-purple-100 text-purple-700"
+                                        : "bg-slate-100 text-slate-600"
                                         }`}>
                                         {tab.count}
                                     </span>
@@ -1329,28 +1331,26 @@ export default function AdminUserDetailPage() {
                     const hasActivityFilters = activityCategoryFilter !== "all" || activitySearch.trim() !== "" || activityDateRange !== "all";
 
                     return (
-                        <div className="space-y-5 transition-all duration-150 ease-out">
+                        <div className="space-y-6 animate-fade-in">
                             {/* Interactive 4-Card KPI Strip (Clickable Jump-Links) */}
-                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                                 <button
                                     type="button"
                                     onClick={() => setActiveTab("applications")}
-                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                    className="text-left bg-white p-5 rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-white to-indigo-50/30 shadow-xs hover:border-indigo-300 transition-all cursor-pointer"
                                 >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Loans</span>
-                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                                            <span className="material-symbols-outlined text-[18px]">account_balance</span>
+                                    <div className="flex items-center justify-between mb-2">
+                                        <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">Loans</span>
+                                        <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[17px]">account_balance</span>
                                         </div>
                                     </div>
-                                    <div className="flex items-baseline justify-between mt-2">
-                                        <p className="text-2xl font-semibold text-slate-900 tabular-nums">{userApplications.length}</p>
-                                        <span className="text-xs text-slate-500 capitalize truncate">
-                                            {userApplications.length > 0
-                                                ? `${userApplications.length} Active${latestAppStatus ? ` · ${latestAppStatus}` : ""}`
-                                                : "No applications"}
-                                        </span>
-                                    </div>
+                                    <div className="text-2xl font-black text-indigo-900 tabular-nums">{userApplications.length}</div>
+                                    <p className="text-[11px] text-indigo-700/80 mt-1 font-medium capitalize truncate">
+                                        {userApplications.length > 0
+                                            ? `${userApplications.length} Active${latestAppStatus ? ` · ${latestAppStatus}` : ""}`
+                                            : "No applications yet"}
+                                    </p>
                                 </button>
 
                                 <button
@@ -1361,24 +1361,24 @@ export default function AdminUserDetailPage() {
                                             if (pendingDocsCount > 0) setDocStatusFilter("pending");
                                         }
                                     }}
-                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                    className="text-left bg-white p-5 rounded-2xl border border-purple-200/80 bg-gradient-to-br from-white to-purple-50/30 shadow-xs hover:border-purple-300 transition-all cursor-pointer"
                                 >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Verified Docs</span>
-                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                                            <span className="material-symbols-outlined text-[18px]">folder_open</span>
+                                    <div className="flex items-center justify-between mb-2">
+                                        <span className="text-xs font-bold uppercase tracking-wider text-purple-700">Verified Docs</span>
+                                        <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[17px]">folder_open</span>
                                         </div>
                                     </div>
-                                    <div className="flex items-baseline justify-between mt-2">
-                                        <p className="text-2xl font-semibold text-slate-900 tabular-nums">
-                                            {verifiedDocsCount} <span className="text-sm font-medium text-slate-500">/ {totalDocsCount}</span>
+                                    <div className="flex items-baseline justify-between">
+                                        <p className="text-2xl font-black text-purple-900 tabular-nums">
+                                            {verifiedDocsCount} <span className="text-sm font-bold text-purple-500">/ {totalDocsCount}</span>
                                         </p>
-                                        <span className="text-xs font-semibold text-[#4338CA] tabular-nums">{docsProgressPct}%</span>
+                                        <span className="text-xs font-bold text-purple-700 tabular-nums">{docsProgressPct}%</span>
                                     </div>
-                                    <div className="w-full h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden mt-2">
-                                        <div className="h-full bg-[#4F46E5] rounded-full transition-all duration-300" style={{ width: `${docsProgressPct}%` }} />
+                                    <div className="w-full h-1.5 bg-purple-100 rounded-full overflow-hidden mt-2">
+                                        <div className="h-full bg-gradient-to-r from-[#6605c7] to-indigo-600 rounded-full transition-all duration-300" style={{ width: `${docsProgressPct}%` }} />
                                     </div>
-                                    <p className="text-[11px] text-slate-500 mt-1.5">
+                                    <p className="text-[11px] text-purple-700/80 mt-1.5 font-medium">
                                         {totalDocsCount === 0
                                             ? "No documents uploaded"
                                             : pendingDocsCount > 0
@@ -1390,21 +1390,21 @@ export default function AdminUserDetailPage() {
                                 <button
                                     type="button"
                                     onClick={() => setActiveTab("profile")}
-                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                    className="text-left bg-white p-5 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-white to-emerald-50/30 shadow-xs hover:border-emerald-300 transition-all cursor-pointer"
                                 >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Account Status</span>
-                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                                            <span className="material-symbols-outlined text-[18px]">verified_user</span>
+                                    <div className="flex items-center justify-between mb-2">
+                                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">Account Status</span>
+                                        <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[17px]">verified_user</span>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2 mt-2">
-                                        <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-xs font-semibold text-[#3730A3]">
-                                            <span className="w-2 h-2 rounded-full bg-[#4F46E5]" />
+                                    <div className="flex items-center gap-2 mt-1">
+                                        <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold text-emerald-800">
+                                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                                             {userData.isResigned ? "Inactive" : userData.isOnLeave ? "On Leave" : "Active"}
                                         </span>
                                     </div>
-                                    <p className="text-[11px] text-slate-500 mt-2 truncate tabular-nums">
+                                    <p className="text-[11px] text-emerald-700/80 mt-2 font-medium truncate tabular-nums">
                                         Last active: {userData.last_login_at ? formatIST(userData.last_login_at, true) : "Just joined"}
                                     </p>
                                 </button>
@@ -1412,21 +1412,21 @@ export default function AdminUserDetailPage() {
                                 <button
                                     type="button"
                                     onClick={() => setActivityCategoryFilter("ai_tools")}
-                                    className="text-left bg-white rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 p-4 cursor-pointer"
+                                    className="text-left bg-white p-5 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-white to-amber-50/30 shadow-xs hover:border-amber-300 transition-all cursor-pointer"
                                 >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">AI Tools Used</span>
-                                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                                            <span className="material-symbols-outlined text-[18px]">psychology</span>
+                                    <div className="flex items-center justify-between mb-2">
+                                        <span className="text-xs font-bold uppercase tracking-wider text-amber-700">AI Tools Used</span>
+                                        <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[17px]">psychology</span>
                                         </div>
                                     </div>
-                                    <div className="flex items-baseline justify-between gap-2 mt-2">
-                                        <p className="text-2xl font-semibold text-slate-900 tabular-nums">{aiToolsCount}</p>
-                                        <span className="text-xs text-slate-500 truncate">
+                                    <div className="flex items-baseline justify-between gap-2">
+                                        <p className="text-2xl font-black text-amber-800 tabular-nums">{aiToolsCount}</p>
+                                        <span className="text-xs font-semibold text-amber-700 truncate">
                                             {aiToolsList[0]?.toolName || (aiToolsCount > 0 ? "Eligibility / Visa AI" : "None yet")}
                                         </span>
                                     </div>
-                                    <p className="text-[11px] text-slate-500 mt-1.5 truncate">
+                                    <p className="text-[11px] text-amber-700/80 mt-1 font-medium truncate">
                                         {aiToolsList[0]?.recentRuns?.[0]?.summary || (aiToolsCount > 0 ? "Click to filter AI events" : "No tool runs recorded")}
                                     </p>
                                 </button>
@@ -1437,13 +1437,13 @@ export default function AdminUserDetailPage() {
                                 {/* Main Column (68% -> 8 cols) */}
                                 <div className="lg:col-span-8">
                                     {/* Connected Vertical Timeline Card (with Two-Row Toolbar) */}
-                                    <div className="bg-white rounded-xl border border-slate-200 shadow-xs">
-                                        <div className="px-5 py-4 border-b border-slate-200 space-y-3">
+                                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+                                        <div className="px-5 py-4 border-b border-slate-200/80 space-y-3">
                                             <div className="flex items-center justify-between gap-2">
-                                                <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-600">
+                                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                                                     Chronological Activity Feed
                                                 </h3>
-                                                <span className="text-xs text-slate-500 tabular-nums">
+                                                <span className="text-xs font-semibold text-slate-500 tabular-nums">
                                                     Showing {filteredTimeline.length} of {rawTimeline.length}
                                                 </span>
                                             </div>
@@ -1457,7 +1457,7 @@ export default function AdminUserDetailPage() {
                                                         value={activitySearch}
                                                         onChange={(e) => setActivitySearch(e.target.value)}
                                                         placeholder="Search activity, documents, or logs..."
-                                                        className="w-full pl-9 pr-8 py-2 bg-[#F8FAFC] border border-slate-200 rounded-lg text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5] transition-all duration-150"
+                                                        className="w-full pl-9 pr-8 py-2 bg-slate-50/60 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all duration-150"
                                                     />
                                                     {activitySearch && (
                                                         <button
@@ -1486,15 +1486,6 @@ export default function AdminUserDetailPage() {
 
                                                     <button
                                                         type="button"
-                                                        onClick={exportActivityCsv}
-                                                        className="p-2 rounded-lg bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer transition-colors duration-150"
-                                                        title="Export Activity CSV"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[16px] block">download</span>
-                                                    </button>
-
-                                                    <button
-                                                        type="button"
                                                         onClick={() => reloadAccountActivity(userData?.id || userId)}
                                                         disabled={activityLoading}
                                                         className="p-2 rounded-lg bg-[#F8FAFC] hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer disabled:opacity-40 transition-colors duration-150"
@@ -1505,56 +1496,61 @@ export default function AdminUserDetailPage() {
                                                 </div>
                                             </div>
 
-                                            {/* Row 2: Single-line Filter Pills */}
-                                            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                                                {primaryCategories.map(([key, meta]) => {
-                                                    const active = activityCategoryFilter === key;
-                                                    const catCount = categoryCounts[key] || 0;
-                                                    return (
-                                                        <button
-                                                            key={key}
-                                                            type="button"
-                                                            onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
-                                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all duration-150 ease-out cursor-pointer shrink-0 ${active
-                                                                ? "bg-[#4F46E5] text-white shadow-xs"
-                                                                : "bg-[#F8FAFC] text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-                                                                }`}
-                                                        >
-                                                            <span>{meta.label}</span>
-                                                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${active
-                                                                ? "bg-white/20 text-white"
-                                                                : "bg-slate-200/70 text-slate-600"
-                                                                }`}>
-                                                                {catCount}
-                                                            </span>
-                                                        </button>
-                                                    );
-                                                })}
+                                            {/* Row 2: Single-line Filter Pills + Non-clipped More Dropdown */}
+                                            <div className="flex items-center gap-1.5">
+                                                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 flex-1 min-w-0">
+                                                    {primaryCategories.map(([key, meta]) => {
+                                                        const active = activityCategoryFilter === key;
+                                                        const catCount = categoryCounts[key] || 0;
+                                                        return (
+                                                            <button
+                                                                key={key}
+                                                                type="button"
+                                                                onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
+                                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-150 ease-out cursor-pointer shrink-0 ${active
+                                                                    ? "bg-gradient-to-r from-[#6605c7] to-indigo-600 text-white shadow-sm shadow-purple-500/20"
+                                                                    : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                                                                    }`}
+                                                            >
+                                                                <span>{meta.label}</span>
+                                                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${active
+                                                                    ? "bg-white/20 text-white"
+                                                                    : "bg-slate-200/70 text-slate-600"
+                                                                    }`}>
+                                                                    {catCount}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
 
                                                 {emptyCategories.length > 0 && (
                                                     <div className="relative shrink-0">
                                                         <button
                                                             type="button"
                                                             onClick={() => setShowMoreCategories((prev) => !prev)}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F8FAFC] text-slate-500 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 transition-colors duration-150 cursor-pointer whitespace-nowrap"
+                                                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer whitespace-nowrap ${showMoreCategories
+                                                                ? "bg-purple-50 text-purple-700 border-purple-200"
+                                                                : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border-slate-200"
+                                                                }`}
                                                         >
                                                             <span>More</span>
-                                                            <span className="material-symbols-outlined text-[15px]">expand_more</span>
+                                                            <span className={`material-symbols-outlined text-[15px] transition-transform duration-150 ${showMoreCategories ? "rotate-180" : ""}`}>expand_more</span>
                                                         </button>
                                                         {showMoreCategories && (
-                                                            <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-20">
+                                                            <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-xl border border-slate-200/80 shadow-xl py-1.5 z-30">
                                                                 {emptyCategories.map(([key, meta]) => (
                                                                     <button
                                                                         key={key}
                                                                         type="button"
                                                                         onClick={() => { setActivityCategoryFilter(key); setShowMoreCategories(false); }}
-                                                                        className="w-full px-3 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                                                                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-purple-50/50 hover:text-purple-700 flex items-center justify-between cursor-pointer transition-colors"
                                                                     >
                                                                         <span className="flex items-center gap-2">
                                                                             <span className="material-symbols-outlined text-[14px] text-slate-400">{meta.icon}</span>
                                                                             {meta.label}
                                                                         </span>
-                                                                        <span className="text-[10px] text-slate-400 tabular-nums">0</span>
+                                                                        <span className="text-[10px] font-bold text-slate-400 tabular-nums">0</span>
                                                                     </button>
                                                                 ))}
                                                             </div>

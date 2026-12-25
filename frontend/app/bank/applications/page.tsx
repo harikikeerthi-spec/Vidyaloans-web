@@ -16,7 +16,7 @@ export default function ApplicationManagement() {
     const [applications, setApplications] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
-    const [activeTab, setActiveTab] = useState<"incoming" | "active" | "sanctioned" | "rejected">("incoming");
+    const [activeTab, setActiveTab] = useState<"incoming" | "active" | "sanctioned" | "rejected">("active");
     const [selectedApp, setSelectedApp] = useState<any | null>(null);
     const [token, setToken] = useState<string>("");
     const [showLanModal, setShowLanModal] = useState(false);
@@ -1168,11 +1168,12 @@ export default function ApplicationManagement() {
                             { key: "incoming", label: "INCOMING FILES", count: tabCounts.incoming },
                         ].map((tab) => {
                             const isActive = activeTab === tab.key;
+                            const isIncoming = tab.key === "incoming";
                             return (
                                 <button
                                     key={tab.key}
                                     onClick={() => setActiveTab(tab.key as any)}
-                                    className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2.5 cursor-pointer font-sans ${isActive
+                                    className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2.5 cursor-pointer font-sans ${isIncoming ? "animate-blink" : ""} ${isActive
                                         ? "bg-[#6B21A8] text-white shadow-md shadow-purple-900/20"
                                         : "bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 border border-[#E2E8F0]"
                                         }`}

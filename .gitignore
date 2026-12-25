@@ -58,6 +58,7 @@ ENV/
 
 # Uploads and artifacts
 uploads/
+old_files/
 coverage/
 .nyc_output/
 scratch/

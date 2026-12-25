@@ -997,6 +997,21 @@ label {
   animation: gradient-x 15s ease infinite;
 }
 
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.animate-blink {
+  animation: blink 1.2s ease-in-out infinite;
+}
+
 /* Custom range slider styling */
 input[type="range"] {
   -webkit-appearance: none;
