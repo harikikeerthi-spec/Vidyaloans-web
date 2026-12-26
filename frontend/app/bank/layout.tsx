@@ -10,6 +10,7 @@ import { adminApi, apiFetch, referenceApi } from "@/lib/api";
 import { format } from "date-fns";
 import BankNotificationsPanel from "@/components/bank/BankNotificationsPanel";
 import SupportTicketModal from "@/components/SupportTicketModal";
+import { DialerProvider } from "@/contexts/DialerContext";
 
 const bankLogos: Record<string, string> = {
     auxilo: "/banks/auxilo.png",
@@ -554,7 +555,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
                 `}} />
 
                 <div className="relative p-6 lg:p-8 w-full">
-                    {children}
+                    <DialerProvider dashboardType="Bank">{children}</DialerProvider>
                 </div>
             </main>
 

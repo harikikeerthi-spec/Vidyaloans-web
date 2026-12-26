@@ -5,13 +5,15 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'crypto';
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
 export interface DialerCallLog {
   id: string;
   externalCallId?: string;
+  externalRef?: string;
+  event?: string;
   phoneNumber: string;
   leadId?: string;
   leadName?: string;
@@ -22,6 +24,7 @@ export interface DialerCallLog {
   durationSeconds?: number;
   recordingUrl?: string;
   notes?: string;
+  optedOut?: boolean;
   mode: 'live' | 'mock';
   startedAt: string;
   endedAt?: string;
@@ -36,10 +39,19 @@ export interface InitiateCallInput {
   phoneNumber: string;
   leadId?: string;
   leadName?: string;
+  externalRef?: string;
   callerId?: string;
   callerEmail?: string;
   callerName?: string;
   callerPhone?: string;
+}
+
+export interface CreatePairingInput {
+  name?: string;
+  phone?: string;
+  email?: string;
+  dashboardType?: string;
+  agentRole?: string;
 }
 
 @Injectable()
@@ -49,7 +61,11 @@ export class DialerService {
   constructor(private readonly config: ConfigService) {}
 
   private get baseUrl(): string {
-    return (this.config.get<string>('DIALER_API_BASE_URL') || '').trim().replace(/\/+$/, '');
+    const url =
+      this.config.get<string>('DIALER_API_URL') ||
+      this.config.get<string>('DIALER_API_BASE_URL') ||
+      '';
+    return url.trim().replace(/\/+$/, '');
   }
 
   private get apiKey(): string {
@@ -57,7 +73,7 @@ export class DialerService {
   }
 
   private get apiKeyHeader(): string {
-    return (this.config.get<string>('DIALER_API_KEY_HEADER') || 'Authorization').trim();
+    return (this.config.get<string>('DIALER_API_KEY_HEADER') || 'X-API-Key').trim();
   }
 
   private get callPath(): string {
@@ -115,10 +131,14 @@ export class DialerService {
     };
     if (this.apiKey) {
       const headerName = this.apiKeyHeader;
-      headers[headerName] =
-        headerName.toLowerCase() === 'authorization' && !this.apiKey.toLowerCase().startsWith('bearer ')
-          ? `Bearer ${this.apiKey}`
-          : this.apiKey;
+      if (
+        headerName.toLowerCase() === 'authorization' &&
+        !this.apiKey.toLowerCase().startsWith('bearer ')
+      ) {
+        headers[headerName] = `Bearer ${this.apiKey}`;
+      } else {
+        headers[headerName] = this.apiKey;
+      }
     }
     return headers;
   }
@@ -127,15 +147,97 @@ export class DialerService {
     return String(raw || '').replace(/[^\d+]/g, '').trim();
   }
 
+  private resolveAgentEmail(email?: string, phone?: string): string {
+    const trimmed = (email || '').trim();
+    if (trimmed) return trimmed;
+    const digits = (phone || '').replace(/\D/g, '') || randomUUID().slice(0, 8);
+    return `${digits}@agents.vidyaloans.in`;
+  }
+
+  private resolveAgentRole(role?: string, dashboardType?: string): 'admin' | 'manager' | 'agent' {
+    const r = (role || dashboardType || '').toLowerCase();
+    if (r.includes('admin')) return 'admin';
+    if (r.includes('manager') || r.includes('staff')) return 'manager';
+    return 'agent';
+  }
+
   getConfigStatus() {
     return {
       configured: Boolean(this.baseUrl),
       mockMode: this.isMockMode,
+      dialerApiUrl: this.baseUrl || null,
       baseUrl: this.baseUrl ? this.baseUrl.replace(/^(https?:\/\/[^/]+).*$/, '$1') : null,
       callPath: this.callPath,
       logsPath: this.logsPath,
       webhookConfigured: Boolean(this.webhookSecret),
     };
+  }
+
+  async createPairing(input: CreatePairingInput) {
+    const dashboard = (input.dashboardType || 'Dashboard').trim();
+    const partnerSite = `vidyaloans.in — ${dashboard}`;
+    const agentName = (input.name || 'VidyaLoans User').trim();
+    const agentPhone = this.normalizePhone(input.phone || '');
+    const agentEmail = this.resolveAgentEmail(input.email, agentPhone);
+    const agentRole = this.resolveAgentRole(input.agentRole, dashboard);
+
+    if (this.isMockMode) {
+      const code = String(randomInt(100000, 999999));
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+      return {
+        code,
+        expiresAt,
+        webAccessToken: `mock_web_${randomUUID()}`,
+        partnerSite,
+        dialerApiUrl: null,
+        mockMode: true,
+      };
+    }
+
+    const targetUrl = `${this.baseUrl}/pairing/create`;
+    try {
+      const res = await fetch(targetUrl, {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify({
+          agentName,
+          agentPhone: agentPhone || undefined,
+          agentEmail,
+          agentRole,
+          partnerSite,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { rawText: text };
+      }
+
+      if (!res.ok) {
+        const errMsg = data?.message || data?.error || `Dialer pairing API returned HTTP ${res.status}`;
+        this.logger.warn(`Dialer pairing error (${res.status}): ${errMsg}`);
+        throw new BadRequestException(`Dialer pairing failed: ${errMsg}`);
+      }
+
+      return {
+        code: data.code || data.pairingCode,
+        expiresAt: data.expiresAt || new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        webAccessToken: data.webAccessToken || data.token,
+        partnerSite: data.partnerSite || partnerSite,
+        dialerApiUrl: this.baseUrl,
+        mockMode: false,
+      };
+    } catch (err: any) {
+      if (err instanceof BadRequestException) throw err;
+      this.logger.error(`Failed to reach dialer pairing API at ${targetUrl}: ${err?.message || err}`);
+      throw new BadRequestException(
+        `Could not connect to dialer backend (${err?.message || 'network error'}).`,
+      );
+    }
   }
 
   async initiateCall(input: InitiateCallInput) {
@@ -151,6 +253,7 @@ export class DialerService {
       const mockEntry: DialerCallLog = {
         id: localId,
         externalCallId: `mock-${localId.slice(0, 8)}`,
+        externalRef: input.externalRef || input.leadId,
         phoneNumber,
         leadId: input.leadId,
         leadName: input.leadName,
@@ -160,7 +263,7 @@ export class DialerService {
         status: 'queued_mock',
         mode: 'mock',
         startedAt: now,
-        notes: 'Simulated dialer trigger (DIALER_API_BASE_URL not configured yet)',
+        notes: 'Simulated dialer trigger (DIALER_API_URL not configured yet)',
       };
       const store = this.readStore();
       store.calls.unshift(mockEntry);
@@ -170,7 +273,7 @@ export class DialerService {
         success: true,
         mode: 'mock' as const,
         call: mockEntry,
-        message: `Mock dialer triggered for ${phoneNumber}. Add DIALER_API_BASE_URL & DIALER_API_KEY in server/.env to connect your live APK backend.`,
+        message: `Mock dialer triggered for ${phoneNumber}. Add DIALER_API_URL & DIALER_API_KEY in server/.env to connect your live APK backend.`,
       };
     }
 
@@ -180,6 +283,7 @@ export class DialerService {
       phone: phoneNumber,
       to: phoneNumber,
       leadId: input.leadId,
+      externalRef: input.externalRef || input.leadId,
       leadName: input.leadName,
       callerId: input.callerId,
       callerEmail: input.callerEmail,
@@ -212,6 +316,7 @@ export class DialerService {
       const entry: DialerCallLog = {
         id: localId,
         externalCallId: String(data?.callId || data?.id || data?.data?.id || ''),
+        externalRef: input.externalRef || input.leadId,
         phoneNumber,
         leadId: input.leadId,
         leadName: input.leadName,
@@ -280,6 +385,7 @@ export class DialerService {
           remoteCalls = list.map((item: any) => ({
             id: String(item?.id || item?._id || randomUUID()),
             externalCallId: String(item?.callId || item?.id || item?._id || ''),
+            externalRef: item?.externalRef ? String(item.externalRef) : undefined,
             phoneNumber: String(item?.phoneNumber || item?.phone || item?.to || ''),
             leadId: item?.leadId ? String(item.leadId) : undefined,
             leadName: item?.leadName ? String(item.leadName) : undefined,
@@ -312,7 +418,7 @@ export class DialerService {
     const phoneFilter = filters?.phoneNumber ? this.normalizePhone(filters.phoneNumber) : '';
     const filtered = merged.filter((c) => {
       if (phoneFilter && !this.normalizePhone(c.phoneNumber).includes(phoneFilter)) return false;
-      if (filters?.leadId && c.leadId !== filters.leadId) return false;
+      if (filters?.leadId && c.leadId !== filters.leadId && c.externalRef !== filters.leadId) return false;
       if (
         filters?.callerEmail &&
         (c.callerEmail || '').toLowerCase() !== filters.callerEmail.toLowerCase()
@@ -331,16 +437,78 @@ export class DialerService {
     };
   }
 
-  handleWebhook(payload: Record<string, any>, providedSecret?: string) {
-    if (this.webhookSecret && providedSecret !== this.webhookSecret) {
-      throw new UnauthorizedException('Invalid dialer webhook secret');
+  private verifyWebhookSignature(
+    rawBody: string,
+    signature?: string,
+    timestamp?: string,
+    fallbackSecret?: string,
+  ): boolean {
+    if (!this.webhookSecret) return true;
+    if (fallbackSecret && fallbackSecret === this.webhookSecret) return true;
+    if (!signature) return false;
+
+    const cleanSig = signature.replace(/^sha256=/i, '').trim();
+    const candidates = timestamp
+      ? [`${timestamp}.${rawBody}`, rawBody]
+      : [rawBody];
+
+    for (const payloadStr of candidates) {
+      const expectedHex = createHmac('sha256', this.webhookSecret)
+        .update(payloadStr)
+        .digest('hex');
+      try {
+        const a = Buffer.from(cleanSig, 'hex');
+        const b = Buffer.from(expectedHex, 'hex');
+        if (a.length === b.length && timingSafeEqual(a, b)) {
+          return true;
+        }
+      } catch {
+        // non-hex signature; ignore
+      }
+    }
+    return false;
+  }
+
+  handleWebhook(
+    payload: Record<string, any>,
+    options?: {
+      rawBody?: string;
+      signature?: string;
+      timestamp?: string;
+      secret?: string;
+    },
+  ) {
+    const rawBody = options?.rawBody || JSON.stringify(payload || {});
+    if (
+      !this.verifyWebhookSignature(
+        rawBody,
+        options?.signature,
+        options?.timestamp,
+        options?.secret,
+      )
+    ) {
+      throw new UnauthorizedException('Invalid dialer webhook signature');
     }
 
-    const externalId = String(payload?.callId || payload?.id || '');
+    const event = String(payload?.event || payload?.type || '');
+    const data = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
+    const externalId = String(data?.callId || data?.id || payload?.callId || '');
+    const externalRef = data?.externalRef || payload?.externalRef || data?.leadId || payload?.leadId;
     const phoneNumber = this.normalizePhone(
-      String(payload?.phoneNumber || payload?.phone || payload?.to || ''),
+      String(data?.phoneNumber || data?.phone || data?.to || payload?.phoneNumber || ''),
     );
     const now = new Date().toISOString();
+
+    const mappedStatus =
+      event === 'call.completed'
+        ? String(data?.status || 'completed')
+        : event === 'call.interrupted'
+          ? 'interrupted'
+          : event === 'campaign.stopped'
+            ? 'campaign_stopped'
+            : event === 'contact.opted_out'
+              ? 'opted_out'
+              : String(data?.status || payload?.status || 'updated');
 
     const store = this.readStore();
     const existingIdx = externalId
@@ -351,44 +519,50 @@ export class DialerService {
       const existing = store.calls[existingIdx];
       store.calls[existingIdx] = {
         ...existing,
-        status: String(payload?.status || existing.status),
+        event: event || existing.event,
+        externalRef: externalRef ? String(externalRef) : existing.externalRef,
+        status: mappedStatus,
+        optedOut: event === 'contact.opted_out' ? true : existing.optedOut,
         durationSeconds:
-          typeof payload?.durationSeconds === 'number'
-            ? payload.durationSeconds
-            : typeof payload?.duration === 'number'
-              ? payload.duration
+          typeof data?.durationSeconds === 'number'
+            ? data.durationSeconds
+            : typeof data?.duration === 'number'
+              ? data.duration
               : existing.durationSeconds,
-        recordingUrl: payload?.recordingUrl || payload?.recording || existing.recordingUrl,
-        endedAt: payload?.endedAt ? String(payload.endedAt) : existing.endedAt || now,
-        notes: payload?.notes || existing.notes,
+        recordingUrl: data?.recordingUrl || data?.recording || existing.recordingUrl,
+        endedAt: data?.endedAt ? String(data.endedAt) : existing.endedAt || now,
+        notes: data?.notes || existing.notes,
         raw: payload,
       };
     } else {
       store.calls.unshift({
         id: randomUUID(),
         externalCallId: externalId || undefined,
+        externalRef: externalRef ? String(externalRef) : undefined,
+        event: event || undefined,
         phoneNumber,
-        leadId: payload?.leadId ? String(payload.leadId) : undefined,
-        leadName: payload?.leadName ? String(payload.leadName) : undefined,
-        callerId: payload?.callerId ? String(payload.callerId) : undefined,
-        callerEmail: payload?.callerEmail ? String(payload.callerEmail) : undefined,
-        callerName: payload?.callerName ? String(payload.callerName) : undefined,
-        status: String(payload?.status || 'updated'),
+        leadId: externalRef ? String(externalRef) : undefined,
+        leadName: data?.leadName ? String(data.leadName) : undefined,
+        callerId: data?.callerId ? String(data.callerId) : undefined,
+        callerEmail: data?.callerEmail ? String(data.callerEmail) : undefined,
+        callerName: data?.callerName ? String(data.callerName) : undefined,
+        status: mappedStatus,
+        optedOut: event === 'contact.opted_out' ? true : undefined,
         durationSeconds:
-          typeof payload?.durationSeconds === 'number'
-            ? payload.durationSeconds
-            : typeof payload?.duration === 'number'
-              ? payload.duration
+          typeof data?.durationSeconds === 'number'
+            ? data.durationSeconds
+            : typeof data?.duration === 'number'
+              ? data.duration
               : undefined,
-        recordingUrl: payload?.recordingUrl || payload?.recording || undefined,
+        recordingUrl: data?.recordingUrl || data?.recording || undefined,
         mode: 'live',
-        startedAt: String(payload?.startedAt || now),
-        endedAt: payload?.endedAt ? String(payload.endedAt) : undefined,
+        startedAt: String(data?.startedAt || now),
+        endedAt: data?.endedAt ? String(data.endedAt) : undefined,
         raw: payload,
       });
     }
 
     this.writeStore(store);
-    return { received: true };
+    return { received: true, event: event || 'unknown' };
   }
 }

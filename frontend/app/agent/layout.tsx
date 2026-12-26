@@ -7,6 +7,7 @@ import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { AgentProvider, useAgent } from "./AgentContext";
 import Link from "next/link";
 import SupportTicketModal from "@/components/SupportTicketModal";
+import { DialerProvider } from "@/contexts/DialerContext";
 
 function AgentLayoutInner({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
@@ -337,8 +338,10 @@ export default function AgentLayout({ children }: { children: React.ReactNode })
     if (!isAuthenticated || !isAgent) return null;
 
     return (
-        <AgentProvider>
-            <AgentLayoutInner>{children}</AgentLayoutInner>
-        </AgentProvider>
+        <DialerProvider dashboardType="Agent">
+            <AgentProvider>
+                <AgentLayoutInner>{children}</AgentLayoutInner>
+            </AgentProvider>
+        </DialerProvider>
     );
 }

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useAgent } from "../AgentContext";
 import { agentApi, documentApi } from "@/lib/api";
 import UserSupportTicketsView from "@/components/UserSupportTicketsView";
+import ConnectDialerCard from "@/components/Caller/ConnectDialerCard";
 
 const KYC_DOC_TYPES = [
     { type: "agent_aadhar", label: "Aadhar Card" },
@@ -247,6 +248,7 @@ export default function AgentProfilePage() {
 
     return (
         <div className="animate-fade-in-up space-y-8 relative z-10">
+            <ConnectDialerCard dashboardType="Agent" />
             {/* Header Summary Card */}
             <section className="p-8 rounded-[2.5rem] bg-white border border-[#6605c7]/10 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                 <div className="flex gap-5 items-center">

@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { callerApi } from "@/lib/api";
+import { useDialer } from "@/contexts/DialerContext";
 
 interface DialerCallButtonProps {
   phoneNumber: string;
   leadId?: string;
   leadName?: string;
+  externalRef?: string;
+  consentSource?: string;
   size?: "xs" | "sm" | "md";
   label?: string;
   className?: string;
@@ -18,6 +20,8 @@ export default function DialerCallButton({
   phoneNumber,
   leadId,
   leadName,
+  externalRef,
+  consentSource,
   size = "sm",
   label = "Call",
   className = "",
@@ -25,6 +29,7 @@ export default function DialerCallButton({
   onError,
 }: DialerCallButtonProps) {
   const [calling, setCalling] = useState(false);
+  const { callSingle, status, mobileConnected } = useDialer();
 
   const handleDial = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -32,14 +37,14 @@ export default function DialerCallButton({
 
     setCalling(true);
     try {
-      const res: any = await callerApi.initiateDialerCall({
+      const res = await callSingle({
         phoneNumber,
         leadId,
         leadName,
+        externalRef: externalRef || leadId,
+        consentSource,
       });
-      const msg =
-        res?.message || `Call initiated to ${phoneNumber}`;
-      onSuccess?.(msg, res?.mode === "live" ? "live" : "mock");
+      onSuccess?.(res.message, res.mode);
     } catch (err: any) {
       const msg = err?.message || "Failed to connect to mobile dialer";
       onError?.(msg);
@@ -55,12 +60,18 @@ export default function DialerCallButton({
         ? "px-3.5 py-2 text-xs rounded-xl gap-1.5"
         : "px-2.5 py-1.5 text-[11px] rounded-lg gap-1";
 
+  const isPaired = status === "connected" && mobileConnected;
+
   return (
     <button
       type="button"
       onClick={handleDial}
       disabled={calling || !phoneNumber}
-      title={`Call ${phoneNumber} via Mobile APK Dialer`}
+      title={
+        isPaired
+          ? `Call ${phoneNumber} via paired Mobile APK`
+          : `Call ${phoneNumber} via Mobile APK Dialer`
+      }
       className={`inline-flex items-center font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white transition-colors cursor-pointer shadow-2xs ${sizeClasses} ${className}`}
     >
       <span

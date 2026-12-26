@@ -6,13 +6,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { bankApi, referenceApi } from "@/lib/api";
 import { PageHeader } from "@/components/bank/SharedUI";
 import Link from "next/link";
+import ConnectDialerCard from "@/components/Caller/ConnectDialerCard";
 
 export default function BankSettings() {
     const [mounted, setMounted] = useState(false);
     const { user } = useAuth();
 
     // Tabs
-    const [activeTab, setActiveTab] = useState<"preferences" | "verdicts" | "support">("preferences");
+    const [activeTab, setActiveTab] = useState<"preferences" | "verdicts" | "dialer" | "support">("preferences");
 
     // Per-user dynamic Audit Verdicts state
     const [verdicts, setVerdicts] = useState<Array<{ id: string; code: string; label: string; color: string; sortOrder?: number }>>([]);
@@ -1124,6 +1125,18 @@ export default function BankSettings() {
                         </button>
                         <button
                             type="button"
+                            onClick={() => setActiveTab("dialer")}
+                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "dialer" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
+                                }`}
+                        >
+                            <span className="material-symbols-outlined text-[16px]">phonelink_ring</span>
+                            Dialer App
+                            {activeTab === "dialer" && (
+                                <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#6605c7]" />
+                            )}
+                        </button>
+                        <button
+                            type="button"
                             onClick={() => setActiveTab("support")}
                             className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "support" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
                                 }`}
@@ -1148,6 +1161,7 @@ export default function BankSettings() {
                         >
                             {activeTab === "preferences" && renderPreferencesTab()}
                             {activeTab === "verdicts" && renderVerdictsTab()}
+                            {activeTab === "dialer" && <ConnectDialerCard dashboardType="Bank" />}
                             {activeTab === "support" && renderSupportTab()}
                         </motion.div>
                     </AnimatePresence>

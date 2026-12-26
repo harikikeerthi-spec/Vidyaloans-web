@@ -5,6 +5,8 @@ import { callerApi } from "@/lib/api";
 import { format } from "date-fns";
 import DialerCallButton from "./DialerCallButton";
 import DialerLogsPanel from "./DialerLogsPanel";
+import ConnectDialerCard from "./ConnectDialerCard";
+import BulkDialerBar from "./BulkDialerBar";
 
 type CallerLeadStatus =
   | "pending"
@@ -479,7 +481,23 @@ export default function CallerDashboard() {
         </div>
       </div>
 
-      {showDialerLogs && <DialerLogsPanel refreshTrigger={dialerRefresh} />}
+      {showDialerLogs && (
+        <div className="space-y-4">
+          <ConnectDialerCard dashboardType="Caller" />
+          <BulkDialerBar
+            selectedLeads={filteredLeads
+              .filter((l) => l.phone)
+              .slice(0, 50)
+              .map((l) => ({
+                phone: l.phone,
+                name: l.name,
+                externalRef: l.id,
+                consentSource: "vidyaloans_caller_queue",
+              }))}
+          />
+          <DialerLogsPanel refreshTrigger={dialerRefresh} />
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">

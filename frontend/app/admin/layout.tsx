@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { DialerProvider } from "@/contexts/DialerContext";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const { isAdmin, isLoading, isAuthenticated } = useAuth();
@@ -31,5 +32,5 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     if (!isAuthenticated || !isAdmin) return null;
 
-    return <>{children}</>;
+    return <DialerProvider dashboardType="Admin">{children}</DialerProvider>;
 }

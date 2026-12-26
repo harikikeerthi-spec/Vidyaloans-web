@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { adminApi, referenceApi } from "@/lib/api";
+import ConnectDialerCard from "@/components/Caller/ConnectDialerCard";
 import {
   Cpu,
   Key,
@@ -1367,6 +1368,8 @@ export default function SiteSettingsSection() {
                 />
               </div>
             </div>
+
+            <ConnectDialerCard dashboardType="Admin" />
 
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
               <div className="flex items-center gap-2 text-indigo-600 font-bold text-sm border-b pb-3">

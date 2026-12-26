@@ -2695,7 +2695,12 @@ export const callerApi = {
         }),
     getDialerStatus: () =>
         apiFetch(HttpApiPaths.caller.dialerStatus()),
-    initiateDialerCall: (data: { phoneNumber: string; leadId?: string; leadName?: string }) =>
+    pairDialer: (data: { dashboardType: string; phone?: string }) =>
+        apiFetch(HttpApiPaths.caller.dialerPair(), {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+    initiateDialerCall: (data: { phoneNumber: string; leadId?: string; leadName?: string; externalRef?: string }) =>
         apiFetch(HttpApiPaths.caller.dialerCall(), {
             method: "POST",
             body: JSON.stringify(data),

@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import CallerDashboard from "@/components/Caller/CallerDashboard";
+import { DialerProvider } from "@/contexts/DialerContext";
 
 export default function CallerPortalPage() {
   const { user, isAuthenticated, isLoading, isStaff, isAdmin, logout } = useAuth();
@@ -119,7 +120,9 @@ export default function CallerPortalPage() {
       </header>
 
       <main className="p-4 sm:p-6 lg:p-8">
-        <CallerDashboard />
+        <DialerProvider dashboardType="Caller">
+          <CallerDashboard />
+        </DialerProvider>
       </main>
     </div>
   );

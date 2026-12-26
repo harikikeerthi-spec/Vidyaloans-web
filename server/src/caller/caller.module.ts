@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
-import { CallerController, DialerWebhookController } from './caller.controller';
+import {
+  CallerController,
+  DialerWebhookController,
+  UniversalDialerController,
+} from './caller.controller';
 import { CallerService } from './caller.service';
 import { DialerService } from './dialer.service';
 import { AuthModule } from '../auth/auth.module';
@@ -8,7 +12,7 @@ import { SupabaseModule } from '../supabase/supabase.module';
 
 @Module({
   imports: [AuthModule, UsersModule, SupabaseModule],
-  controllers: [CallerController, DialerWebhookController],
+  controllers: [CallerController, DialerWebhookController, UniversalDialerController],
   providers: [CallerService, DialerService],
   exports: [CallerService, DialerService],
 })

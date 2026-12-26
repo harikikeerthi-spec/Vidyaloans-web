@@ -286,10 +286,11 @@ export const HttpApiPaths = {
         convertLead: (id: string) => `${HTTP_API_PREFIX}/caller/leads/${enc(id)}/convert`,
         deleteLead: (id: string) => `${HTTP_API_PREFIX}/caller/leads/${enc(id)}`,
         deleteBatch: (batchId: string) => `${HTTP_API_PREFIX}/caller/batches/${enc(batchId)}`,
-        dialerStatus: () => `${HTTP_API_PREFIX}/caller/dialer/status`,
-        dialerCall: () => `${HTTP_API_PREFIX}/caller/dialer/call`,
+        dialerStatus: () => `${HTTP_API_PREFIX}/dialer/status`,
+        dialerPair: () => `${HTTP_API_PREFIX}/dialer/pair`,
+        dialerCall: () => `${HTTP_API_PREFIX}/dialer/call`,
         dialerLogs: (params?: { phoneNumber?: string; leadId?: string; callerEmail?: string; limit?: number }) =>
-            `${HTTP_API_PREFIX}/caller/dialer/logs${httpApiQuery(params || {})}`,
+            `${HTTP_API_PREFIX}/dialer/logs${httpApiQuery(params || {})}`,
     },
 
     support: {

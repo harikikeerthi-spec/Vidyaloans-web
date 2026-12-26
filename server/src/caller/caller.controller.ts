@@ -78,6 +78,27 @@ export class CallerController {
     return this.dialerService.getConfigStatus();
   }
 
+  @Post('dialer/pair')
+  async pairDialer(
+    @Body() body: Record<string, any>,
+    @Headers('x-portal') portalHeader?: string,
+    @Req() req?: any,
+  ) {
+    const user = req?.user || {};
+    const name =
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
+      user.email ||
+      'VidyaLoans User';
+    const dashboardType = body?.dashboardType || portalHeader || user.role || 'Dashboard';
+    return this.dialerService.createPairing({
+      name,
+      phone: body?.phone || user.mobile || user.phoneNumber,
+      email: user.email,
+      dashboardType: String(dashboardType),
+      agentRole: user.role,
+    });
+  }
+
   @Post('dialer/call')
   async initiateDialerCall(@Body() body: Record<string, any>, @Req() req: any) {
     const user = req?.user || {};
@@ -119,9 +140,105 @@ export class DialerWebhookController {
   @Post('webhook')
   handleWebhook(
     @Body() body: Record<string, any>,
+    @Headers('x-dialer-signature') signature?: string,
+    @Headers('x-dialer-timestamp') timestamp?: string,
     @Headers('x-dialer-secret') headerSecret?: string,
     @Query('secret') querySecret?: string,
+    @Req() req?: any,
   ) {
-    return this.dialerService.handleWebhook(body || {}, headerSecret || querySecret);
+    const rawBody = req?.rawBody ? String(req.rawBody) : JSON.stringify(body || {});
+    return this.dialerService.handleWebhook(body || {}, {
+      rawBody,
+      signature,
+      timestamp,
+      secret: headerSecret || querySecret,
+    });
+  }
+}
+
+@Controller('dialer')
+export class UniversalDialerController {
+  constructor(private readonly dialerService: DialerService) {}
+
+  @Get('status')
+  @UseGuards(StaffGuard)
+  getStatus() {
+    return this.dialerService.getConfigStatus();
+  }
+
+  @Post('pair')
+  @UseGuards(StaffGuard)
+  async pair(
+    @Body() body: Record<string, any>,
+    @Headers('x-portal') portalHeader?: string,
+    @Req() req?: any,
+  ) {
+    const user = req?.user || {};
+    const name =
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
+      user.email ||
+      'VidyaLoans User';
+    const dashboardType = body?.dashboardType || portalHeader || user.role || 'Dashboard';
+    return this.dialerService.createPairing({
+      name,
+      phone: body?.phone || user.mobile || user.phoneNumber,
+      email: user.email,
+      dashboardType: String(dashboardType),
+      agentRole: user.role,
+    });
+  }
+
+  @Post('call')
+  @UseGuards(StaffGuard)
+  async call(@Body() body: Record<string, any>, @Req() req: any) {
+    const user = req?.user || {};
+    const callerName =
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
+      user.email ||
+      'Staff';
+    return this.dialerService.initiateCall({
+      phoneNumber: String(body?.phoneNumber || body?.phone || ''),
+      leadId: body?.leadId ? String(body.leadId) : undefined,
+      leadName: body?.leadName ? String(body.leadName) : undefined,
+      externalRef: body?.externalRef ? String(body.externalRef) : undefined,
+      callerId: user.id ? String(user.id) : undefined,
+      callerEmail: user.email ? String(user.email) : undefined,
+      callerName,
+      callerPhone: user.mobile || user.phoneNumber || undefined,
+    });
+  }
+
+  @Get('logs')
+  @UseGuards(StaffGuard)
+  async logs(
+    @Query('phoneNumber') phoneNumber?: string,
+    @Query('leadId') leadId?: string,
+    @Query('callerEmail') callerEmail?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.dialerService.getCallLogs({
+      phoneNumber,
+      leadId,
+      callerEmail,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Post('webhook')
+  handleWebhook(
+    @Body() body: Record<string, any>,
+    @Headers('x-dialer-signature') signature?: string,
+    @Headers('x-dialer-timestamp') timestamp?: string,
+    @Headers('x-dialer-secret') headerSecret?: string,
+    @Query('secret') querySecret?: string,
+    @Req() req?: any,
+  ) {
+    const rawBody = req?.rawBody ? String(req.rawBody) : JSON.stringify(body || {});
+    return this.dialerService.handleWebhook(body || {}, {
+      rawBody,
+      signature,
+      timestamp,
+      secret: headerSecret || querySecret,
+    });
   }
 }

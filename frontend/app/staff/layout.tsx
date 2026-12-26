@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import NotificationsPanel from "@/components/staff/NotificationsPanel";
 import SupportTicketModal from "@/components/SupportTicketModal";
 import { io } from "socket.io-client";
+import { DialerProvider } from "@/contexts/DialerContext";
 
 export const StaffLayoutContext = createContext<{
     onlineEmails: string[];
@@ -599,7 +600,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                     </header>
 
                     <div className={`staff-dashboard-body flex-1 ${(activeSection.startsWith('chat_') || activeSection === 'onboarding' || activeSection === 'inbox') ? 'p-0 overflow-hidden h-[calc(100vh-60px)]' : 'p-6 overflow-y-auto space-y-6 custom-scrollbar'} bg-[#f8fafc] print:p-0 print:h-auto print:overflow-visible print:bg-white`}>
-                        {children}
+                        <DialerProvider dashboardType="Staff">{children}</DialerProvider>
                     </div>
                 </main>
             </div>
