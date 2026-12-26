@@ -7,6 +7,7 @@ import { useStaffLayout } from "@/app/staff/layout";
 import { adminApi } from "@/lib/api";
 import { format } from "date-fns";
 import SendEmailModal from "@/components/staff/SendEmailModal";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 
 const IST_OFFSET = 5.5 * 60 * 60 * 1000;
 
@@ -272,10 +273,20 @@ export default function UserDirectoryPage() {
                                             </td>
                                             <td className="px-5 py-4">
                                                 <p className="text-[15px] text-slate-700 font-medium">{item.email}</p>
-                                                <p className="text-[13px] text-slate-500 font-bold flex items-center gap-1 mt-1">
-                                                    <span className="material-symbols-outlined text-[12px]">phone_enabled</span>
-                                                    {item.phone || item.mobile || item.phoneNumber || '—'}
-                                                </p>
+                                                <div className="text-[13px] text-slate-500 font-bold flex items-center gap-2 mt-1 flex-wrap">
+                                                    <span className="inline-flex items-center gap-1">
+                                                        <span className="material-symbols-outlined text-[12px]">phone_enabled</span>
+                                                        {item.phone || item.mobile || item.phoneNumber || '—'}
+                                                    </span>
+                                                    {(item.phone || item.mobile || item.phoneNumber) && (
+                                                        <DialerCallButton
+                                                            phoneNumber={String(item.phone || item.mobile || item.phoneNumber)}
+                                                            leadName={getUserDisplayName(item)}
+                                                            size="xs"
+                                                            label="Call"
+                                                        />
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="px-5 py-4">
                                                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-bold uppercase tracking-wider border ${roleInfo.color}`}>

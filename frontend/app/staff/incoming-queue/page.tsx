@@ -13,6 +13,7 @@ import ShareWithBankModal from "@/components/staff/ShareWithBankModal";
 import { useDialog } from "@/contexts/DialogContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { checkFollowUpConflict, DEFAULT_TIME_SLOTS, formatSlot12Hr, getTodayDateString } from "@/lib/followUpUtils";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 
 const IST_OFFSET = 5.5 * 60 * 60 * 1000;
 
@@ -298,6 +299,11 @@ const StudentContactDropdownBesideName = ({
                                 <span className="font-mono text-slate-800 text-[12px] font-bold tracking-tight truncate">{phone}</span>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
+                                <DialerCallButton
+                                    phoneNumber={cleanPhone}
+                                    size="xs"
+                                    label="APK"
+                                />
                                 <a
                                     href={`tel:${cleanPhone}`}
                                     onClick={() => setIsOpen(false)}

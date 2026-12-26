@@ -1,14 +1,15 @@
 import { Module } from '@nestjs/common';
-import { CallerController } from './caller.controller';
+import { CallerController, DialerWebhookController } from './caller.controller';
 import { CallerService } from './caller.service';
+import { DialerService } from './dialer.service';
 import { AuthModule } from '../auth/auth.module';
 import { UsersModule } from '../users/users.module';
 import { SupabaseModule } from '../supabase/supabase.module';
 
 @Module({
   imports: [AuthModule, UsersModule, SupabaseModule],
-  controllers: [CallerController],
-  providers: [CallerService],
-  exports: [CallerService],
+  controllers: [CallerController, DialerWebhookController],
+  providers: [CallerService, DialerService],
+  exports: [CallerService, DialerService],
 })
 export class CallerModule {}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { aiApi } from "@/lib/api";
@@ -52,10 +52,12 @@ export default function AiDashboardUniversitiesPage() {
     const [aiError, setAiError] = useState<string | null>(null);
     const [aiCompareResult, setAiCompareResult] = useState<string | null>(null);
     const [comparingAi, setComparingAi] = useState(false);
+    const latestSearchIdRef = useRef(0);
 
     const runAiUniversitySearch = useCallback(
         async (searchTerm: string, country: string, activeProfile?: StudentAiProfile | null) => {
             const effectiveTerm = (searchTerm || activeProfile?.course || "Computer Science").trim();
+            const requestId = ++latestSearchIdRef.current;
             setSearchingAi(true);
             setAiError(null);
             try {
@@ -65,13 +67,21 @@ export default function AiDashboardUniversitiesPage() {
                     budgetInr: activeProfile?.budgetInr || undefined,
                     marks: activeProfile?.marks || undefined,
                 });
+                if (requestId !== latestSearchIdRef.current) return;
+
+                if (res?.success === false) {
+                    setAiCourses([]);
+                    setAiError(res?.message || "AI university search failed. Check OpenRouter API key in Admin Site Settings.");
+                    return;
+                }
+
                 const items = res?.results || res?.universities || res?.data || [];
                 if (Array.isArray(items) && items.length > 0) {
                     const mapped: UniversityCourseRecord[] = items.map((u: any, idx: number) => {
-                        const tuition =
-                            Number(u.tuitionInr || u.tuitionFeeInr || u.estimatedTuitionInr) || 2600000;
-                        const living =
-                            Number(u.livingCostInr || u.estimatedLivingInr) || 1200000;
+                        const rawTuition = Number(u.tuitionInr || u.tuitionFeeInr || u.estimatedTuitionInr);
+                        const tuition = Number.isFinite(rawTuition) && rawTuition > 100000 ? rawTuition : 2600000;
+                        const rawLiving = Number(u.livingCostInr || u.estimatedLivingInr);
+                        const living = Number.isFinite(rawLiving) && rawLiving > 50000 ? rawLiving : 1200000;
                         const name = u.name || u.university || u.title || "University";
                         const ctry =
                             u.country || (country !== "all" ? country : activeProfile?.country || "International");
@@ -102,10 +112,13 @@ export default function AiDashboardUniversitiesPage() {
                     setAiCourses([]);
                     setAiError("No universities returned by AI for this query. Try another course or country.");
                 }
-            } catch {
-                setAiError("Could not reach the AI university search service. Please try again.");
+            } catch (err: any) {
+                if (requestId !== latestSearchIdRef.current) return;
+                setAiError(err?.message || "Could not reach the AI university search service. Please try again.");
             } finally {
-                setSearchingAi(false);
+                if (requestId === latestSearchIdRef.current) {
+                    setSearchingAi(false);
+                }
             }
         },
         []

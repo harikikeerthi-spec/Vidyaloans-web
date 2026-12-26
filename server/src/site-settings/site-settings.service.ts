@@ -57,7 +57,7 @@ const DEFAULT_SETTINGS = {
 
   // AI Service Settings
   openRouterApiKey: process.env.OPENROUTER_API_KEY || '',
-  aiModel: 'google/gemini-2.0-flash-001',
+  aiModel: 'google/gemini-4-hydrogen',
   aiTemperature: 0.7,
 
   // Disposable Email Protection

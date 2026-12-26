@@ -153,7 +153,7 @@ const DEFAULT_FORM: SiteSettings = {
   stripeSecretKey: "",
 
   openRouterApiKey: "",
-  aiModel: "google/gemini-2.0-flash-001",
+  aiModel: "google/gemini-4-hydrogen",
   aiTemperature: 0.7,
 
   disposableEmailBlock: true,
@@ -623,14 +623,54 @@ export default function SiteSettingsSection() {
                 {/* Grid for Model & Temp */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-2">Model Identifier</label>
-                    <input
-                      type="text"
-                      value={form.aiModel}
-                      onChange={(e) => handleChange("aiModel", e.target.value)}
-                      placeholder="google/gemini-2.0-flash-001"
-                      className="block w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-mono text-indigo-600 shadow-[inset_0_2px_4px_rgba(0,0,0,0.02)] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
-                    />
+                    <label className="block text-xs font-semibold text-slate-600 mb-2">
+                      Primary AI Model <span className="text-[10px] font-medium text-indigo-600">(Highest Priority)</span>
+                    </label>
+                    {(() => {
+                      const presetModels = [
+                        { id: "google/gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Fast & Efficient)" },
+                        { id: "google/gemini-4-neon", label: "Gemini 4 Neon (Fast Agentic)" },
+                        { id: "google/gemini-4-carbon", label: "Gemini 4 Carbon (Frontier)" },
+                        { id: "google/gemini-4-argon", label: "Gemini 4 Argon (Flagship Reasoning)" },
+                        { id: "google/gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
+                        { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+                        { id: "openai/gpt-4o-mini", label: "OpenAI GPT-4o Mini" },
+                        { id: "meta-llama/llama-3.3-70b-instruct", label: "Llama 3.3 70B Instruct" },
+                      ];
+                      const isPreset = presetModels.some((m) => m.id === form.aiModel);
+                      return (
+                        <div className="space-y-2">
+                          <select
+                            value={isPreset ? form.aiModel : "__custom__"}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val !== "__custom__") {
+                                handleChange("aiModel", val);
+                              } else if (isPreset) {
+                                handleChange("aiModel", "");
+                              }
+                            }}
+                            className="block w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 shadow-[inset_0_2px_4px_rgba(0,0,0,0.02)] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
+                          >
+                            {presetModels.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.label} ({m.id})
+                              </option>
+                            ))}
+                            <option value="__custom__">Custom OpenRouter Model ID...</option>
+                          </select>
+                          {!isPreset && (
+                            <input
+                              type="text"
+                              value={form.aiModel}
+                              onChange={(e) => handleChange("aiModel", e.target.value)}
+                              placeholder="e.g. google/gemini-4-hydrogen"
+                              className="block w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-mono text-indigo-600 shadow-[inset_0_2px_4px_rgba(0,0,0,0.02)] focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all outline-none"
+                            />
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div>

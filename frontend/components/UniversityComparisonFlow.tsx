@@ -97,210 +97,7 @@ export default function UniversityComparisonFlow({
     }
   };
 
-  const demoUnis: University[] = [
-    {
-      id: "1",
-      name: "Stanford University",
-      country: "USA",
-      city: "Palo Alto, CA",
-      rank: 5,
-      accept: 4,
-      tuition: 62000,
-      scholarships: 1500000,
-      avgjobSalary: 145000,
-      employment: 96,
-      topRecruiters: ["Google", "Apple", "NVIDIA", "Meta", "OpenAI"],
-      description: "Leading technology and research institution in Silicon Valley.",
-      slug: "stanford",
-      website: "https://www.stanford.edu",
-      loan: true,
-      _score: 98,
-    },
-    {
-      id: "2",
-      name: "Massachusetts Institute of Technology (MIT)",
-      country: "USA",
-      city: "Cambridge, MA",
-      rank: 1,
-      accept: 7,
-      tuition: 59000,
-      scholarships: 1800000,
-      avgjobSalary: 150000,
-      employment: 98,
-      topRecruiters: ["Google", "SpaceX", "NASA", "Microsoft", "Stripe"],
-      description: "The gold standard for mathematics, engineering, and scientific research.",
-      slug: "mit",
-      website: "https://www.mit.edu",
-      loan: true,
-      _score: 99,
-    },
-    {
-      id: "3",
-      name: "University of Oxford",
-      country: "UK",
-      city: "Oxford",
-      rank: 3,
-      accept: 14,
-      tuition: 42000,
-      scholarships: 950000,
-      avgjobSalary: 89000,
-      employment: 93,
-      topRecruiters: ["Goldman Sachs", "McKinsey", "BCG", "AstraZeneca", "HSBC"],
-      description: "Oldest university in the English-speaking world, rich in history and prestige.",
-      slug: "oxford",
-      website: "https://www.ox.ac.uk",
-      loan: true,
-      _score: 95,
-    },
-    {
-      id: "4",
-      name: "University of Cambridge",
-      country: "UK",
-      city: "Cambridge",
-      rank: 2,
-      accept: 16,
-      tuition: 44000,
-      scholarships: 1100000,
-      avgjobSalary: 92000,
-      employment: 94,
-      topRecruiters: ["DeepMind", "Barclays", "PwC", "JPMorgan", "Arup"],
-      description: "World-renowned collegiate research university offering top-tier academics.",
-      slug: "cambridge",
-      website: "https://www.cam.ac.uk",
-      loan: true,
-      _score: 96,
-    },
-    {
-      id: "5",
-      name: "Harvard University",
-      country: "USA",
-      city: "Cambridge, MA",
-      rank: 4,
-      accept: 3,
-      tuition: 64000,
-      scholarships: 2000000,
-      avgjobSalary: 148000,
-      employment: 95,
-      topRecruiters: ["Blackstone", "McKinsey", "Goldman Sachs", "Meta", "Google"],
-      description: "Ivy League flagship known for producing globally influential leaders.",
-      slug: "harvard",
-      website: "https://www.harvard.edu",
-      loan: true,
-      _score: 97,
-    },
-    {
-      id: "6",
-      name: "ETH Zurich",
-      country: "Switzerland",
-      city: "Zurich",
-      rank: 7,
-      accept: 27,
-      tuition: 1500,
-      scholarships: 200000,
-      avgjobSalary: 110000,
-      employment: 94,
-      topRecruiters: ["Google", "ABB", "Credit Suisse", "Roche", "Novartis"],
-      description: "Europe's leading science and technology university offering high ROI.",
-      slug: "eth-zurich",
-      website: "https://www.ethz.ch",
-      loan: true,
-      _score: 94,
-    },
-    {
-      id: "7",
-      name: "National University of Singapore (NUS)",
-      country: "Singapore",
-      city: "Singapore",
-      rank: 8,
-      accept: 25,
-      tuition: 32000,
-      scholarships: 800000,
-      avgjobSalary: 82000,
-      employment: 92,
-      topRecruiters: ["Shopee", "Grab", "DBS Bank", "ByteDance", "Temasek"],
-      description: "Asia's leading global university offering highly competitive tech and biz programs.",
-      slug: "nus",
-      website: "https://nus.edu.sg",
-      loan: true,
-      _score: 93,
-    },
-    {
-      id: "8",
-      name: "University of Melbourne",
-      country: "Australia",
-      city: "Melbourne",
-      rank: 14,
-      accept: 70,
-      tuition: 34000,
-      scholarships: 500000,
-      avgjobSalary: 72000,
-      employment: 86,
-      topRecruiters: ["ANZ", "Macquarie Group", "BHP", "Atlassian", "KPMG"],
-      description: "Australia's distinguished research institution with highly flexible program formats.",
-      slug: "melbourne",
-      website: "https://www.unimelb.edu.au",
-      loan: true,
-      _score: 85,
-    },
-    {
-      id: "9",
-      name: "University of Toronto",
-      country: "Canada",
-      city: "Toronto, ON",
-      rank: 21,
-      accept: 43,
-      tuition: 38000,
-      scholarships: 650000,
-      avgjobSalary: 78000,
-      employment: 89,
-      topRecruiters: ["RBC", "Shopify", "TD Bank", "Amazon", "Deloitte"],
-      description: "Canada's top research powerhouse located in the vibrant heart of Toronto.",
-      slug: "toronto",
-      website: "https://www.utoronto.ca",
-      loan: true,
-      _score: 88,
-    },
-    {
-      id: "10",
-      name: "Technical University of Munich (TUM)",
-      country: "Germany",
-      city: "Munich",
-      rank: 28,
-      accept: 30,
-      tuition: 6000, // Virtually free/low tuition in Germany
-      scholarships: 120000,
-      avgjobSalary: 68000,
-      employment: 91,
-      topRecruiters: ["Siemens", "BMW", "Allianz", "Audi", "Infineon"],
-      description: "Europe's leading engineering hub with exceptionally high ROI due to low public tuition fees.",
-      slug: "tum",
-      website: "https://www.tum.de",
-      loan: true,
-      _score: 92,
-    },
-    {
-      id: "11",
-      name: "Trinity College Dublin",
-      country: "Ireland",
-      city: "Dublin",
-      rank: 81,
-      accept: 33,
-      tuition: 24000,
-      scholarships: 300000,
-      avgjobSalary: 65000,
-      employment: 88,
-      topRecruiters: ["Stripe", "Google", "Meta", "Accenture", "Intel"],
-      description: "Ireland's premier university, perfectly integrated with Dublin's Silicon Docks tech community.",
-      slug: "trinity",
-      website: "https://www.tcd.ie",
-      loan: true,
-      _score: 84,
-    }
-  ];
-
   const initialUnisSerialized = (initialUnis || []).join(",");
-
-  const activeUnis = dbUnis.length > 0 ? dbUnis : demoUnis;
 
   useEffect(() => {
     const fetchAllUniversities = async () => {
@@ -346,23 +143,26 @@ export default function UniversityComparisonFlow({
   }, []);
 
   useEffect(() => {
+    if (dbUnis.length === 0) return;
     if (initialUnis && initialUnis.length > 0) {
-      const unis = activeUnis.filter((u) =>
+      const unis = dbUnis.filter((u) =>
         initialUnis.some((id) => u.id === id || u.slug === id)
       );
-      setSelectedUnis(unis);
-    } else {
-      setSelectedUnis([activeUnis[0], activeUnis[1]]);
+      if (unis.length > 0) {
+        setSelectedUnis(unis);
+      }
+    } else if (selectedUnis.length === 0 && dbUnis.length >= 2) {
+      setSelectedUnis([dbUnis[0], dbUnis[1]]);
     }
   }, [initialUnisSerialized, dbUnis]);
 
   useEffect(() => {
-    if (activeUnis.length > 0 && typeof window !== "undefined") {
+    if (dbUnis.length > 0 && typeof window !== "undefined") {
       const saved = localStorage.getItem("pending_compare_unis_data");
       if (saved) {
         try {
           const savedIds = JSON.parse(saved) as string[];
-          const restoredUnis = activeUnis.filter(u => savedIds.includes(u.id));
+          const restoredUnis = dbUnis.filter(u => savedIds.includes(u.id));
           if (restoredUnis.length > 0) {
             setSelectedUnis(restoredUnis);
           }
@@ -372,102 +172,96 @@ export default function UniversityComparisonFlow({
         localStorage.removeItem("pending_compare_unis_data");
       }
     }
-  }, [dbUnis, activeUnis]);
+  }, [dbUnis]);
 
   // Reset AI report when list of selected universities changes
   useEffect(() => {
     setAiReport(null);
   }, [selectedUnis]);
 
-  // Debounce AI search while typing
+  // Debounced Server + AI search (no local results)
   useEffect(() => {
     const trimmed = searchQuery.trim();
-    if (!trimmed) {
+    if (trimmed.length < 2) {
       setSearchResults([]);
       setIsSearching(false);
       return;
     }
 
     let isCurrent = true;
-
-    // Instantly filter locally first to keep UI responsive
-    const localResults = activeUnis.filter(
-      (u) =>
-        u.name.toLowerCase().includes(trimmed.toLowerCase()) ||
-        u.country.toLowerCase().includes(trimmed.toLowerCase()) ||
-        u.city.toLowerCase().includes(trimmed.toLowerCase())
-    );
-    setSearchResults(localResults);
+    const controller = new AbortController();
     setIsSearching(true);
 
     const timer = setTimeout(async () => {
       try {
-        const data: any = await aiApi.aiSearch({ query: trimmed, type: 'university' });
+        const response = await fetch('/api/ai-search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: trimmed, type: 'university' }),
+          signal: controller.signal,
+        });
+        const data: any = response.ok ? await response.json() : { universities: [] };
         if (!isCurrent) return;
         const results = data?.universities || data?.results || [];
 
-        if (results.length > 0) {
-          const mapped = results.map((u: any, i: number) => {
-            const rawTuition = typeof u.tuition === 'string' ? parseFloat(u.tuition.replace(/[^0-9.]/g, '')) : u.tuition;
-            const tuitionVal = isNaN(rawTuition) ? 25000 : rawTuition;
+        const mapped = results.map((u: any, i: number) => {
+          const rawTuition = typeof u.tuition === 'string' ? parseFloat(u.tuition.replace(/[^0-9.]/g, '')) : u.tuition;
+          const tuitionVal = isNaN(rawTuition) ? 25000 : rawTuition;
 
-            const rawAccept = typeof u.accept === 'string' ? parseFloat(u.accept.replace(/[^0-9.]/g, '')) : u.accept || u.acceptanceRate;
-            const parsedAccept = typeof rawAccept === 'string' ? parseFloat(rawAccept.replace(/[^0-9.]/g, '')) : rawAccept;
-            const acceptVal = isNaN(parsedAccept) ? 40 : parsedAccept;
+          const rawAccept = typeof u.accept === 'string' ? parseFloat(u.accept.replace(/[^0-9.]/g, '')) : u.accept || u.acceptanceRate;
+          const parsedAccept = typeof rawAccept === 'string' ? parseFloat(rawAccept.replace(/[^0-9.]/g, '')) : rawAccept;
+          const acceptVal = isNaN(parsedAccept) ? 40 : parsedAccept;
 
-            const rawRank = typeof u.rank === 'string' ? parseInt(u.rank.replace(/[^0-9]/g, ''), 10) : u.rank || u.ranking;
-            const parsedRank = typeof rawRank === 'string' ? parseInt(rawRank.replace(/[^0-9]/g, ''), 10) : rawRank;
-            const rankVal = isNaN(parsedRank) ? 150 : parsedRank;
+          const rawRank = typeof u.rank === 'string' ? parseInt(u.rank.replace(/[^0-9]/g, ''), 10) : u.rank || u.ranking;
+          const parsedRank = typeof rawRank === 'string' ? parseInt(rawRank.replace(/[^0-9]/g, ''), 10) : rawRank;
+          const rankVal = isNaN(parsedRank) ? 150 : parsedRank;
 
-            const rawSalary = u.avgjobSalary || u.averageSalary;
-            const parsedSalary = typeof rawSalary === 'string' ? parseFloat(rawSalary.replace(/[^0-9.]/g, '')) : rawSalary;
-            const avgjobSalary = isNaN(parsedSalary) ? 65000 : parsedSalary;
+          const rawSalary = u.avgjobSalary || u.averageSalary;
+          const parsedSalary = typeof rawSalary === 'string' ? parseFloat(rawSalary.replace(/[^0-9.]/g, '')) : rawSalary;
+          const avgjobSalary = isNaN(parsedSalary) ? 65000 : parsedSalary;
 
-            const rawEmp = u.employment || u.employmentRate;
-            const parsedEmp = typeof rawEmp === 'string' ? parseFloat(rawEmp.replace(/[^0-9.]/g, '')) : rawEmp;
-            const employment = isNaN(parsedEmp) ? 85 : parsedEmp;
+          const rawEmp = u.employment || u.employmentRate;
+          const parsedEmp = typeof rawEmp === 'string' ? parseFloat(rawEmp.replace(/[^0-9.]/g, '')) : rawEmp;
+          const employment = isNaN(parsedEmp) ? 85 : parsedEmp;
 
-            return {
-              id: u.id || u._id || u.slug || `ai-uni-${i}-${Date.now()}`,
-              name: u.name,
-              country: u.country || u.loc?.split(',').pop()?.trim() || 'Global',
-              city: u.city || u.loc?.split(',')[0]?.trim() || '',
-              rank: rankVal,
-              accept: acceptVal,
-              tuition: tuitionVal,
-              avgjobSalary: avgjobSalary,
-              employment: employment,
-              topRecruiters: u.topRecruiters || [],
-              description: u.description || '',
-              website: u.website || '',
-              loan: u.loan ?? true,
-              slug: u.slug || u.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-            };
-          });
+          return {
+            id: u.id || u._id || u.slug || `ai-uni-${i}-${Date.now()}`,
+            name: u.name,
+            country: u.country || u.loc?.split(',').pop()?.trim() || 'Global',
+            city: u.city || u.loc?.split(',')[0]?.trim() || '',
+            rank: rankVal,
+            accept: acceptVal,
+            tuition: tuitionVal,
+            avgjobSalary: avgjobSalary,
+            employment: employment,
+            topRecruiters: u.topRecruiters || [],
+            description: u.description || '',
+            website: u.website || '',
+            loan: u.loan ?? true,
+            slug: u.slug || u.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          };
+        });
 
-          const localSlugs = new Set(localResults.map(l => l.slug || l.name.toLowerCase()));
-          const uniqueRemotes = mapped.filter((r: any) => !localSlugs.has(r.slug || r.name.toLowerCase()));
-          setSearchResults([...localResults, ...uniqueRemotes]);
-        } else {
-          setSearchResults(localResults);
-        }
-      } catch (err) {
-        console.error("AI Global Search Failed:", err);
+        setSearchResults(mapped);
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+        console.error("Server AI Search Failed:", err);
         if (isCurrent) {
-          setSearchResults(localResults);
+          setSearchResults([]);
         }
       } finally {
         if (isCurrent) {
           setIsSearching(false);
         }
       }
-    }, 400);
+    }, 450);
 
     return () => {
       isCurrent = false;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [searchQuery, activeUnis]);
+  }, [searchQuery]);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
@@ -719,13 +513,14 @@ export default function UniversityComparisonFlow({
             )}
           </div>
 
-          {/* Quick-Add Popular Grid */}
+          {/* Quick-Add Popular Grid (loaded from server database) */}
+          {dbUnis.length > 0 && (
           <div className="border-t border-gray-100/60 pt-6">
             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4">
               Quick Add Popular Universities
             </p>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              {activeUnis.slice(0, 5).map((uni, idx) => {
+              {dbUnis.slice(0, 5).map((uni, idx) => {
                 const isSelected = selectedUnis.some(u => u.id === uni.id);
                 return (
                   <button
@@ -752,6 +547,7 @@ export default function UniversityComparisonFlow({
               })}
             </div>
           </div>
+          )}
 
           <div className="flex justify-between items-center mt-6 text-[11px] text-gray-400 font-black uppercase tracking-wider">
             <span>{selectedUnis.length} / 5 Shortlisted</span>

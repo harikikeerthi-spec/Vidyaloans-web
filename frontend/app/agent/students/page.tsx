@@ -3,6 +3,7 @@
 import React, { useMemo, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAgent } from "../AgentContext";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 
 export default function AgentStudentsList() {
     const router = useRouter();
@@ -193,6 +194,20 @@ export default function AgentStudentsList() {
                                             {app.firstName} {app.lastName}
                                         </button>
                                         <span className="text-[10px] text-gray-400 mt-0.5 font-mono">{app.applicationNumber}</span>
+                                        {app.phoneNumber && (
+                                            <div className="inline-flex items-center gap-1.5 mt-1">
+                                                <span className="text-[11px] font-mono text-gray-600">{app.phoneNumber}</span>
+                                                <DialerCallButton
+                                                    phoneNumber={app.phoneNumber}
+                                                    leadId={app.id}
+                                                    leadName={`${app.firstName} ${app.lastName}`.trim()}
+                                                    size="xs"
+                                                    label="Call"
+                                                    onSuccess={(msg) => showToast(msg, "success")}
+                                                    onError={(msg) => showToast(msg, "warning")}
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 </td>
                                 <td className="px-4 py-6 bg-white group-hover:bg-[#fcfaff] border-y border-transparent group-hover:border-[#6605c7]/20 transition-all text-xs">

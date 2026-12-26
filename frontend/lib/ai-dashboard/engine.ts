@@ -298,6 +298,26 @@ export function calculateEmi(
     };
 }
 
+const COUNTRY_ALIAS_GROUPS: string[][] = [
+    ["usa", "us", "united states", "united states of america", "america"],
+    ["uk", "united kingdom", "great britain", "britain", "england", "scotland", "wales"],
+    ["canada", "can"],
+    ["australia", "aus"],
+    ["germany", "deutschland"],
+    ["ireland", "republic of ireland"],
+];
+
+function countriesMatch(a: string, b: string): boolean {
+    const na = a.trim().toLowerCase();
+    const nb = b.trim().toLowerCase();
+    if (!na || !nb) return true;
+    if (na === nb) return true;
+    for (const group of COUNTRY_ALIAS_GROUPS) {
+        if (group.includes(na) && group.includes(nb)) return true;
+    }
+    return false;
+}
+
 export function searchCourses(
     filters: { country?: string; query?: string; maxBudgetInr?: number },
     courses: UniversityCourseRecord[] = []
@@ -307,7 +327,7 @@ export function searchCourses(
     const maxBudget = Number(filters.maxBudgetInr) || 0;
 
     return courses.filter((c) => {
-        if (country && country !== "all" && c.country.toLowerCase() !== country) return false;
+        if (country && country !== "all" && !countriesMatch(c.country, country)) return false;
         if (maxBudget > 0 && c.tuitionInr + c.livingCostInr > maxBudget) return false;
         if (
             q &&

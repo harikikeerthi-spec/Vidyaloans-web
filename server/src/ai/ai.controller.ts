@@ -13,6 +13,7 @@ import { AdmitPredictorService } from './services/admit-predictor.service';
 import { OpenRouterService } from './services/openrouter.service';
 import { UniversitySearchService, University, UniversityDetails } from './services/university-search.service';
 import { VisaInterviewService, InterviewMessage, EvaluationResult } from './services/visa-interview.service';
+import { PythonAgentService } from './services/python-agent.service';
 import { SupabaseService } from '../supabase/supabase.service';
 
 @UseGuards(OptionalUserGuard)
@@ -28,6 +29,7 @@ export class AiController {
     private readonly openRouterService: OpenRouterService,
     private readonly universitySearchService: UniversitySearchService,
     private readonly visaInterviewService: VisaInterviewService,
+    private readonly pythonAgentService: PythonAgentService,
     private readonly supabase: SupabaseService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
@@ -915,9 +917,9 @@ Respond strictly in valid JSON format:
     try {
       const results = await this.openRouterService.searchAdvice(data.query, data.type, data.context);
       return { success: true, results };
-    } catch (error) {
+    } catch (error: any) {
       console.error("AI Search Failed", error);
-      return { success: false, message: "Search failed", results: [] };
+      return { success: false, message: error?.message || "Search failed", results: [] };
     }
   }
 
@@ -1570,6 +1572,30 @@ Respond strictly in valid JSON format:
         ` : ''}
       </div>
     `;
+  }
+
+  @Get('agent/health')
+  async getPythonAgentHealth() {
+    return this.pythonAgentService.checkHealth();
+  }
+
+  @Post('agent/chat')
+  async chatWithPythonAgent(
+    @Req() req: any,
+    @Body() body: { message: string; sessionId?: string; userId?: string; profile?: Record<string, any> },
+  ) {
+    const message = (body?.message || '').toString().trim();
+    if (!message) {
+      throw new BadRequestException('message is required');
+    }
+    const user = await this.resolveUser(req, body);
+    const userId = user?.email || body?.userId || 'guest';
+    return this.pythonAgentService.chat({
+      userId,
+      sessionId: body?.sessionId || 'default',
+      message,
+      profile: body?.profile,
+    });
   }
 }
 

@@ -1180,7 +1180,7 @@ export const aiApi = {
             body: JSON.stringify({ title }),
         }),
 
-    // Always use relative path; /api/ai-search is handled by the local Next.js frontend route.
+    // Proxied to NestJS backend /api/ai-search for server + AI university search
     aiSearch: (data: Record<string, unknown>) =>
         apiFetch(`${API_URL}/ai-search`, {
             method: 'POST',
@@ -2693,6 +2693,15 @@ export const callerApi = {
         apiFetch(HttpApiPaths.caller.deleteBatch(batchId), {
             method: "DELETE",
         }),
+    getDialerStatus: () =>
+        apiFetch(HttpApiPaths.caller.dialerStatus()),
+    initiateDialerCall: (data: { phoneNumber: string; leadId?: string; leadName?: string }) =>
+        apiFetch(HttpApiPaths.caller.dialerCall(), {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+    getDialerLogs: (params?: { phoneNumber?: string; leadId?: string; callerEmail?: string; limit?: number }) =>
+        apiFetch(HttpApiPaths.caller.dialerLogs(params)),
 };
 
 /** Shared REST path builders + staff-dashboard catalog (single source for URLs). */

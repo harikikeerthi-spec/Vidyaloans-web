@@ -7,16 +7,21 @@ import {
   Body,
   Param,
   Query,
+  Headers,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { CallerService } from './caller.service';
+import { DialerService } from './dialer.service';
 import { StaffGuard } from '../auth/staff.guard';
 
 @Controller('caller')
 @UseGuards(StaffGuard)
 export class CallerController {
-  constructor(private readonly callerService: CallerService) {}
+  constructor(
+    private readonly callerService: CallerService,
+    private readonly dialerService: DialerService,
+  ) {}
 
   @Get('leads')
   async getLeads(
@@ -66,5 +71,57 @@ export class CallerController {
   @Delete('batches/:batchId')
   async deleteBatch(@Param('batchId') batchId: string) {
     return this.callerService.deleteBatch(batchId);
+  }
+
+  @Get('dialer/status')
+  getDialerStatus() {
+    return this.dialerService.getConfigStatus();
+  }
+
+  @Post('dialer/call')
+  async initiateDialerCall(@Body() body: Record<string, any>, @Req() req: any) {
+    const user = req?.user || {};
+    const callerName =
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
+      user.email ||
+      'Staff';
+    return this.dialerService.initiateCall({
+      phoneNumber: String(body?.phoneNumber || body?.phone || ''),
+      leadId: body?.leadId ? String(body.leadId) : undefined,
+      leadName: body?.leadName ? String(body.leadName) : undefined,
+      callerId: user.id ? String(user.id) : undefined,
+      callerEmail: user.email ? String(user.email) : undefined,
+      callerName,
+      callerPhone: user.mobile || user.phoneNumber || undefined,
+    });
+  }
+
+  @Get('dialer/logs')
+  async getDialerLogs(
+    @Query('phoneNumber') phoneNumber?: string,
+    @Query('leadId') leadId?: string,
+    @Query('callerEmail') callerEmail?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.dialerService.getCallLogs({
+      phoneNumber,
+      leadId,
+      callerEmail,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+}
+
+@Controller('caller/dialer')
+export class DialerWebhookController {
+  constructor(private readonly dialerService: DialerService) {}
+
+  @Post('webhook')
+  handleWebhook(
+    @Body() body: Record<string, any>,
+    @Headers('x-dialer-secret') headerSecret?: string,
+    @Query('secret') querySecret?: string,
+  ) {
+    return this.dialerService.handleWebhook(body || {}, headerSecret || querySecret);
   }
 }

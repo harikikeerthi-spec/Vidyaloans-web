@@ -15,6 +15,7 @@ import { OpenRouterService } from './services/openrouter.service';
 import { UniversitySearchService } from './services/university-search.service';
 import { VisaInterviewService } from './services/visa-interview.service';
 import { KycService } from './services/kyc.service';
+import { PythonAgentService } from './services/python-agent.service';
 
 import { AiSearchController } from './ai-search.controller';
 
@@ -34,6 +35,7 @@ import { AiSearchController } from './ai-search.controller';
     UniversitySearchService,
     VisaInterviewService,
     KycService,
+    PythonAgentService,
   ],
   exports: [
     OpenRouterService,
@@ -48,6 +50,7 @@ import { AiSearchController } from './ai-search.controller';
     UniversitySearchService,
     VisaInterviewService,
     KycService,
+    PythonAgentService,
   ],
 })
 export class AiModule { }

@@ -1,5 +1,6 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Body, Optional } from '@nestjs/common';
 import { OpenRouterService } from './services/openrouter.service';
+import { PrismaService } from '../prisma/prisma.service';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -126,7 +127,10 @@ function doesCountryMatch(uniCountry: string, targetCountry: string): boolean {
 
 @Controller('ai-search')
 export class AiSearchController {
-  constructor(private readonly openRouterService: OpenRouterService) {
+  constructor(
+    private readonly openRouterService: OpenRouterService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {
     loadDiskCache();
   }
 
@@ -163,7 +167,47 @@ export class AiSearchController {
     const isSpecificCountry = Boolean(country && country !== 'Any' && country !== 'Other');
 
     // Step 1: Search in-memory dynamic AI store (0ms instant)
-    const existingMatches = this.findFromStore(query, country);
+    let existingMatches = this.findFromStore(query, country);
+
+    // Step 1b: If not enough matches in memory, check PostgreSQL University table
+    if (this.prisma && ((query && existingMatches.length < 4) || (!query && isSpecificCountry && existingMatches.length < 10))) {
+      try {
+        const dbMatches = await this.prisma.university.findMany({
+          where: {
+            ...(query
+              ? {
+                  OR: [
+                    { name: { contains: query, mode: 'insensitive' } },
+                    { city: { contains: query, mode: 'insensitive' } },
+                  ],
+                }
+              : {}),
+            ...(isSpecificCountry ? { country: { contains: country, mode: 'insensitive' } } : {}),
+          },
+          take: 15,
+          orderBy: { ranking: 'asc' },
+        });
+        for (const u of dbMatches) {
+          const uniObj: DiscoveredUniversity = {
+            name: u.name,
+            loc: u.city ? `${u.city}, ${u.country}` : u.country,
+            country: u.country,
+            rank: u.ranking ?? u.worldRanking ?? undefined,
+            accept: u.acceptanceRate ? Math.round(u.acceptanceRate) : undefined,
+            website: u.website ?? undefined,
+            loan: true,
+            slug: u.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            isAiDiscovered: true,
+          };
+          if (!dynamicAiStore.has(cleanKey(u.name))) {
+            dynamicAiStore.set(cleanKey(u.name), uniObj);
+          }
+        }
+        existingMatches = this.findFromStore(query, country);
+      } catch (err: any) {
+        console.warn('[AiSearchController] DB university lookup skipped:', err?.message || err);
+      }
+    }
 
     // If query is empty and we already have plenty of cached universities for this country:
     if (!query && isSpecificCountry && existingMatches.length >= 10) {
@@ -178,31 +222,23 @@ export class AiSearchController {
     // Step 2: Query AI with an ultra-compact, high-speed prompt
     try {
       const prompt = isSpecificCountry
-        ? `CRITICAL REQUIREMENT: Return a JSON object with a "universities" list of up to 15 real, accredited universities and colleges located STRICTLY in ${country}.
-${query ? `The university names must match, start with, or be relevant to "${query}".` : `List top universities in ${country}.`}
-DO NOT include universities from any other country under any circumstances. Every single university returned MUST be physically situated in ${country}.
-Each object must have only:
-"name": string (full official university name),
-"loc": string (city/state),
-"country": "${country}",
-"rank": integer (QS ranking, or 0 if unranked)
+        ? `Return a JSON object with a "universities" list of up to 8 real, accredited universities located STRICTLY in ${country}${query ? ` matching "${query}"` : ''}.
+Every university MUST be in ${country}.
+Fields per item: "name" (official name), "loc" (city/state), "country": "${country}", "rank" (QS integer or 0).
+Format: {"universities": [{"name": "...", "loc": "...", "country": "${country}", "rank": 1}]}`
+        : `Return a JSON object with a "universities" list of up to 8 real, accredited universities matching "${query}".
+Fields per item: "name" (official name), "loc" (city/state), "country" (country name), "rank" (QS integer or 0).
+Format: {"universities": [{"name": "...", "loc": "...", "country": "...", "rank": 1}]}`;
 
-Format strictly as:
-{"universities": [{"name": "...", "loc": "...", "country": "${country}", "rank": 1}]}`
-        : `Return a JSON object with a "universities" list of up to 15 real, accredited universities matching or relevant to "${query}".
-Each object must have only:
-"name": string (full official university name),
-"loc": string (city/state),
-"country": string,
-"rank": integer (QS ranking, or 0 if unranked)
-
-Format strictly as:
-{"universities": [{"name": "...", "loc": "...", "country": "...", "rank": 1}]}`;
-
-      const aiResponse: any = await this.openRouterService.getJson<any>(prompt, 'google/gemini-2.5-flash');
+      const aiResponse: any = await this.openRouterService.getJson<any>(
+        prompt,
+        undefined,
+        { maxTokens: 550, timeoutMs: 4500, maxModels: 2, temperature: 0.1 },
+      );
       const rawList = aiResponse?.universities || aiResponse?.results || (Array.isArray(aiResponse) ? aiResponse : []);
 
       if (Array.isArray(rawList) && rawList.length > 0) {
+        const newlyDiscovered: DiscoveredUniversity[] = [];
         for (const item of rawList) {
           const rawName = typeof item === 'string' ? item : (item.name || item.university || '');
           if (!rawName || !rawName.trim()) continue;
@@ -227,10 +263,19 @@ Format strictly as:
             isAiDiscovered: true
           };
 
-          dynamicAiStore.set(cleanKey(uniName), uniObj);
+          const key = cleanKey(uniName);
+          if (!dynamicAiStore.has(key)) {
+            newlyDiscovered.push(uniObj);
+          }
+          dynamicAiStore.set(key, uniObj);
         }
 
         saveDiskCache();
+
+        // Persist newly discovered universities to PostgreSQL in the background so future searches are instant
+        if (this.prisma && newlyDiscovered.length > 0) {
+          void this.persistUniversitiesToDb(newlyDiscovered);
+        }
       }
     } catch (err: any) {
       console.warn('[AiSearchController] Live AI fetch skipped/timed out, serving available dynamic cache:', err?.message || err);
@@ -242,6 +287,32 @@ Format strictly as:
       success: true,
       universities: finalMatches.slice(0, query ? 15 : 20)
     };
+  }
+
+  private async persistUniversitiesToDb(unis: DiscoveredUniversity[]) {
+    if (!this.prisma) return;
+    for (const u of unis) {
+      try {
+        const existing = await this.prisma.university.findFirst({
+          where: { name: { equals: u.name, mode: 'insensitive' } },
+          select: { id: true },
+        });
+        if (!existing) {
+          await this.prisma.university.create({
+            data: {
+              name: u.name,
+              country: u.country || 'Global',
+              city: u.loc ? u.loc.split(',')[0].trim() : null,
+              ranking: u.rank && u.rank > 0 ? u.rank : null,
+              type: 'Research',
+              popularCourses: [],
+            },
+          });
+        }
+      } catch {
+        // Ignore individual insert failures
+      }
+    }
   }
 
   private findFromStore(query: string, country: string): DiscoveredUniversity[] {

@@ -9,6 +9,7 @@ import { adminApi, apiFetch } from "@/lib/api";
 import ApplicationDetailView from "@/components/staff/ApplicationDetailView";
 import SendEmailModal from "@/components/staff/SendEmailModal";
 import { Filter, ChevronDown, MessageSquare, Mail } from "lucide-react";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 
 const getCountryDisplay = (country?: string) => {
     if (!country) return null;
@@ -221,6 +222,11 @@ const StudentContactDropdownBesideName = ({
                                 <span className="font-mono text-slate-800 text-[12px] font-bold tracking-tight truncate">{phone}</span>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
+                                <DialerCallButton
+                                    phoneNumber={cleanPhone}
+                                    size="xs"
+                                    label="APK"
+                                />
                                 <a
                                     href={`tel:${cleanPhone}`}
                                     onClick={() => setIsOpen(false)}

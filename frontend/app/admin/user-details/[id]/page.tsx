@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { adminApi, documentApi, referenceApi, mailApi, staffProfileApi } from "@/lib/api";
 import { format } from "date-fns";
 import { formatIST, parseUTCDate } from "@/lib/utils";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 
 export default function AdminUserDetailPage() {
     const router = useRouter();
@@ -917,9 +918,15 @@ export default function AdminUserDetailPage() {
                                     {(userData.phoneNumber || userData.mobile) && (
                                         <>
                                             <span className="text-[#CBD5E1]">•</span>
-                                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 tabular-nums">
+                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 tabular-nums">
                                                 <span className="material-symbols-outlined text-[13px] text-slate-400">call</span>
                                                 {userData.phoneNumber || userData.mobile}
+                                                <DialerCallButton
+                                                    phoneNumber={String(userData.phoneNumber || userData.mobile)}
+                                                    leadName={[userData.firstName, userData.lastName].filter(Boolean).join(" ") || userData.email}
+                                                    size="xs"
+                                                    label="Call"
+                                                />
                                             </span>
                                         </>
                                     )}

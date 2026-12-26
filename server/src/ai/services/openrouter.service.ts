@@ -7,8 +7,10 @@ export class OpenRouterService {
     private readonly apiUrl = 'https://openrouter.ai/api/v1/chat/completions';
     private readonly defaultApiKey = process.env.OPENROUTER_API_KEY || '';
     private readonly REQUEST_TIMEOUT_MS = 30_000; // 30 seconds
+    private readonly adviceCache = new Map<string, { data: any[]; expiresAt: number }>();
+    private readonly ADVICE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
-    constructor(@Optional() private readonly siteSettingsService?: SiteSettingsService) {}
+    constructor(@Optional() private readonly siteSettingsService?: SiteSettingsService) { }
 
     public async getApiKey(): Promise<string> {
         if (this.siteSettingsService) {
@@ -17,19 +19,36 @@ export class OpenRouterService {
                 if (settings?.openRouterApiKey && settings.openRouterApiKey.startsWith('sk-')) {
                     return settings.openRouterApiKey;
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
         return this.defaultApiKey;
     }
-    
+
+    public async getAiConfig(): Promise<{ model?: string; temperature?: number }> {
+        if (this.siteSettingsService) {
+            try {
+                const settings = await this.siteSettingsService.getSettings();
+                const model = typeof settings?.aiModel === 'string' && settings.aiModel.trim()
+                    ? settings.aiModel.trim()
+                    : undefined;
+                const temperature = typeof settings?.aiTemperature === 'number'
+                    ? settings.aiTemperature
+                    : undefined;
+                return { model, temperature };
+            } catch (e) { }
+        }
+        return {};
+    }
+
     // Fallback models to try if primary model fails (in order of preference)
     private readonly FALLBACK_MODELS = [
         'google/gemini-2.5-flash',
+        'google/gemini-2.0-flash-001',
         'openai/gpt-4o-mini',
         'meta-llama/llama-3.3-70b-instruct',
         'mistralai/mistral-7b-instruct:free',
     ];
-    
+
     private readonly VISION_FALLBACK_MODELS = [
         'google/gemini-2.5-flash',
         'google/gemini-2.0-flash-001',
@@ -41,19 +60,23 @@ export class OpenRouterService {
         return AbortSignal.timeout(customTimeoutMs || this.REQUEST_TIMEOUT_MS);
     }
 
-    async chat(prompt: string, model: string = 'openai/gpt-4o-mini'): Promise<string> {
+    async chat(prompt: string, model?: string): Promise<string> {
         const apiKey = await this.getApiKey();
         if (!apiKey || apiKey === 'your_openrouter_api_key_here') {
             console.warn('OPENROUTER_API_KEY is not set. Using mock response or failing.');
             throw new Error('OPENROUTER_API_KEY is not configured in environment variables.');
         }
 
+        const aiConfig = await this.getAiConfig();
+        const selectedModel = aiConfig.model || model || 'google/gemini-4-hydrogen';
+
         const requestBody: any = {
-            model: model,
+            model: selectedModel,
             messages: [
                 { role: 'user', content: prompt }
             ],
             max_tokens: 2048,
+            ...(aiConfig.temperature !== undefined ? { temperature: aiConfig.temperature } : {}),
         };
 
         const maskedKey = apiKey ? `${apiKey.slice(0, 4)}...${apiKey.slice(-4)} (len ${apiKey.length})` : '[NOT SET]';
@@ -113,13 +136,23 @@ export class OpenRouterService {
         }
     }
 
-    async getJson<T>(prompt: string, model: string = 'google/gemini-2.5-flash'): Promise<T> {
+    async getJson<T>(
+        prompt: string,
+        model?: string,
+        options?: { maxTokens?: number; timeoutMs?: number; maxModels?: number; temperature?: number }
+    ): Promise<T> {
         const jsonPrompt = `${prompt}\n\nIMPORTANT: Respond ONLY with valid JSON. Do not include markdown formatting.`;
         const apiKey = await this.getApiKey();
         if (!apiKey || apiKey === 'your_openrouter_api_key_here') throw new Error('OPENROUTER_API_KEY is not configured');
 
-        // Build list of models to try
-        const modelsToTry = [model, ...this.FALLBACK_MODELS].filter((m, i, a) => a.indexOf(m) === i); // Remove duplicates
+        const aiConfig = await this.getAiConfig();
+        const effectiveTemp = options?.temperature ?? aiConfig.temperature;
+
+        // Prioritize Admin Site Settings aiModel, then explicit caller model, then fallback list
+        const allModels = [aiConfig.model, model, ...this.FALLBACK_MODELS]
+            .filter((m): m is string => Boolean(m && m.trim()))
+            .filter((m, i, a) => a.indexOf(m) === i); // Remove duplicates
+        const modelsToTry = options?.maxModels ? allModels.slice(0, options.maxModels) : allModels;
         let lastError: Error | null = null;
         let content = '';
 
@@ -137,9 +170,10 @@ export class OpenRouterService {
                         model: currentModel,
                         messages: [{ role: 'user', content: jsonPrompt }],
                         response_format: { type: "json_object" },
-                        max_tokens: 2048,
+                        max_tokens: options?.maxTokens ?? 2048,
+                        ...(effectiveTemp !== undefined ? { temperature: effectiveTemp } : {}),
                     }),
-                    signal: this.createTimeoutSignal(),
+                    signal: this.createTimeoutSignal(options?.timeoutMs),
                 });
 
                 if (response.ok) {
@@ -178,7 +212,7 @@ export class OpenRouterService {
             } catch (error) {
                 console.warn(`[getJson] Model ${currentModel} attempt failed:`, error?.message || error);
                 lastError = error as Error;
-                
+
                 // On timeout/abort, skip to next model
                 if (error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.message?.includes('timed out')) {
                     continue;
@@ -227,6 +261,18 @@ export class OpenRouterService {
     }
 
     async searchAdvice(query: string, type: 'university' | 'course' | 'ug_university', context?: any): Promise<any[]> {
+        const cacheKey = JSON.stringify({
+            type,
+            query: (query || '').trim().toLowerCase(),
+            country: (context?.country || '').trim().toLowerCase(),
+            course: (context?.course || '').trim().toLowerCase(),
+            degree: (context?.degree || '').trim().toLowerCase(),
+        });
+        const cached = this.adviceCache.get(cacheKey);
+        if (cached && cached.expiresAt > Date.now()) {
+            return cached.data;
+        }
+
         let prompt = '';
         if (type === 'university') {
             const country = context?.country || '';
@@ -234,15 +280,14 @@ export class OpenRouterService {
 
             prompt = `Search for REAL, ACCREDITED universities ${query ? `matching or relevant to "${query}"` : 'that are popular'} for international students.
             ${country ? `PRIORITY: Focus PRIMARILY on universities located in "${country}".` : ''}
-            ${course ? `SECONARY FOCUS: Universities strong in "${course}".` : ''}
-            CRITICAL REQUIREMENT: Focus on finding top universities that have the HIGHEST acceptance rates for international students. Ensure the acceptance rate data is highly accurate. Please rank the returned universities in descending order of their acceptance rates (highest to lowest).
+            ${course ? `SECONDARY FOCUS: Universities strong in "${course}".` : ''}
+            Rank returned universities in descending order of acceptance rates for international students.
 
             Context Details: ${JSON.stringify(context || {})}
 
-            Requirement: Return a JSON object with a "universities" key.
-            The "universities" key should be an array of up to 12 objects.
+            Requirement: Return a JSON object with a "universities" key containing up to 8 objects.
             For each university, provide:
-            - name, loc, slug, rank, accept, tuition, country, description, website, courses
+            - name, loc, slug, rank (number), accept (number, e.g. 65), country (use standard short name like "USA", "UK", "Canada", "Australia", "Germany", "Ireland" when applicable), course, tuitionInr (annual tuition in INR integer), livingCostInr (annual living cost in INR integer), durationMonths (number, e.g. 24), requirements (concise string), intake (e.g. "Fall 2026"), description, website
 
             MUST respond ONLY with JSON.`;
         } else if (type === 'ug_university') {
@@ -260,8 +305,19 @@ export class OpenRouterService {
             MUST respond ONLY with JSON.`;
         }
 
-        const res = await this.getJson<any>(prompt);
-        return ((res && (res.universities || res.courses)) || []) as any[];
+        const res = await this.getJson<any>(prompt, undefined, {
+            maxTokens: 1600,
+            timeoutMs: 12000,
+            maxModels: 2,
+        });
+        const list = ((res && (res.universities || res.courses)) || []) as any[];
+        if (list.length > 0) {
+            this.adviceCache.set(cacheKey, {
+                data: list,
+                expiresAt: Date.now() + this.ADVICE_CACHE_TTL_MS,
+            });
+        }
+        return list;
     }
 
     async chatWithVision(prompt: string, imageUrl: string, model: string = 'google/gemini-2.5-flash'): Promise<string> {
@@ -270,11 +326,13 @@ export class OpenRouterService {
             throw new Error('OPENROUTER_API_KEY is not configured');
         }
 
+        const aiConfig = await this.getAiConfig();
         const isPdf = imageUrl.startsWith('data:application/pdf');
         const modelsToTry = Array.from(new Set(
-            isPdf
-                ? [...this.VISION_FALLBACK_MODELS, model]
-                : [model, ...this.VISION_FALLBACK_MODELS],
+            (isPdf
+                ? [aiConfig.model, ...this.VISION_FALLBACK_MODELS, model]
+                : [aiConfig.model, model, ...this.VISION_FALLBACK_MODELS]
+            ).filter((m): m is string => Boolean(m && m.trim())),
         ));
 
         let lastError: Error | null = null;

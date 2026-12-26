@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { callerApi } from "@/lib/api";
 import { format } from "date-fns";
+import DialerCallButton from "./DialerCallButton";
+import DialerLogsPanel from "./DialerLogsPanel";
 
 type CallerLeadStatus =
   | "pending"
@@ -199,6 +201,8 @@ export default function CallerDashboard() {
   const [addingSingle, setAddingSingle] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [showDialerLogs, setShowDialerLogs] = useState(false);
+  const [dialerRefresh, setDialerRefresh] = useState(0);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -454,6 +458,18 @@ export default function CallerDashboard() {
           </button>
           <button
             type="button"
+            onClick={() => setShowDialerLogs((prev) => !prev)}
+            className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              showDialerLogs
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-white border-slate-200 hover:bg-slate-50 text-slate-700"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">phone_in_talk</span>
+            APK Dialer Logs
+          </button>
+          <button
+            type="button"
             onClick={startCallingQueue}
             className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-sm shadow-indigo-500/20 cursor-pointer"
           >
@@ -462,6 +478,8 @@ export default function CallerDashboard() {
           </button>
         </div>
       </div>
+
+      {showDialerLogs && <DialerLogsPanel refreshTrigger={dialerRefresh} />}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
@@ -516,6 +534,18 @@ export default function CallerDashboard() {
                     <span>{activeLead.phone}</span>
                     <span className="material-symbols-outlined text-[14px] text-slate-400">content_copy</span>
                   </button>
+                  <DialerCallButton
+                    phoneNumber={activeLead.phone}
+                    leadId={activeLead.id}
+                    leadName={activeLead.name}
+                    size="xs"
+                    label="Dial APK"
+                    onSuccess={(msg) => {
+                      showToast(msg);
+                      setDialerRefresh((n) => n + 1);
+                    }}
+                    onError={(msg) => showToast(msg)}
+                  />
                   {activeLead.email && (
                     <span className="inline-flex items-center gap-1.5">
                       <span>· {activeLead.email}</span>
@@ -798,18 +828,32 @@ export default function CallerDashboard() {
                         )}
                       </td>
                       <td className="py-3.5 px-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(lead.phone);
-                            showToast(`Copied ${lead.phone}`);
-                          }}
-                          className="font-mono font-semibold text-slate-800 hover:text-indigo-700 inline-flex items-center gap-1.5 cursor-pointer"
-                          title="Copy phone number"
-                        >
-                          <span>{lead.phone}</span>
-                          <span className="material-symbols-outlined text-[13px] text-slate-400">content_copy</span>
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(lead.phone);
+                              showToast(`Copied ${lead.phone}`);
+                            }}
+                            className="font-mono font-semibold text-slate-800 hover:text-indigo-700 inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Copy phone number"
+                          >
+                            <span>{lead.phone}</span>
+                            <span className="material-symbols-outlined text-[13px] text-slate-400">content_copy</span>
+                          </button>
+                          <DialerCallButton
+                            phoneNumber={lead.phone}
+                            leadId={lead.id}
+                            leadName={lead.name}
+                            size="xs"
+                            label="Call"
+                            onSuccess={(msg) => {
+                              showToast(msg);
+                              setDialerRefresh((n) => n + 1);
+                            }}
+                            onError={(msg) => showToast(msg)}
+                          />
+                        </div>
                       </td>
                       <td className="py-3.5 px-4">
                         <p className="font-semibold text-slate-800">{lead.country || "—"}</p>
