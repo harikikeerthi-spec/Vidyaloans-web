@@ -6,7 +6,7 @@ import { adminApi, staffProfileApi, apiFetch } from "@/lib/api";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useActivityLog } from "@/hooks/useActivityLog";
-import ConnectDialerCard from "@/components/Caller/ConnectDialerCard";
+import DialerHeaderButton from "@/components/Caller/DialerHeaderButton";
 
 export default function MyProfilePage() {
     const router = useRouter();
@@ -130,6 +130,7 @@ export default function MyProfilePage() {
                     <p className="text-slate-500 text-[13px] mt-1 font-medium">Staff account, credentials & support tickets</p>
                 </div>
                 <div className="flex items-center gap-2.5">
+                    <DialerHeaderButton dashboardType="Staff" />
 
                     <button
                         type="button"
@@ -141,8 +142,6 @@ export default function MyProfilePage() {
                     </button>
                 </div>
             </div>
-
-            <ConnectDialerCard dashboardType="Staff" />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Profile Card */}

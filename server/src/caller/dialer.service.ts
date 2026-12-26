@@ -194,6 +194,12 @@ export class DialerService {
       };
     }
 
+    if (!this.isMockMode && (!agentPhone || agentPhone.length < 7)) {
+      throw new BadRequestException(
+        'A valid mobile number is required to pair with the Universal Dialer. Please enter your phone number and try again.',
+      );
+    }
+
     const targetUrl = `${this.baseUrl}/pairing/create`;
     try {
       const res = await fetch(targetUrl, {
@@ -501,7 +507,7 @@ export class DialerService {
 
     const mappedStatus =
       event === 'call.completed'
-        ? String(data?.status || 'completed')
+        ? String(data?.outcome || data?.status || 'completed')
         : event === 'call.interrupted'
           ? 'interrupted'
           : event === 'campaign.stopped'

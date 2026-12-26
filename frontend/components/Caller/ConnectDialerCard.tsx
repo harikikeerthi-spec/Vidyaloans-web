@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useDialer } from "@/contexts/DialerContext";
 
 interface ConnectDialerCardProps {
@@ -24,6 +24,9 @@ export default function ConnectDialerCard({
     disconnect,
     simulateMockPair,
   } = useDialer();
+
+  const [agentPhone, setAgentPhone] = useState("");
+  const needsPhone = Boolean(error && /phone|mobile/i.test(error));
 
   const formatCountdown = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -60,24 +63,40 @@ export default function ConnectDialerCard({
       )}
 
       {status === "disconnected" && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/80 p-4 rounded-xl border border-slate-100">
-          <div className="text-xs text-slate-600 space-y-1">
-            <p className="font-semibold text-slate-800">Not paired with a mobile device</p>
-            <p>
-              Click <strong>Connect to Dialer App</strong> to generate a 6-digit pairing code for your Universal Dialer APK.
-            </p>
+        <div className="flex flex-col gap-3 bg-slate-50/80 p-4 rounded-xl border border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="text-xs text-slate-600 space-y-1">
+              <p className="font-semibold text-slate-800">Not paired with a mobile device</p>
+              <p>
+                Click <strong>Connect to Dialer App</strong> to generate a 6-digit pairing code for your Universal Dialer APK.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => connect(dashboardType, agentPhone)}
+              disabled={pairingLoading}
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer shadow-xs"
+            >
+              <span className={`material-symbols-outlined text-[16px] ${pairingLoading ? "animate-spin" : ""}`}>
+                {pairingLoading ? "progress_activity" : "link"}
+              </span>
+              {pairingLoading ? "Generating Code..." : "Connect to Dialer App"}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => connect(dashboardType)}
-            disabled={pairingLoading}
-            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer shadow-xs"
-          >
-            <span className={`material-symbols-outlined text-[16px] ${pairingLoading ? "animate-spin" : ""}`}>
-              {pairingLoading ? "progress_activity" : "link"}
-            </span>
-            {pairingLoading ? "Generating Code..." : "Connect to Dialer App"}
-          </button>
+          {needsPhone && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-slate-200/80">
+              <label className="text-[11px] font-semibold text-slate-700 shrink-0">
+                Agent Mobile Number:
+              </label>
+              <input
+                type="tel"
+                value={agentPhone}
+                onChange={(e) => setAgentPhone(e.target.value)}
+                placeholder="e.g. +919876543210"
+                className="flex-1 max-w-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          )}
         </div>
       )}
 

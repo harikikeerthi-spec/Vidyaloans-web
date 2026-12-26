@@ -41,7 +41,7 @@ interface DialerContextValue {
   pairingLoading: boolean;
   error: string | null;
   campaignState: DialerCampaignState;
-  connect: (dashboardType?: string) => Promise<void>;
+  connect: (dashboardType?: string, phone?: string) => Promise<void>;
   disconnect: () => void;
   simulateMockPair: () => void;
   callSingle: (input: {
@@ -52,8 +52,8 @@ interface DialerContextValue {
     consentSource?: string;
   }) => Promise<{ message: string; mode: "live" | "mock" }>;
   startCampaign: (leads: DialerLeadPayload[]) => Promise<void>;
-  stopCampaign: () => void;
-  resumeCampaign: () => void;
+  stopCampaign: () => Promise<void>;
+  resumeCampaign: () => Promise<void>;
 }
 
 const DEFAULT_CAMPAIGN: DialerCampaignState = {
@@ -114,6 +114,7 @@ export function DialerProvider({
 
   const dialerRef = useRef<any>(null);
   const savedLeadsRef = useRef<DialerLeadPayload[]>([]);
+  const campaignIdRef = useRef<string | null>(null);
 
   const cleanupSdk = useCallback(() => {
     if (dialerRef.current) {
@@ -132,6 +133,7 @@ export function DialerProvider({
 
   const disconnect = useCallback(() => {
     cleanupSdk();
+    campaignIdRef.current = null;
     setStatus("disconnected");
     setPairingCode(null);
     setExpiresAt(null);
@@ -177,13 +179,12 @@ export function DialerProvider({
         await loadScriptOnce(`${dialerApiUrl.replace(/\/+$/, "")}/sdk/universal-dialer.js`);
 
         const UniversalDialerCtor = (window as any).UniversalDialer;
-        if (!UniversalDialerCtor) {
+        if (!UniversalDialerCtor || typeof UniversalDialerCtor.create !== "function") {
           throw new Error("UniversalDialer SDK did not initialize on window.");
         }
 
-        const instance = new UniversalDialerCtor({
+        const instance = UniversalDialerCtor.create({
           serverUrl: dialerApiUrl,
-          token: webAccessToken,
           webAccessToken,
         });
 
@@ -194,53 +195,85 @@ export function DialerProvider({
         };
 
         on("connect", () => setWebConnected(true));
-        on("web:connected", () => setWebConnected(true));
         on("disconnect", () => {
           setWebConnected(false);
           setCampaignState((prev) =>
             prev.active ? { ...prev, active: false, stopped: true, statusText: "Paused (Web disconnected)" } : prev
           );
         });
-        on("mobile:connected", () => {
-          setMobileConnected(true);
-          setStatus("connected");
+        on("sessionStatus", (s: any) => {
+          setWebConnected(!!s?.webConnected);
+          setMobileConnected(!!s?.mobileConnected);
+          if (s?.ready) setStatus("connected");
+          if (s && !s.mobileConnected) {
+            setCampaignState((prev) =>
+              prev.active ? { ...prev, active: false, stopped: true, statusText: "Stopped (Mobile disconnected)" } : prev
+            );
+          }
         });
         on("paired", () => {
           setWebConnected(true);
           setMobileConnected(true);
           setStatus("connected");
         });
-        on("mobile:disconnected", () => {
-          setMobileConnected(false);
-          setCampaignState((prev) =>
-            prev.active ? { ...prev, active: false, stopped: true, statusText: "Stopped (Mobile disconnected)" } : prev
-          );
+        on("campaignState", (data: any) => {
+          if (data?.campaignId) campaignIdRef.current = data.campaignId;
+          const st = data?.status;
+          if (st === "running") {
+            setCampaignState((prev) => ({
+              ...prev,
+              active: true,
+              stopped: false,
+              statusText: "Calling...",
+            }));
+          } else if (st === "stopped") {
+            setCampaignState((prev) => ({
+              ...prev,
+              active: false,
+              stopped: true,
+              statusText: data?.stopReason || "Campaign stopped",
+            }));
+          } else if (st === "completed") {
+            setCampaignState((prev) => ({
+              ...prev,
+              active: false,
+              stopped: false,
+              statusText: "Campaign completed",
+            }));
+          }
         });
-        on("campaign:progress", (data: any) => {
+        on("callUpdate", (data: any) => {
+          const st = String(data?.status || "");
+          const isDone = [
+            "completed",
+            "answered",
+            "no_answer",
+            "busy",
+            "failed",
+            "ended",
+            "interrupted",
+          ].includes(st.toLowerCase());
           setCampaignState((prev) => ({
             ...prev,
             active: true,
             stopped: false,
-            completed: Number(data?.completed ?? prev.completed),
-            total: Number(data?.total ?? prev.total),
-            currentLead: data?.currentLead || prev.currentLead,
-            statusText: data?.statusText || "Calling...",
+            completed: isDone
+              ? Math.min(prev.total || prev.completed + 1, prev.completed + 1)
+              : prev.completed,
+            currentLead: data?.phoneMasked
+              ? { phone: data.phoneMasked, externalRef: data.contactId }
+              : prev.currentLead,
+            statusText: data?.phoneMasked
+              ? `${data.phoneMasked}: ${st || "calling"}`
+              : st || "Calling...",
           }));
         });
-        on("campaign:stopped", (data: any) => {
+        on("hangup", (data: any) => {
           setCampaignState((prev) => ({
             ...prev,
             active: false,
             stopped: true,
-            statusText: data?.reason || "Campaign stopped",
-          }));
-        });
-        on("campaign:completed", () => {
-          setCampaignState((prev) => ({
-            ...prev,
-            active: false,
-            stopped: false,
-            statusText: "Campaign completed",
+            statusText: data?.reason || "Stopped (Hard Hangup)",
           }));
         });
 
@@ -284,12 +317,13 @@ export function DialerProvider({
   }, [cleanupSdk, mountLiveSdk]);
 
   const connect = useCallback(
-    async (overrideDashboard?: string) => {
+    async (overrideDashboard?: string, phone?: string) => {
       setPairingLoading(true);
       setError(null);
       try {
         const res: any = await callerApi.pairDialer({
           dashboardType: overrideDashboard || dashboardType,
+          phone: phone?.trim() || undefined,
         });
         const code = String(res?.code || "");
         const exp = res?.expiresAt || new Date(Date.now() + 5 * 60 * 1000).toISOString();
@@ -359,17 +393,18 @@ export function DialerProvider({
         const sdk = dialerRef.current;
         const contact = {
           phone: input.phoneNumber,
-          phoneNumber: input.phoneNumber,
           name: input.leadName || "Lead",
           externalRef: input.externalRef || input.leadId,
           consentSource: input.consentSource || "vidyaloans_dashboard",
         };
-        if (typeof sdk.call === "function") {
-          await sdk.call(contact);
-          return { message: `Dialing ${input.phoneNumber} via paired Mobile APK...`, mode: "live" };
-        }
-        if (typeof sdk.startCampaign === "function") {
-          await sdk.startCampaign([contact]);
+        if (typeof sdk.createCampaign === "function" && typeof sdk.startCampaign === "function") {
+          const camp = await sdk.createCampaign({
+            name: `Call ${contact.name || contact.phone}`,
+            callCategory: "service",
+            contacts: [contact],
+          });
+          campaignIdRef.current = camp.id;
+          await sdk.startCampaign(camp.id);
           return { message: `Dialing ${input.phoneNumber} via paired Mobile APK...`, mode: "live" };
         }
       }
@@ -402,8 +437,20 @@ export function DialerProvider({
         statusText: mockMode ? "Mock bulk calling started" : "Starting bulk calling...",
       });
 
-      if (!mockMode && dialerRef.current && typeof dialerRef.current.startCampaign === "function") {
-        await dialerRef.current.startCampaign(leads);
+      if (
+        !mockMode &&
+        dialerRef.current &&
+        typeof dialerRef.current.createCampaign === "function" &&
+        typeof dialerRef.current.startCampaign === "function"
+      ) {
+        const sdk = dialerRef.current;
+        const camp = await sdk.createCampaign({
+          name: "Vidyaloans Bulk Call",
+          callCategory: "service",
+          contacts: leads,
+        });
+        campaignIdRef.current = camp.id;
+        await sdk.startCampaign(camp.id);
       } else if (mockMode) {
         // Trigger first lead via backend mock endpoint so it logs in DialerLogsPanel
         await callerApi.initiateDialerCall({
@@ -416,10 +463,15 @@ export function DialerProvider({
     [mockMode]
   );
 
-  const stopCampaign = useCallback(() => {
-    if (!mockMode && dialerRef.current && typeof dialerRef.current.stopCampaign === "function") {
+  const stopCampaign = useCallback(async () => {
+    if (
+      !mockMode &&
+      dialerRef.current &&
+      typeof dialerRef.current.stopCampaign === "function" &&
+      campaignIdRef.current
+    ) {
       try {
-        dialerRef.current.stopCampaign();
+        await dialerRef.current.stopCampaign(campaignIdRef.current);
       } catch {
         // ignore
       }
@@ -432,15 +484,22 @@ export function DialerProvider({
     }));
   }, [mockMode]);
 
-  const resumeCampaign = useCallback(() => {
-    if (!mockMode && dialerRef.current && typeof dialerRef.current.resumeCampaign === "function") {
+  const resumeCampaign = useCallback(async () => {
+    if (
+      !mockMode &&
+      dialerRef.current &&
+      typeof dialerRef.current.resumeCampaign === "function" &&
+      campaignIdRef.current
+    ) {
       try {
-        dialerRef.current.resumeCampaign();
+        await dialerRef.current.resumeCampaign(campaignIdRef.current, {
+          retryInterrupted: false,
+        });
       } catch {
         // ignore
       }
     } else if (savedLeadsRef.current.length > 0) {
-      startCampaign(savedLeadsRef.current);
+      await startCampaign(savedLeadsRef.current);
       return;
     }
     setCampaignState((prev) => ({
@@ -511,8 +570,8 @@ export function useDialer(): DialerContextValue {
         };
       },
       startCampaign: async () => {},
-      stopCampaign: () => {},
-      resumeCampaign: () => {},
+      stopCampaign: async () => {},
+      resumeCampaign: async () => {},
     };
   }
   return ctx;

@@ -7,6 +7,7 @@ import { bankApi, referenceApi } from "@/lib/api";
 import { PageHeader } from "@/components/bank/SharedUI";
 import Link from "next/link";
 import ConnectDialerCard from "@/components/Caller/ConnectDialerCard";
+import DialerHeaderButton from "@/components/Caller/DialerHeaderButton";
 
 export default function BankSettings() {
     const [mounted, setMounted] = useState(false);
@@ -1030,12 +1031,17 @@ export default function BankSettings() {
     return (
         <div className="w-full space-y-8 relative z-10">
             {/* Page Header */}
-            <PageHeader
-                title="Settings & Profile"
-                description="Manage your credit auditor account settings, configure automated task rules, and adjust notification preferences."
-                moduleName="Settings & Profile"
-                icon="settings"
-            />
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <PageHeader
+                    title="Settings & Profile"
+                    description="Manage your credit auditor account settings, configure automated task rules, and adjust notification preferences."
+                    moduleName="Settings & Profile"
+                    icon="settings"
+                />
+                <div className="shrink-0">
+                    <DialerHeaderButton dashboardType="Bank" />
+                </div>
+            </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Left Column Profile & Stats */}
