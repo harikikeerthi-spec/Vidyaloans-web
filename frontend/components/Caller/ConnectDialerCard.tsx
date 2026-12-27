@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useDialer } from "@/contexts/DialerContext";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface ConnectDialerCardProps {
   dashboardType?: string;
@@ -15,6 +16,8 @@ export default function ConnectDialerCard({
     pairingCode,
     secondsRemaining,
     partnerSite,
+    pairedPhone,
+    dashboardType: contextDashboardType,
     mockMode,
     webConnected,
     mobileConnected,
@@ -25,8 +28,21 @@ export default function ConnectDialerCard({
     simulateMockPair,
   } = useDialer();
 
+  const { user } = useAuth();
+  const resolvedDashboard = (dashboardType || contextDashboardType || "Dashboard").trim();
+  const userScope = ((user as any)?.id || (user as any)?.email || "anon").toLowerCase();
+  const phoneStorageKey = `vidyaloans_universal_dialer_phone:${resolvedDashboard.toLowerCase()}:${userScope}`;
   const [agentPhone, setAgentPhone] = useState("");
-  const needsPhone = Boolean(error && /phone|mobile/i.test(error));
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(phoneStorageKey) || "";
+      const profilePhone = (user as any)?.mobile || (user as any)?.phoneNumber || "";
+      setAgentPhone(stored || profilePhone || "");
+    } catch {
+      // ignore
+    }
+  }, [user, phoneStorageKey]);
 
   const formatCountdown = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -66,14 +82,23 @@ export default function ConnectDialerCard({
         <div className="flex flex-col gap-3 bg-slate-50/80 p-4 rounded-xl border border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="text-xs text-slate-600 space-y-1">
-              <p className="font-semibold text-slate-800">Not paired with a mobile device</p>
+              <p className="font-semibold text-slate-800">Pair your Mobile Dialer APK</p>
               <p>
-                Click <strong>Connect to Dialer App</strong> to generate a 6-digit pairing code for your Universal Dialer APK.
+                Enter the mobile number of the phone running the <strong>Universal Dialer APK</strong>, then click <strong>Connect to Dialer App</strong>.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => connect(dashboardType, agentPhone)}
+              onClick={() => {
+                try {
+                  if (agentPhone.trim()) {
+                    localStorage.setItem(phoneStorageKey, agentPhone.trim());
+                  }
+                } catch {
+                  // ignore
+                }
+                connect(resolvedDashboard, agentPhone);
+              }}
               disabled={pairingLoading}
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer shadow-xs"
             >
@@ -83,20 +108,18 @@ export default function ConnectDialerCard({
               {pairingLoading ? "Generating Code..." : "Connect to Dialer App"}
             </button>
           </div>
-          {needsPhone && (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-slate-200/80">
-              <label className="text-[11px] font-semibold text-slate-700 shrink-0">
-                Agent Mobile Number:
-              </label>
-              <input
-                type="tel"
-                value={agentPhone}
-                onChange={(e) => setAgentPhone(e.target.value)}
-                placeholder="e.g. +919876543210"
-                className="flex-1 max-w-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-          )}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-slate-200/80">
+            <label className="text-[11px] font-semibold text-slate-700 shrink-0">
+              APK Mobile Number:
+            </label>
+            <input
+              type="tel"
+              value={agentPhone}
+              onChange={(e) => setAgentPhone(e.target.value)}
+              placeholder="e.g. +919876543210"
+              className="flex-1 max-w-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
         </div>
       )}
 
@@ -115,7 +138,7 @@ export default function ConnectDialerCard({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => connect(dashboardType)}
+                onClick={() => connect(resolvedDashboard, agentPhone)}
                 disabled={pairingLoading}
                 className="px-3 py-1.5 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold cursor-pointer"
               >
@@ -152,11 +175,16 @@ export default function ConnectDialerCard({
       {status === "connected" && (
         <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-xs font-bold text-emerald-900">
-                Connected to Universal Dialer
+                Connected to Universal Dialer ({resolvedDashboard})
               </span>
+              {pairedPhone && (
+                <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-mono text-[11px] font-semibold text-emerald-800">
+                  {pairedPhone}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-4 text-[11px] font-semibold">
               <span className="inline-flex items-center gap-1.5 text-slate-700">

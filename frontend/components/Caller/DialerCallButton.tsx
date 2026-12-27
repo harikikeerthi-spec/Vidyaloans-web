@@ -47,7 +47,11 @@ export default function DialerCallButton({
       onSuccess?.(res.message, res.mode);
     } catch (err: any) {
       const msg = err?.message || "Failed to connect to mobile dialer";
-      onError?.(msg);
+      if (onError) {
+        onError(msg);
+      } else if (typeof window !== "undefined") {
+        window.alert(msg);
+      }
     } finally {
       setCalling(false);
     }

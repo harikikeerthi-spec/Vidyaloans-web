@@ -31,11 +31,8 @@ export default function DialerHeaderButton({
     return `${m}:${String(s).padStart(2, "0")}`;
   };
 
-  const handleClick = async () => {
+  const handleClick = () => {
     setOpen(true);
-    if (status === "disconnected") {
-      await connect(dashboardType);
-    }
   };
 
   return (

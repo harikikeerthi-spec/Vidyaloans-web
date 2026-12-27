@@ -14,6 +14,7 @@ import {
 import { CallerService } from './caller.service';
 import { DialerService } from './dialer.service';
 import { StaffGuard } from '../auth/staff.guard';
+import { UsersService } from '../users/users.service';
 
 @Controller('caller')
 @UseGuards(StaffGuard)
@@ -21,6 +22,7 @@ export class CallerController {
   constructor(
     private readonly callerService: CallerService,
     private readonly dialerService: DialerService,
+    private readonly usersService: UsersService,
   ) {}
 
   @Get('leads')
@@ -85,6 +87,15 @@ export class CallerController {
     @Req() req?: any,
   ) {
     const user = req?.user || {};
+    let resolvedPhone = body?.phone || user.mobile || user.phoneNumber;
+    if (!resolvedPhone && user.email) {
+      try {
+        const dbUser = await this.usersService.findOne(user.email);
+        resolvedPhone = dbUser?.mobile || dbUser?.phoneNumber || resolvedPhone;
+      } catch {
+        // non-blocking lookup
+      }
+    }
     const name =
       [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
       user.email ||
@@ -92,7 +103,7 @@ export class CallerController {
     const dashboardType = body?.dashboardType || portalHeader || user.role || 'Dashboard';
     return this.dialerService.createPairing({
       name,
-      phone: body?.phone || user.mobile || user.phoneNumber,
+      phone: resolvedPhone,
       email: user.email,
       dashboardType: String(dashboardType),
       agentRole: user.role,
@@ -113,7 +124,11 @@ export class CallerController {
       callerId: user.id ? String(user.id) : undefined,
       callerEmail: user.email ? String(user.email) : undefined,
       callerName,
-      callerPhone: user.mobile || user.phoneNumber || undefined,
+      callerPhone: body?.agentPhone || body?.callerPhone || user.mobile || user.phoneNumber || undefined,
+      agentPhone: body?.agentPhone ? String(body.agentPhone) : undefined,
+      webAccessToken: body?.webAccessToken ? String(body.webAccessToken) : undefined,
+      pairingCode: body?.pairingCode ? String(body.pairingCode) : undefined,
+      dashboardType: body?.dashboardType ? String(body.dashboardType) : undefined,
     });
   }
 
@@ -158,7 +173,10 @@ export class DialerWebhookController {
 
 @Controller('dialer')
 export class UniversalDialerController {
-  constructor(private readonly dialerService: DialerService) {}
+  constructor(
+    private readonly dialerService: DialerService,
+    private readonly usersService: UsersService,
+  ) {}
 
   @Get('status')
   @UseGuards(StaffGuard)
@@ -174,6 +192,15 @@ export class UniversalDialerController {
     @Req() req?: any,
   ) {
     const user = req?.user || {};
+    let resolvedPhone = body?.phone || user.mobile || user.phoneNumber;
+    if (!resolvedPhone && user.email) {
+      try {
+        const dbUser = await this.usersService.findOne(user.email);
+        resolvedPhone = dbUser?.mobile || dbUser?.phoneNumber || resolvedPhone;
+      } catch {
+        // non-blocking lookup
+      }
+    }
     const name =
       [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
       user.email ||
@@ -181,7 +208,7 @@ export class UniversalDialerController {
     const dashboardType = body?.dashboardType || portalHeader || user.role || 'Dashboard';
     return this.dialerService.createPairing({
       name,
-      phone: body?.phone || user.mobile || user.phoneNumber,
+      phone: resolvedPhone,
       email: user.email,
       dashboardType: String(dashboardType),
       agentRole: user.role,
@@ -204,7 +231,11 @@ export class UniversalDialerController {
       callerId: user.id ? String(user.id) : undefined,
       callerEmail: user.email ? String(user.email) : undefined,
       callerName,
-      callerPhone: user.mobile || user.phoneNumber || undefined,
+      callerPhone: body?.agentPhone || body?.callerPhone || user.mobile || user.phoneNumber || undefined,
+      agentPhone: body?.agentPhone ? String(body.agentPhone) : undefined,
+      webAccessToken: body?.webAccessToken ? String(body.webAccessToken) : undefined,
+      pairingCode: body?.pairingCode ? String(body.pairingCode) : undefined,
+      dashboardType: body?.dashboardType ? String(body.dashboardType) : undefined,
     });
   }
 

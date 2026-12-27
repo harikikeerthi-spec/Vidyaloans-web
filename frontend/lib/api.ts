@@ -2720,7 +2720,16 @@ export const callerApi = {
             method: "POST",
             body: JSON.stringify(data),
         }),
-    initiateDialerCall: (data: { phoneNumber: string; leadId?: string; leadName?: string; externalRef?: string }) =>
+    initiateDialerCall: (data: {
+        phoneNumber: string;
+        leadId?: string;
+        leadName?: string;
+        externalRef?: string;
+        agentPhone?: string;
+        webAccessToken?: string;
+        pairingCode?: string;
+        dashboardType?: string;
+    }) =>
         apiFetch(HttpApiPaths.caller.dialerCall(), {
             method: "POST",
             body: JSON.stringify(data),

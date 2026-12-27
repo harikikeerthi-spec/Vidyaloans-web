@@ -44,6 +44,10 @@ export interface InitiateCallInput {
   callerEmail?: string;
   callerName?: string;
   callerPhone?: string;
+  agentPhone?: string;
+  webAccessToken?: string;
+  pairingCode?: string;
+  dashboardType?: string;
 }
 
 export interface CreatePairingInput {
@@ -189,6 +193,8 @@ export class DialerService {
         expiresAt,
         webAccessToken: `mock_web_${randomUUID()}`,
         partnerSite,
+        dashboardType: dashboard,
+        agentPhone: agentPhone || undefined,
         dialerApiUrl: null,
         mockMode: true,
       };
@@ -211,6 +217,7 @@ export class DialerService {
           agentEmail,
           agentRole,
           partnerSite,
+          dashboardType: dashboard,
         }),
         signal: AbortSignal.timeout(10000),
       });
@@ -234,6 +241,8 @@ export class DialerService {
         expiresAt: data.expiresAt || new Date(Date.now() + 5 * 60 * 1000).toISOString(),
         webAccessToken: data.webAccessToken || data.token,
         partnerSite: data.partnerSite || partnerSite,
+        dashboardType: dashboard,
+        agentPhone: agentPhone || undefined,
         dialerApiUrl: this.baseUrl,
         mockMode: false,
       };
@@ -284,6 +293,7 @@ export class DialerService {
     }
 
     const targetUrl = `${this.baseUrl}${this.callPath}`;
+    const resolvedAgentPhone = this.normalizePhone(input.agentPhone || input.callerPhone || '');
     const payload = {
       phoneNumber,
       phone: phoneNumber,
@@ -294,7 +304,11 @@ export class DialerService {
       callerId: input.callerId,
       callerEmail: input.callerEmail,
       callerName: input.callerName,
-      callerPhone: input.callerPhone,
+      callerPhone: resolvedAgentPhone || input.callerPhone,
+      agentPhone: resolvedAgentPhone || undefined,
+      webAccessToken: input.webAccessToken || undefined,
+      pairingCode: input.pairingCode || undefined,
+      dashboardType: input.dashboardType || undefined,
     };
 
     try {

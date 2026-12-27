@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 import { callerApi } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { io } from "socket.io-client";
 
 export type DialerConnectionStatus = "disconnected" | "awaiting_pair" | "connected";
@@ -35,6 +36,8 @@ interface DialerContextValue {
   expiresAt: string | null;
   secondsRemaining: number;
   partnerSite: string | null;
+  pairedPhone: string | null;
+  dashboardType: string;
   mockMode: boolean;
   webConnected: boolean;
   mobileConnected: boolean;
@@ -67,7 +70,7 @@ const DEFAULT_CAMPAIGN: DialerCampaignState = {
 
 const DialerContext = createContext<DialerContextValue | null>(null);
 
-const SESSION_KEY = "vidyaloans_universal_dialer_session";
+const SESSION_KEY_PREFIX = "vidyaloans_universal_dialer_session";
 
 function loadScriptOnce(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -100,11 +103,17 @@ export function DialerProvider({
   children: React.ReactNode;
   dashboardType?: string;
 }) {
+  const { user } = useAuth();
+  const normalizedDashboard = (dashboardType || "Dashboard").trim();
+  const userScope = (user?.id || user?.email || "anon").toLowerCase();
+  const sessionKey = `${SESSION_KEY_PREFIX}:${normalizedDashboard.toLowerCase()}:${userScope}`;
+
   const [status, setStatus] = useState<DialerConnectionStatus>("disconnected");
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [partnerSite, setPartnerSite] = useState<string | null>(null);
+  const [pairedPhone, setPairedPhone] = useState<string | null>(null);
   const [mockMode, setMockMode] = useState(true);
   const [webConnected, setWebConnected] = useState(false);
   const [mobileConnected, setMobileConnected] = useState(false);
@@ -113,6 +122,8 @@ export function DialerProvider({
   const [campaignState, setCampaignState] = useState<DialerCampaignState>(DEFAULT_CAMPAIGN);
 
   const dialerRef = useRef<any>(null);
+  const webAccessTokenRef = useRef<string | null>(null);
+  const pairedPhoneRef = useRef<string | null>(null);
   const savedLeadsRef = useRef<DialerLeadPayload[]>([]);
   const campaignIdRef = useRef<string | null>(null);
 
@@ -131,23 +142,43 @@ export function DialerProvider({
     }
   }, []);
 
+  const persistConnectedSession = useCallback(
+    (key: string) => {
+      try {
+        const raw = sessionStorage.getItem(key);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({ ...parsed, status: "connected" })
+        );
+      } catch {
+        // ignore
+      }
+    },
+    []
+  );
+
   const disconnect = useCallback(() => {
     cleanupSdk();
     campaignIdRef.current = null;
+    webAccessTokenRef.current = null;
+    pairedPhoneRef.current = null;
     setStatus("disconnected");
     setPairingCode(null);
     setExpiresAt(null);
     setSecondsRemaining(0);
+    setPairedPhone(null);
     setWebConnected(false);
     setMobileConnected(false);
     setCampaignState(DEFAULT_CAMPAIGN);
     setError(null);
     try {
-      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(sessionKey);
     } catch {
       // ignore
     }
-  }, [cleanupSdk]);
+  }, [cleanupSdk, sessionKey]);
 
   // Countdown timer for 6-digit pairing code
   useEffect(() => {
@@ -169,8 +200,9 @@ export function DialerProvider({
   }, [status, expiresAt]);
 
   const mountLiveSdk = useCallback(
-    async (dialerApiUrl: string, webAccessToken: string) => {
+    async (dialerApiUrl: string, webAccessToken: string, activeSessionKey: string) => {
       cleanupSdk();
+      webAccessTokenRef.current = webAccessToken;
       try {
         // Expose already-installed socket.io-client for Universal Dialer JS SDK
         if (typeof window !== "undefined" && !(window as any).io) {
@@ -204,7 +236,10 @@ export function DialerProvider({
         on("sessionStatus", (s: any) => {
           setWebConnected(!!s?.webConnected);
           setMobileConnected(!!s?.mobileConnected);
-          if (s?.ready) setStatus("connected");
+          if (s?.ready) {
+            setStatus("connected");
+            persistConnectedSession(activeSessionKey);
+          }
           if (s && !s.mobileConnected) {
             setCampaignState((prev) =>
               prev.active ? { ...prev, active: false, stopped: true, statusText: "Stopped (Mobile disconnected)" } : prev
@@ -215,6 +250,7 @@ export function DialerProvider({
           setWebConnected(true);
           setMobileConnected(true);
           setStatus("connected");
+          persistConnectedSession(activeSessionKey);
         });
         on("campaignState", (data: any) => {
           if (data?.campaignId) campaignIdRef.current = data.campaignId;
@@ -285,28 +321,53 @@ export function DialerProvider({
         setError(err?.message || "Could not load Universal Dialer SDK");
       }
     },
-    [cleanupSdk]
+    [cleanupSdk, persistConnectedSession]
   );
 
-  // Restore active session on mount if not expired
+  // Restore active session on mount or when user/dashboard scope changes
   useEffect(() => {
+    cleanupSdk();
+    campaignIdRef.current = null;
+    webAccessTokenRef.current = null;
+    pairedPhoneRef.current = null;
+    setStatus("disconnected");
+    setPairingCode(null);
+    setExpiresAt(null);
+    setSecondsRemaining(0);
+    setPartnerSite(null);
+    setPairedPhone(null);
+    setWebConnected(false);
+    setMobileConnected(false);
+    setCampaignState(DEFAULT_CAMPAIGN);
+    setError(null);
+
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY);
+      const raw = sessionStorage.getItem(sessionKey);
       if (!raw) return;
       const saved = JSON.parse(raw);
+      if (saved?.status === "awaiting_pair" && saved?.expiresAt) {
+        if (new Date(saved.expiresAt).getTime() <= Date.now()) {
+          sessionStorage.removeItem(sessionKey);
+          return;
+        }
+      }
       if (saved?.status === "connected" && saved?.mockMode) {
         setMockMode(true);
         setPartnerSite(saved.partnerSite || null);
+        setPairedPhone(saved.agentPhone || null);
+        pairedPhoneRef.current = saved.agentPhone || null;
         setStatus("connected");
         setWebConnected(true);
         setMobileConnected(true);
       } else if (saved?.dialerApiUrl && saved?.webAccessToken) {
         setMockMode(false);
         setPartnerSite(saved.partnerSite || null);
+        setPairedPhone(saved.agentPhone || null);
+        pairedPhoneRef.current = saved.agentPhone || null;
         setPairingCode(saved.code || null);
         setExpiresAt(saved.expiresAt || null);
         setStatus(saved.status || "awaiting_pair");
-        mountLiveSdk(saved.dialerApiUrl, saved.webAccessToken);
+        mountLiveSdk(saved.dialerApiUrl, saved.webAccessToken, sessionKey);
       }
     } catch {
       // ignore invalid session storage
@@ -314,24 +375,29 @@ export function DialerProvider({
     return () => {
       cleanupSdk();
     };
-  }, [cleanupSdk, mountLiveSdk]);
+  }, [sessionKey, cleanupSdk, mountLiveSdk]);
 
   const connect = useCallback(
     async (overrideDashboard?: string, phone?: string) => {
+      const targetDashboard = (overrideDashboard || normalizedDashboard).trim();
       setPairingLoading(true);
       setError(null);
       try {
         const res: any = await callerApi.pairDialer({
-          dashboardType: overrideDashboard || dashboardType,
+          dashboardType: targetDashboard,
           phone: phone?.trim() || undefined,
         });
         const code = String(res?.code || "");
         const exp = res?.expiresAt || new Date(Date.now() + 5 * 60 * 1000).toISOString();
         const isMock = Boolean(res?.mockMode);
+        const resolvedPhone = res?.agentPhone || phone?.trim() || null;
 
+        webAccessTokenRef.current = res?.webAccessToken || null;
+        pairedPhoneRef.current = resolvedPhone;
         setPairingCode(code);
         setExpiresAt(exp);
-        setPartnerSite(res?.partnerSite || `vidyaloans.in — ${overrideDashboard || dashboardType}`);
+        setPartnerSite(res?.partnerSite || `vidyaloans.in — ${targetDashboard}`);
+        setPairedPhone(resolvedPhone);
         setMockMode(isMock);
         setStatus("awaiting_pair");
         setWebConnected(true);
@@ -339,11 +405,12 @@ export function DialerProvider({
 
         try {
           sessionStorage.setItem(
-            SESSION_KEY,
+            sessionKey,
             JSON.stringify({
               code,
               expiresAt: exp,
               partnerSite: res?.partnerSite,
+              agentPhone: resolvedPhone,
               dialerApiUrl: res?.dialerApiUrl,
               webAccessToken: res?.webAccessToken,
               mockMode: isMock,
@@ -355,7 +422,7 @@ export function DialerProvider({
         }
 
         if (!isMock && res?.dialerApiUrl && res?.webAccessToken) {
-          await mountLiveSdk(res.dialerApiUrl, res.webAccessToken);
+          await mountLiveSdk(res.dialerApiUrl, res.webAccessToken, sessionKey);
         }
       } catch (err: any) {
         setError(err?.message || "Failed to generate pairing code.");
@@ -363,7 +430,7 @@ export function DialerProvider({
         setPairingLoading(false);
       }
     },
-    [dashboardType, mountLiveSdk]
+    [normalizedDashboard, sessionKey, mountLiveSdk]
   );
 
   const simulateMockPair = useCallback(() => {
@@ -372,13 +439,18 @@ export function DialerProvider({
     setMobileConnected(true);
     try {
       sessionStorage.setItem(
-        SESSION_KEY,
-        JSON.stringify({ mockMode: true, status: "connected", partnerSite })
+        sessionKey,
+        JSON.stringify({
+          mockMode: true,
+          status: "connected",
+          partnerSite,
+          agentPhone: pairedPhoneRef.current,
+        })
       );
     } catch {
       // ignore
     }
-  }, [partnerSite]);
+  }, [partnerSite, sessionKey]);
 
   const callSingle = useCallback(
     async (input: {
@@ -409,24 +481,40 @@ export function DialerProvider({
         }
       }
 
-      // Fallback / backend proxy (or mock mode)
+      // In live mode, never broadcast an un-paired call to all APKs
+      if (!mockMode && (status !== "connected" || !mobileConnected)) {
+        throw new Error(
+          `Please connect your Mobile Dialer APK in this ${normalizedDashboard} dashboard first (click "Connect to Dialer").`
+        );
+      }
+
+      // Fallback / backend proxy (with explicit paired session targeting) or mock mode
       const res: any = await callerApi.initiateDialerCall({
         phoneNumber: input.phoneNumber,
         leadId: input.leadId,
         leadName: input.leadName,
         externalRef: input.externalRef || input.leadId,
+        agentPhone: pairedPhoneRef.current || undefined,
+        webAccessToken: webAccessTokenRef.current || undefined,
+        pairingCode: pairingCode || undefined,
+        dashboardType: normalizedDashboard,
       });
       return {
         message: res?.message || `Call initiated to ${input.phoneNumber}`,
         mode: res?.mode === "live" ? "live" : "mock",
       };
     },
-    [mockMode, status, webConnected, mobileConnected]
+    [mockMode, status, webConnected, mobileConnected, pairingCode, normalizedDashboard]
   );
 
   const startCampaign = useCallback(
     async (leads: DialerLeadPayload[]) => {
       if (!leads.length) return;
+      if (!mockMode && (status !== "connected" || !mobileConnected || !dialerRef.current)) {
+        throw new Error(
+          `Please connect your Mobile Dialer APK in this ${normalizedDashboard} dashboard first.`
+        );
+      }
       savedLeadsRef.current = leads;
       setCampaignState({
         active: true,
@@ -460,7 +548,7 @@ export function DialerProvider({
         });
       }
     },
-    [mockMode]
+    [mockMode, status, mobileConnected, normalizedDashboard]
   );
 
   const stopCampaign = useCallback(async () => {
@@ -518,6 +606,8 @@ export function DialerProvider({
         expiresAt,
         secondsRemaining,
         partnerSite,
+        pairedPhone,
+        dashboardType: normalizedDashboard,
         mockMode,
         webConnected,
         mobileConnected,
@@ -548,6 +638,8 @@ export function useDialer(): DialerContextValue {
       expiresAt: null,
       secondsRemaining: 0,
       partnerSite: null,
+      pairedPhone: null,
+      dashboardType: "Dashboard",
       mockMode: true,
       webConnected: false,
       mobileConnected: false,
