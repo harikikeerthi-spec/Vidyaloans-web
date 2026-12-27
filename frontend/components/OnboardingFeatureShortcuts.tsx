@@ -17,8 +17,8 @@ export default function OnboardingFeatureShortcuts() {
         </p>
       </div>
 
-      {/* Three Feature Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* Feature Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Loan Assistant */}
         <Link href="/loan-assistant" className="group block h-full">
           <div className="h-full p-6 bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl border-2 border-green-200 hover:border-green-400 hover:shadow-lg transition-all cursor-pointer">
@@ -31,24 +31,6 @@ export default function OnboardingFeatureShortcuts() {
             </p>
             <div className="pt-4 border-t border-green-200">
               <span className="text-green-600 font-semibold text-sm group-hover:translate-x-1 inline-flex items-center gap-1 transition-transform">
-                Explore →
-              </span>
-            </div>
-          </div>
-        </Link>
-
-        {/* University Finder */}
-        <Link href="/find-university" className="group block h-full">
-          <div className="h-full p-6 bg-gradient-to-br from-purple-50 to-violet-50 rounded-2xl border-2 border-purple-200 hover:border-purple-400 hover:shadow-lg transition-all cursor-pointer">
-            <div className="text-4xl mb-4">🎓</div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">
-              Find Your University
-            </h3>
-            <p className="text-sm text-gray-700 mb-4">
-              Build your profile, select programs, and get smart-matched universities based on your academic background and preferences.
-            </p>
-            <div className="pt-4 border-t border-purple-200">
-              <span className="text-purple-600 font-semibold text-sm group-hover:translate-x-1 inline-flex items-center gap-1 transition-transform">
                 Explore →
               </span>
             </div>

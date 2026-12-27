@@ -45,7 +45,6 @@ export default function LoginWall({ children }: { children: React.ReactNode }) {
         "/bank",
         "/bank-reviews",
         "/compare-loans",
-        "/find-university",
         "/search-universities",
         "/university"
     ];

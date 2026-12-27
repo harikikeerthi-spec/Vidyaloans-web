@@ -350,17 +350,24 @@ export async function tryRefreshAccessToken(): Promise<string | null> {
 
     activeRefreshPromise = (async () => {
         try {
-            // Transport HttpOnly refresh cookie automatically via credentials: "include"
+            const portal = getPortalFromPathname(window.location.pathname);
+            const keys = getStorageKeys(portal);
+            const storedRefresh =
+                localStorage.getItem(keys.refreshToken) ||
+                localStorage.getItem("refreshToken") ||
+                undefined;
+
+            // Transport HttpOnly refresh cookie automatically via credentials: "include",
+            // and also pass stored refresh_token in the body as fallback.
             const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({}),
+                body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {}),
             });
 
             if (!refreshRes.ok) {
                 if (refreshRes.status === 401 || refreshRes.status === 403) {
-                    clearAllPortalAuthStorage();
                     notifySessionExpired();
                 }
                 return null;
@@ -368,8 +375,14 @@ export async function tryRefreshAccessToken(): Promise<string | null> {
 
             const data = await refreshRes.json();
             const newToken = data.access_token || data.accessToken;
+            const newRefresh = data.refresh_token || data.refreshToken;
             if (!newToken) return null;
 
+            if (newRefresh) {
+                try {
+                    localStorage.setItem(keys.refreshToken, newRefresh);
+                } catch { }
+            }
             notifyTokenChange(newToken);
             return newToken;
         } catch {
@@ -395,7 +408,14 @@ function notifySessionExpired() {
     const { loginPath } = getStorageKeys(portal);
     if (window.location.pathname.startsWith(loginPath)) return;
 
-    clearAllPortalAuthStorage();
+    const keys = getStorageKeys(portal);
+    try {
+        localStorage.removeItem(keys.token);
+        localStorage.removeItem(keys.refreshToken);
+        localStorage.removeItem(keys.email);
+        localStorage.removeItem(keys.userId);
+        localStorage.removeItem(keys.user);
+    } catch { }
     notifyTokenChange(null);
     window.dispatchEvent(
         new CustomEvent("auth:session-expired", { detail: { loginPath } })

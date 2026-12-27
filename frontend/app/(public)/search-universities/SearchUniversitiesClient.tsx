@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { universities as staticUniversitiesDict } from "@/lib/universityData";
 
@@ -14,7 +14,20 @@ const POPULAR_COUNTRIES = [
     "Singapore",
     "France",
     "Netherlands",
+    "Ireland",
+    "Switzerland",
+    "Japan",
 ];
+
+function countryMatches(itemCountry: string, selected: string): boolean {
+    if (selected === "All Countries") return true;
+    const normItem = (itemCountry || "").toLowerCase().trim();
+    const normSel = selected.toLowerCase().trim();
+    if (normItem.includes(normSel) || normSel.includes(normItem)) return true;
+    if (normSel === "united states" && (normItem === "usa" || normItem === "us" || normItem === "united states of america")) return true;
+    if (normSel === "united kingdom" && (normItem === "uk" || normItem === "great britain" || normItem === "england")) return true;
+    return false;
+}
 
 const TableHeader = ({ children }: { children: React.ReactNode }) => (
     <thead className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 text-[11px] uppercase tracking-wider font-sans font-bold text-left">
@@ -27,9 +40,11 @@ export default function SearchUniversitiesClient() {
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedCountry, setSelectedCountry] = useState("All Countries");
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage] = useState(15);
+    const itemsPerPage = 10;
     const [loading, setLoading] = useState(false);
     const [dynamicResults, setDynamicResults] = useState<any[]>([]);
+    const [searchSource, setSearchSource] = useState<string | null>(null);
+    const abortRef = useRef<AbortController | null>(null);
 
     // Convert static dictionary to array
     const staticList = useMemo(() => {
@@ -41,25 +56,30 @@ export default function SearchUniversitiesClient() {
         const combined = [...staticList];
         dynamicResults.forEach((dyn) => {
             if (!combined.some(u => u.name.toLowerCase() === dyn.name.toLowerCase())) {
+                const parsedRank = typeof dyn.rank === 'number' && dyn.rank > 0 ? dyn.rank : (typeof dyn.worldRanking === 'number' && dyn.worldRanking > 0 ? dyn.worldRanking : 0);
+                const parsedAccept = typeof dyn.acceptanceRate === 'number' && dyn.acceptanceRate > 0 ? dyn.acceptanceRate : (typeof dyn.accept === 'number' && dyn.accept > 0 ? dyn.accept : 0);
+                const parsedTuition = typeof dyn.tuition === 'number' && dyn.tuition > 0 ? dyn.tuition : 0;
+                const parsedFounded = typeof dyn.founded === 'number' && dyn.founded > 0 ? dyn.founded : 0;
+
                 combined.push({
                     slug: dyn.slug || dyn.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
                     name: dyn.name,
-                    shortName: dyn.name.split(' ').map((w: string) => w[0]).join('').slice(0, 4),
-                    location: dyn.city || dyn.country || "Global",
+                    shortName: dyn.shortName || dyn.name.split(' ').map((w: string) => w[0]).join('').slice(0, 4),
+                    location: dyn.location || dyn.city || dyn.country || "Global",
                     country: dyn.country || "International",
                     countryCode: dyn.countryCode || '',
                     flag: dyn.flag || '🌐',
-                    founded: dyn.founded || 1900,
+                    founded: parsedFounded,
                     type: dyn.type || 'University',
-                    rank: dyn.worldRanking || dyn.ranking || dyn.rank || 500,
+                    rank: parsedRank,
                     rankBy: 'QS World Rankings',
-                    acceptanceRate: dyn.acceptanceRate || dyn.accept || 25,
-                    tuition: typeof dyn.tuition === 'number' ? dyn.tuition : (parseInt(String(dyn.averageFees || '25000').replace(/[^0-9]/g, '')) || 25000),
+                    acceptanceRate: parsedAccept,
+                    tuition: parsedTuition,
                     currency: dyn.currency || 'USD',
                     description: dyn.description || '',
                     heroImage: '',
                     campusImages: [],
-                    logo: dyn.website ? `https://logo.clearbit.com/${dyn.website.replace(/^https?:\/\//, '')}` : '',
+                    logo: dyn.website ? `https://logo.clearbit.com/${dyn.website.replace(/^https?:\/\//, '').split('/')[0]}` : '',
                     primaryColor: '#4F46E5',
                     gradient: '',
                     badge: '',
@@ -77,36 +97,81 @@ export default function SearchUniversitiesClient() {
         return combined;
     }, [staticList, dynamicResults]);
 
-    const handleSearchClick = useCallback(async () => {
+    const fetchUniversities = useCallback(async (country: string, query: string) => {
+        if (abortRef.current) {
+            abortRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+
         setLoading(true);
         try {
-            const countriesToSearch = selectedCountry === "All Countries" ? POPULAR_COUNTRIES.slice(1) : [selectedCountry];
+            const trimmedQuery = query.trim();
+            // When searching by name under "All Countries", pass empty countries so OpenRouter searches globally
+            const countriesToSearch =
+                country === "All Countries"
+                    ? (trimmedQuery ? [] : POPULAR_COUNTRIES.slice(1))
+                    : [country];
             const res = await fetch("/api/university-search", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ countries: countriesToSearch, limit: 50 })
+                body: JSON.stringify({
+                    countries: countriesToSearch,
+                    query: trimmedQuery,
+                    limit: trimmedQuery ? 20 : 30,
+                }),
+                signal: controller.signal,
             });
             const data = await res.json();
-            if (data.results || data.universities) {
-                setDynamicResults(data.results || data.universities || []);
+            if (Array.isArray(data?.results)) {
+                setDynamicResults((prev) => {
+                    const merged = [...data.results];
+                    for (const existing of prev) {
+                        if (!merged.some((u) => u.name?.toLowerCase() === existing.name?.toLowerCase())) {
+                            merged.push(existing);
+                        }
+                    }
+                    return merged;
+                });
+                setSearchSource(data?.source || "openrouter");
             }
-        } catch (e) {
-            console.error("Failed to fetch university data:", e);
+        } catch (e: any) {
+            if (e?.name !== "AbortError") {
+                console.error("Failed to fetch university data:", e);
+            }
         } finally {
-            setLoading(false);
+            if (abortRef.current === controller) {
+                setLoading(false);
+            }
         }
-    }, [selectedCountry]);
+    }, []);
+
+    // Automatically load & refresh dynamic universities on country change or debounced search query
+    useEffect(() => {
+        const trimmed = searchQuery.trim();
+        const delay = trimmed.length > 0 ? 350 : 0;
+        const timer = setTimeout(() => {
+            if (trimmed.length === 0 || trimmed.length >= 2) {
+                fetchUniversities(selectedCountry, trimmed);
+            }
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [selectedCountry, searchQuery, fetchUniversities]);
+
+    const handleSearchClick = useCallback(() => {
+        fetchUniversities(selectedCountry, searchQuery.trim());
+    }, [fetchUniversities, selectedCountry, searchQuery]);
 
     const filteredData = useMemo(() => {
         return allUniversities.filter((item) => {
-            const query = searchQuery.toLowerCase();
-            const matchesQuery = item.name.toLowerCase().includes(query) ||
+            const query = searchQuery.toLowerCase().trim();
+            const matchesQuery = !query ||
+                item.name.toLowerCase().includes(query) ||
                 item.country.toLowerCase().includes(query) ||
+                (item.shortName && item.shortName.toLowerCase().includes(query)) ||
                 (item.location && item.location.toLowerCase().includes(query));
 
-            const matchesCountry = selectedCountry === "All Countries" ||
-                item.country.toLowerCase().includes(selectedCountry.toLowerCase()) ||
-                (selectedCountry === "United States" && (item.country === "USA" || item.country === "United States"));
+            const matchesCountry = countryMatches(item.country, selectedCountry);
 
             return matchesQuery && matchesCountry;
         });
@@ -129,7 +194,14 @@ export default function SearchUniversitiesClient() {
                     <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0A2540]">
                         Global Universities Directory
                     </h1>
-                    <p className="text-xs text-slate-500 font-semibold mt-0.5">Explore 500+ verified institutions, global rankings, tuition &amp; study loan funding</p>
+                    <p className="text-xs text-slate-500 font-semibold mt-0.5">
+                        Explore 500+ verified institutions, global rankings, tuition &amp; study loan funding
+                        {searchSource === "openrouter" && (
+                            <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                AI Live Search
+                            </span>
+                        )}
+                    </p>
                 </div>
                 <div className="flex items-center gap-3">
                     <button
@@ -140,16 +212,32 @@ export default function SearchUniversitiesClient() {
                         <span className={`material-symbols-outlined text-[16px] ${loading ? "animate-spin" : ""}`}>refresh</span>
                         {loading ? "Refreshing..." : "Refresh"}
                     </button>
-                    <div className="relative">
-                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                            placeholder="Search university or country..."
-                            className="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[12px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-slate-900 w-64 shadow-sm"
-                        />
-                    </div>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            setCurrentPage(1);
+                            handleSearchClick();
+                        }}
+                        className="relative flex items-center gap-2"
+                    >
+                        <div className="relative">
+                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                                placeholder="Search any university worldwide..."
+                                className="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[12px] font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-slate-900 w-64 shadow-sm"
+                            />
+                        </div>
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="px-4 py-2 bg-[#4F46E5] hover:bg-indigo-700 text-white rounded-xl text-[11px] font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                        >
+                            {loading ? "Searching..." : "Search"}
+                        </button>
+                    </form>
                 </div>
             </div>
 
@@ -228,17 +316,17 @@ export default function SearchUniversitiesClient() {
                                             <td className="px-6 py-4">
                                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200">
                                                     <span className="material-symbols-outlined text-[14px]">workspace_premium</span>
-                                                    QS #{item.rank || "N/A"}
+                                                    {item.rank > 0 ? `QS #${item.rank}` : "N/A"}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4">
                                                 <span className="text-xs text-slate-700 font-bold">
-                                                    {item.acceptanceRate ? `${item.acceptanceRate}%` : "—"}
+                                                    {item.acceptanceRate > 0 ? `${item.acceptanceRate}%` : "N/A"}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4">
                                                 <span className="text-xs text-emerald-700 font-mono font-bold">
-                                                    {item.tuition ? `${item.currency === "INR" ? "₹" : "$"}${Number(item.tuition).toLocaleString()}/yr` : "—"}
+                                                    {item.tuition > 0 ? `${item.currency === "INR" ? "₹" : "$"}${Number(item.tuition).toLocaleString()}/yr` : "N/A"}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-center">
@@ -281,7 +369,7 @@ export default function SearchUniversitiesClient() {
                 {filteredData.length > itemsPerPage && (
                     <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50">
                         <p className="text-[11px] font-bold text-slate-700">
-                            Showing <span className="text-indigo-600">{showingStart}-{showingEnd}</span> of {filteredData.length} entries
+                            Showing <span className="text-indigo-600">{showingStart}-{showingEnd}</span> of {filteredData.length} entries (Page {currentPage} of {totalPages})
                         </p>
                         <div className="flex items-center gap-2">
                             <button

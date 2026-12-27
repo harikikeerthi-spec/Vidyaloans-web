@@ -9,6 +9,101 @@ import { format } from "date-fns";
 import { formatIST, parseUTCDate } from "@/lib/utils";
 import DialerCallButton from "@/components/Caller/DialerCallButton";
 
+function parseActivityDescription(ev: any): { summary: string; chips: { label: string; value: string }[] } {
+    const desc = (ev?.description || "").trim();
+    if (desc.startsWith("{")) {
+        let parsed: Record<string, any> | null = null;
+        try {
+            const obj = JSON.parse(desc);
+            if (obj && typeof obj === "object") parsed = obj;
+        } catch {
+            const recovered: Record<string, any> = {};
+            const pairRegex = /"([a-zA-Z0-9_]+)"\s*:\s*(?:"([^"]*)"|(\d+(?:\.\d+)?)|(true|false))/g;
+            let match: RegExpExecArray | null;
+            while ((match = pairRegex.exec(desc)) !== null) {
+                const key = match[1];
+                if (key === "updated") continue;
+                const val = match[2] !== undefined ? match[2] : (match[3] !== undefined ? match[3] : match[4]);
+                if (val !== undefined && val !== "") {
+                    recovered[key] = val;
+                }
+            }
+            if (Object.keys(recovered).length > 0) {
+                parsed = desc.includes('"updated"') ? { updated: recovered } : recovered;
+            }
+        }
+
+        if (parsed && typeof parsed === "object") {
+            const isUpdate =
+                String(ev?.type || ev?.title || "").toUpperCase().includes("USER_DETAILS_UPDATED_BY_ADMIN") ||
+                (parsed.updated && typeof parsed.updated === "object") ||
+                desc.includes('"updated"');
+
+            if (isUpdate) {
+                const src = parsed.updated && typeof parsed.updated === "object" ? parsed.updated : parsed;
+                const chips: { label: string; value: string }[] = [];
+                const fullName = [src.firstName, src.lastName].filter(Boolean).join(" ").trim() || src.name;
+                if (fullName) chips.push({ label: "Name", value: String(fullName) });
+                const phoneVal = src.phoneNumber || src.mobile || src.phone;
+                if (phoneVal) chips.push({ label: "Phone", value: String(phoneVal) });
+                if (src.email) chips.push({ label: "Email", value: String(src.email) });
+                const labelMap: Record<string, string> = {
+                    studyDestination: "Destination",
+                    courseName: "Course",
+                    targetUniversity: "University",
+                    intakeSeason: "Intake",
+                    dateOfBirth: "DOB",
+                    gender: "Gender",
+                    maritalStatus: "Marital Status",
+                    role: "Role",
+                    department: "Department",
+                    officeLocation: "Office",
+                    targetEmail: "Target Email",
+                };
+                const handled = new Set(["firstName", "lastName", "name", "phoneNumber", "mobile", "phone", "email", "updated", "updatedBy", "userId", "id"]);
+                Object.entries(src).forEach(([k, v]) => {
+                    if (handled.has(k) || v === null || v === undefined || v === "" || typeof v === "object") return;
+                    const label = labelMap[k] || k.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+                    chips.push({ label, value: String(v) });
+                });
+                return {
+                    summary: chips.length > 0 ? "" : "Profile details updated by administrator",
+                    chips,
+                };
+            }
+
+            const isLogin = String(ev?.type || ev?.title || "").toLowerCase().includes("login");
+            const isSignup = String(ev?.type || ev?.title || "").toLowerCase().includes("signup");
+            const emailPart = parsed.email ? String(parsed.email) : "";
+            const rolePart = parsed.role ? String(parsed.role) : "";
+            if (isLogin) {
+                return {
+                    summary: ["User signed in", emailPart, rolePart ? `Role: ${rolePart}` : ""].filter(Boolean).join(" · ") || "System audit event recorded",
+                    chips: [],
+                };
+            }
+            if (isSignup) {
+                return {
+                    summary: ["Account created", emailPart, rolePart ? `Role: ${rolePart}` : ""].filter(Boolean).join(" · ") || "System audit event recorded",
+                    chips: [],
+                };
+            }
+            const chips: { label: string; value: string }[] = [];
+            Object.entries(parsed).forEach(([k, v]) => {
+                if (v === null || v === undefined || v === "" || typeof v === "object") return;
+                const label = k.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+                chips.push({ label, value: String(v) });
+            });
+            return {
+                summary: chips.length > 0 ? "" : "System audit event recorded",
+                chips: chips.slice(0, 6),
+            };
+        }
+        return { summary: "System audit event recorded", chips: [] };
+    }
+    return { summary: desc, chips: [] };
+}
+
 export default function AdminUserDetailPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -331,9 +426,11 @@ export default function AdminUserDetailPage() {
                         setUserDocuments([]);
                     }
 
-                    // If staff user, fetch available branch offices & S3 folders
+                    // If staff user, fetch available branch offices (S3 folders load lazily on branch tab)
                     if (isStaffUser) {
-                        loadS3Folders();
+                        if (requestedTab === "branch") {
+                            loadS3Folders();
+                        }
                         try {
                             const offRes: any = await referenceApi.getOffices().catch(() => ({ data: [] }));
                             const offList = offRes?.success && Array.isArray(offRes.data) ? offRes.data : (Array.isArray(offRes) ? offRes : []);
@@ -1234,76 +1331,7 @@ export default function AdminUserDetailPage() {
                         return s.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
                     };
 
-                    const parseDescriptionPayload = (ev: any): { summary: string; chips: { label: string; value: string }[]; rawJson: string | null } => {
-                        const desc = (ev.description || "").trim();
-                        if (desc.startsWith("{") && desc.endsWith("}")) {
-                            try {
-                                const parsed = JSON.parse(desc);
-                                if (parsed && typeof parsed === "object") {
-                                    const rawJson = JSON.stringify(parsed, null, 2);
-                                    const isUpdate = String(ev.type || ev.title || "").toUpperCase().includes("USER_DETAILS_UPDATED_BY_ADMIN") || (parsed.updated && typeof parsed.updated === "object");
-
-                                    if (isUpdate) {
-                                        const src = parsed.updated && typeof parsed.updated === "object" ? parsed.updated : parsed;
-                                        const chips: { label: string; value: string }[] = [];
-                                        const fullName = [src.firstName, src.lastName].filter(Boolean).join(" ").trim() || src.name;
-                                        if (fullName) chips.push({ label: "Name", value: String(fullName) });
-                                        const phoneVal = src.phoneNumber || src.mobile || src.phone;
-                                        if (phoneVal) chips.push({ label: "Phone", value: String(phoneVal) });
-                                        if (src.email) chips.push({ label: "Email", value: String(src.email) });
-                                        const labelMap: Record<string, string> = {
-                                            studyDestination: "Destination",
-                                            courseName: "Course",
-                                            targetUniversity: "University",
-                                            intakeSeason: "Intake",
-                                            dateOfBirth: "DOB",
-                                            gender: "Gender",
-                                            maritalStatus: "Marital Status",
-                                            role: "Role",
-                                            department: "Department",
-                                            officeLocation: "Office",
-                                        };
-                                        const handled = new Set(["firstName", "lastName", "name", "phoneNumber", "mobile", "phone", "email", "updated", "updatedBy", "userId", "id"]);
-                                        Object.entries(src).forEach(([k, v]) => {
-                                            if (handled.has(k) || v === null || v === undefined || v === "" || typeof v === "object") return;
-                                            const label = labelMap[k] || k.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
-                                            chips.push({ label, value: String(v) });
-                                        });
-                                        return {
-                                            summary: chips.length > 0 ? "" : "Profile details updated by administrator",
-                                            chips,
-                                            rawJson,
-                                        };
-                                    }
-
-                                    const isLogin = String(ev.type || ev.title || "").toLowerCase().includes("login");
-                                    const isSignup = String(ev.type || ev.title || "").toLowerCase().includes("signup");
-                                    const emailPart = parsed.email ? String(parsed.email) : "";
-                                    const rolePart = parsed.role ? String(parsed.role) : "";
-                                    let summary = "";
-                                    if (isLogin) {
-                                        summary = ["User signed in", emailPart, rolePart ? `Role: ${rolePart}` : ""].filter(Boolean).join(" · ");
-                                    } else if (isSignup) {
-                                        summary = ["Account created", emailPart, rolePart ? `Role: ${rolePart}` : ""].filter(Boolean).join(" · ");
-                                    } else {
-                                        summary = Object.entries(parsed)
-                                            .filter(([, v]) => v !== null && v !== undefined && v !== "")
-                                            .slice(0, 4)
-                                            .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
-                                            .join(" · ");
-                                    }
-                                    return {
-                                        summary: summary || "System audit event recorded",
-                                        chips: [],
-                                        rawJson,
-                                    };
-                                }
-                            } catch {
-                                // Not valid JSON; render as plain text
-                            }
-                        }
-                        return { summary: desc, chips: [], rawJson: null };
-                    };
+                    const parseDescriptionPayload = parseActivityDescription;
 
                     const getStatusChipStyle = (status?: string, category?: string) => {
                         const s = (status || "").toLowerCase();
@@ -1621,8 +1649,7 @@ export default function AdminUserDetailPage() {
                                                                 const meta = categoryMeta[ev.category] || categoryMeta.all;
                                                                 const isAudit = ev.category === "audit";
                                                                 const chipStyle = getStatusChipStyle(ev.status, ev.category);
-                                                                const { summary, chips, rawJson } = parseDescriptionPayload(ev);
-                                                                const isJsonOpen = !!expandedJsonIds[ev.id];
+                                                                const { summary, chips } = parseDescriptionPayload(ev);
                                                                 const isRowExpanded = !!expandedEventIds[ev.id];
                                                                 const readableTitle = humanizeEventTitle(ev);
                                                                 const statusLabel = humanizeStatusLabel(ev);
@@ -1722,22 +1749,6 @@ export default function AdminUserDetailPage() {
                                                                                             <span className="font-semibold text-slate-700 tabular-nums">{ev.timestamp ? formatIST(ev.timestamp, true) : "—"}</span>
                                                                                         </div>
                                                                                     </div>
-                                                                                    {rawJson && (
-                                                                                        <div>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={() => setExpandedJsonIds((prev) => ({ ...prev, [ev.id]: !prev[ev.id] }))}
-                                                                                                className="text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                                                                                            >
-                                                                                                {isJsonOpen ? "Hide Raw Payload" : "View Raw Payload"}
-                                                                                            </button>
-                                                                                            {isJsonOpen && (
-                                                                                                <pre className="mt-1.5 break-all whitespace-pre-wrap overflow-x-auto bg-white border border-slate-200 rounded-lg p-3 text-xs font-mono text-slate-600">
-                                                                                                    {rawJson}
-                                                                                                </pre>
-                                                                                            )}
-                                                                                        </div>
-                                                                                    )}
                                                                                 </div>
                                                                             )}
                                                                         </div>
@@ -3330,19 +3341,25 @@ export default function AdminUserDetailPage() {
 
                                         {recentLogs.length > 0 ? (
                                             <div className="space-y-3">
-                                                {recentLogs.map((ev: any) => (
-                                                    <div key={ev.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <p className="text-xs font-bold text-[#0F172A] truncate">{ev.title}</p>
-                                                            <span className="text-[10px] text-[#64748B] shrink-0">
-                                                                {ev.timestamp ? format(new Date(ev.timestamp), "dd MMM") : "—"}
-                                                            </span>
+                                                {recentLogs.map((ev: any) => {
+                                                    const { summary, chips } = parseActivityDescription(ev);
+                                                    const previewText = chips.length > 0
+                                                        ? chips.map((c) => `${c.label}: ${c.value}`).join(" · ")
+                                                        : summary;
+                                                    return (
+                                                        <div key={ev.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <p className="text-xs font-bold text-[#0F172A] truncate">{ev.title}</p>
+                                                                <span className="text-[10px] text-[#64748B] shrink-0">
+                                                                    {ev.timestamp ? format(new Date(ev.timestamp), "dd MMM") : "—"}
+                                                                </span>
+                                                            </div>
+                                                            {previewText && (
+                                                                <p className="text-[11px] text-[#64748B] truncate" title={previewText}>{previewText}</p>
+                                                            )}
                                                         </div>
-                                                        {ev.description && (
-                                                            <p className="text-[11px] text-[#64748B] truncate">{ev.description}</p>
-                                                        )}
-                                                    </div>
-                                                ))}
+                                                    );
+                                                })}
                                             </div>
                                         ) : (
                                             <p className="text-xs text-[#64748B] italic">No recent activity logged yet.</p>

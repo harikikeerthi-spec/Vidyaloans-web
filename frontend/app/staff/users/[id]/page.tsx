@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { adminApi, authApi, documentApi } from "@/lib/api";
 import { parseNumberFromWords } from "@/lib/academic-ocr";
 import ProgressTracker, { getDynamicProgress } from "@/components/ProgressTracker";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 
 // Premium 3D Interactive Card Component
 function TiltCard({ children, className = "" }: { children: React.ReactNode; className?: string }) {
@@ -890,7 +891,20 @@ export default function ProfileTab() {
                         </div>
                         <div>
                             <span className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest block mb-1.5">Phone Number</span>
-                            <span className="text-sm font-semibold text-slate-800">{getDisplayValue(userData.phoneNumber || userData.mobile || userData.phone)}</span>
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                                <span className="text-sm font-semibold text-slate-800">{getDisplayValue(userData.phoneNumber || userData.mobile || userData.phone)}</span>
+                                {(userData.phoneNumber || userData.mobile || userData.phone) && (
+                                    <DialerCallButton
+                                        phoneNumber={String(userData.phoneNumber || userData.mobile || userData.phone)}
+                                        leadId={String(userData.id || "")}
+                                        leadName={`${userData.firstName || ""} ${userData.lastName || ""}`.trim() || userData.email}
+                                        externalRef={String(userData.id || "")}
+                                        consentSource="vidyaloans_staff_user_profile"
+                                        size="xs"
+                                        label="Call"
+                                    />
+                                )}
+                            </div>
                         </div>
                         <div>
                             <span className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest block mb-1.5">Target University</span>

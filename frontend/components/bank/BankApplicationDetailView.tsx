@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/bank/SharedUI";
 import Link from "next/link";
 import { getToken } from "@/lib/api";
 import BankDecisionHubPanel from "@/components/bank/BankDecisionHubPanel";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 import {
     ArrowLeft,
     Copy,
@@ -918,7 +919,20 @@ export default function BankApplicationDetailView({
                                 </div>
                                 <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 sm:col-span-2">
                                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Mobile / WhatsApp Number</span>
-                                    <span className="text-sm font-mono font-bold text-slate-800">{app.phone || app.mobile || app.phoneNumber || "N/A"}</span>
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                        <span className="text-sm font-mono font-bold text-slate-800">{app.phone || app.mobile || app.phoneNumber || "N/A"}</span>
+                                        {(app.phone || app.mobile || app.phoneNumber) && (
+                                            <DialerCallButton
+                                                phoneNumber={String(app.phone || app.mobile || app.phoneNumber)}
+                                                leadId={String(app.id || "")}
+                                                leadName={`${app.firstName || ""} ${app.lastName || ""}`.trim() || app.email}
+                                                externalRef={String(app.id || "")}
+                                                consentSource="vidyaloans_bank_application"
+                                                size="sm"
+                                                label="Call"
+                                            />
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         </div>

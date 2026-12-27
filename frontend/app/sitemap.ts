@@ -48,7 +48,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: '/bank-reviews', priority: 0.8, changeFrequency: 'weekly' },
     { url: '/search-universities', priority: 0.8, changeFrequency: 'weekly' },
     { url: '/university', priority: 0.8, changeFrequency: 'weekly' },
-    { url: '/find-university', priority: 0.8, changeFrequency: 'weekly' },
     { url: '/compare-universities', priority: 0.8, changeFrequency: 'weekly' },
     { url: '/admit-predictor', priority: 0.7, changeFrequency: 'weekly' },
     { url: '/sop-analyzer', priority: 0.7, changeFrequency: 'weekly' },
