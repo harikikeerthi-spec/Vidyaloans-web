@@ -324,6 +324,31 @@ export class BankWorkflowService {
       throw new NotFoundException('Application not found');
     }
 
+    // Ensure Course Name is set on either the application or the student profile before sending to bank
+    let resolvedCourseName = String(application.courseName || application.course || '').trim();
+    if ((!resolvedCourseName || resolvedCourseName.toLowerCase() === 'n/a' || resolvedCourseName.toLowerCase() === 'pending') && application.userId) {
+      const { data: studentProfile } = await this.db.client
+        .from('User')
+        .select('courseName')
+        .eq('id', application.userId)
+        .maybeSingle();
+      if (studentProfile?.courseName) {
+        resolvedCourseName = String(studentProfile.courseName).trim();
+      }
+    }
+    if (!resolvedCourseName || resolvedCourseName.toLowerCase() === 'n/a' || resolvedCourseName.toLowerCase() === 'pending') {
+      throw new BadRequestException(
+        'Course Name is required before sending this application to a bank. Please add the Course Name in the student profile first.',
+      );
+    }
+    if (!application.courseName && resolvedCourseName) {
+      await this.db.client
+        .from('LoanApplication')
+        .update({ courseName: resolvedCourseName, updatedAt: new Date().toISOString() })
+        .eq('id', applicationId);
+      application.courseName = resolvedCourseName;
+    }
+
     // Check if already submitted to this bank
     const { data: existing } = await this.db.client
       .from('BankSubmission')
@@ -479,6 +504,31 @@ export class BankWorkflowService {
 
     if (appError || !application) {
       throw new NotFoundException('Application not found');
+    }
+
+    // Ensure Course Name is set on either the application or the student profile before sending to bank
+    let resolvedCourseName = String(application.courseName || application.course || '').trim();
+    if ((!resolvedCourseName || resolvedCourseName.toLowerCase() === 'n/a' || resolvedCourseName.toLowerCase() === 'pending') && application.userId) {
+      const { data: studentProfile } = await this.db.client
+        .from('User')
+        .select('courseName')
+        .eq('id', application.userId)
+        .maybeSingle();
+      if (studentProfile?.courseName) {
+        resolvedCourseName = String(studentProfile.courseName).trim();
+      }
+    }
+    if (!resolvedCourseName || resolvedCourseName.toLowerCase() === 'n/a' || resolvedCourseName.toLowerCase() === 'pending') {
+      throw new BadRequestException(
+        'Course Name is required before sending this application to a bank. Please add the Course Name in the student profile first.',
+      );
+    }
+    if (!application.courseName && resolvedCourseName) {
+      await this.db.client
+        .from('LoanApplication')
+        .update({ courseName: resolvedCourseName, updatedAt: new Date().toISOString() })
+        .eq('id', applicationId);
+      application.courseName = resolvedCourseName;
     }
 
     // Fetch documents list from ApplicationDocument & UserDocument
@@ -2878,6 +2928,31 @@ export class BankWorkflowService {
 
     if (appError || !application) {
       throw new NotFoundException('Application not found');
+    }
+
+    // Ensure Course Name is set on either the application or the student profile before sending to bank
+    let resolvedCourseName = String(application.courseName || application.course || '').trim();
+    if ((!resolvedCourseName || resolvedCourseName.toLowerCase() === 'n/a' || resolvedCourseName.toLowerCase() === 'pending') && application.userId) {
+      const { data: studentProfile } = await this.db.client
+        .from('User')
+        .select('courseName')
+        .eq('id', application.userId)
+        .maybeSingle();
+      if (studentProfile?.courseName) {
+        resolvedCourseName = String(studentProfile.courseName).trim();
+      }
+    }
+    if (!resolvedCourseName || resolvedCourseName.toLowerCase() === 'n/a' || resolvedCourseName.toLowerCase() === 'pending') {
+      throw new BadRequestException(
+        'Course Name is required before sending this application to a bank. Please add the Course Name in the student profile first.',
+      );
+    }
+    if (!application.courseName && resolvedCourseName) {
+      await this.db.client
+        .from('LoanApplication')
+        .update({ courseName: resolvedCourseName, updatedAt: new Date().toISOString() })
+        .eq('id', applicationId);
+      application.courseName = resolvedCourseName;
     }
 
     const createdSubmissions: any[] = [];

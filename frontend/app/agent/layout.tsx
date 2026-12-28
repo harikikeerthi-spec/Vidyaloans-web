@@ -8,6 +8,7 @@ import { AgentProvider, useAgent } from "./AgentContext";
 import Link from "next/link";
 import SupportTicketModal from "@/components/SupportTicketModal";
 import { DialerProvider } from "@/contexts/DialerContext";
+import BankDialerToggle from "@/components/Caller/BankDialerToggle";
 
 function AgentLayoutInner({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
@@ -192,7 +193,8 @@ function AgentLayoutInner({ children }: { children: React.ReactNode }) {
                         </div>
 
                         {/* Support Desk Quick Trigger Info */}
-                        <div className="flex items-center gap-8">
+                        <div className="flex items-center gap-6">
+                            <BankDialerToggle dashboardType="Agent" />
                             <div className="hidden lg:flex items-center gap-6 pr-6 border-r border-gray-100">
                                 <div className="text-right">
                                     <p className="text-[9px] font-black text-gray-400 uppercase tracking-[0.15em] mb-1">Assigned Staff RM</p>

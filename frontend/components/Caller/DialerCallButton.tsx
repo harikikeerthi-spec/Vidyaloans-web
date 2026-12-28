@@ -29,11 +29,34 @@ export default function DialerCallButton({
   onError,
 }: DialerCallButtonProps) {
   const [calling, setCalling] = useState(false);
-  const { callSingle, status, mobileConnected } = useDialer();
+  const { callSingle, status, mobileConnected, activeCall } = useDialer();
+
+  const normalizeDigits = (val?: string) =>
+    String(val || "").replace(/\D/g, "").slice(-10);
+
+  const buttonDigits = normalizeDigits(phoneNumber);
+  const activeDigits = normalizeDigits(activeCall?.phoneNumber);
+  const isThisNumberActive = Boolean(
+    activeCall &&
+      !activeCall.ended &&
+      buttonDigits &&
+      activeDigits &&
+      buttonDigits === activeDigits
+  );
+
+  const liveLabel = isThisNumberActive
+    ? activeCall!.statusLabel === "Dialing..."
+      ? "Calling..."
+      : activeCall!.statusLabel
+    : calling
+      ? "Calling..."
+      : label;
+
+  const isBusy = calling || isThisNumberActive;
 
   const handleDial = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!phoneNumber || calling) return;
+    if (!phoneNumber || isBusy) return;
 
     setCalling(true);
     try {
@@ -70,22 +93,34 @@ export default function DialerCallButton({
     <button
       type="button"
       onClick={handleDial}
-      disabled={calling || !phoneNumber}
+      disabled={isBusy || !phoneNumber}
       title={
-        isPaired
-          ? `Call ${phoneNumber} via paired Mobile APK`
-          : `Call ${phoneNumber} via Mobile APK Dialer`
+        isThisNumberActive
+          ? `${liveLabel} (${phoneNumber})`
+          : isPaired
+            ? `Call ${phoneNumber} via paired Mobile APK`
+            : `Call ${phoneNumber} via Mobile APK Dialer`
       }
-      className={`inline-flex items-center font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white transition-colors cursor-pointer shadow-2xs ${sizeClasses} ${className}`}
+      className={`inline-flex items-center font-semibold transition-colors shadow-2xs ${
+        isThisNumberActive
+          ? "bg-indigo-600 text-white animate-pulse cursor-wait"
+          : "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white cursor-pointer"
+      } ${sizeClasses} ${className}`}
     >
       <span
         className={`material-symbols-outlined ${
           size === "xs" ? "text-[13px]" : "text-[15px]"
         } ${calling ? "animate-spin" : ""}`}
       >
-        {calling ? "progress_activity" : "call"}
+        {calling
+          ? "progress_activity"
+          : isThisNumberActive
+            ? activeCall?.statusLabel === "Speaking"
+              ? "record_voice_over"
+              : "phone_in_talk"
+            : "call"}
       </span>
-      <span>{calling ? "Dialing..." : label}</span>
+      <span>{liveLabel}</span>
     </button>
   );
 }

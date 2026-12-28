@@ -5,7 +5,6 @@ import { callerApi } from "@/lib/api";
 import { format } from "date-fns";
 import DialerCallButton from "./DialerCallButton";
 import DialerLogsPanel from "./DialerLogsPanel";
-import ConnectDialerCard from "./ConnectDialerCard";
 import BulkDialerBar from "./BulkDialerBar";
 
 type CallerLeadStatus =
@@ -483,7 +482,6 @@ export default function CallerDashboard() {
 
       {showDialerLogs && (
         <div className="space-y-4">
-          <ConnectDialerCard dashboardType="Caller" />
           <BulkDialerBar
             selectedLeads={filteredLeads
               .filter((l) => l.phone)

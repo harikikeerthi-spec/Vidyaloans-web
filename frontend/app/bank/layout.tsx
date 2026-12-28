@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import BankNotificationsPanel from "@/components/bank/BankNotificationsPanel";
 import SupportTicketModal from "@/components/SupportTicketModal";
 import { DialerProvider } from "@/contexts/DialerContext";
+import BankDialerToggle from "@/components/Caller/BankDialerToggle";
 
 const bankLogos: Record<string, string> = {
     auxilo: "/banks/auxilo.png",
@@ -279,14 +280,12 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
             items: [
                 { icon: "forum", label: "Secure Chat Stream", path: "/bank/chat", badge: chatCount },
                 { icon: "confirmation_number", label: "Support Tickets", path: "/bank/support-tickets" },
-                { icon: "folder_shared", label: "Document Vault", path: "/bank/documents" },
                 { icon: "receipt_long", label: "Processing Fees", path: "/bank/fees" },
             ]
         },
         {
             category: "Analytics & Settings",
             items: [
-                { icon: "monitoring", label: "Analytics & SLA", path: "/bank/analytics" },
                 { icon: "settings", label: "Settings & Profile", path: "/bank/settings" },
             ]
         }
@@ -424,6 +423,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
             </motion.aside>
 
             {/* Main Content */}
+            <DialerProvider dashboardType="Bank">
             <main
                 id="main-content"
                 tabIndex={-1}
@@ -435,7 +435,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
                     className="h-[72px] bg-white border-b border-slate-200/80 px-8 flex items-center justify-between sticky top-0 z-30 flex-shrink-0 shadow-sm"
                 >
                     {/* F30 Global Search Bar */}
-                    <div className="relative w-full max-w-md">
+                    <div className="relative flex-1 max-w-xl mr-4">
                         <input
                             type="text"
                             placeholder="Global Search: Student name, LAN, university..."
@@ -501,33 +501,9 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
                         </AnimatePresence>
                     </div>
 
-                    {/* F16 Notification Center & System Ticker */}
+                    {/* F16 Notification Center & Dialer Toggle */}
                     <div className="flex items-center gap-6">
-                        {/* Partner Bank Identity Badge */}
-                        {(selectedBankKey || bankName) && (
-                            <div className="hidden md:flex items-center gap-3 px-4 py-1.5 rounded-full border border-[#E2E8F0] bg-white shadow-sm">
-                                {bankLogo || (selectedBankKey && bankLogos[selectedBankKey]) ? (
-                                    <img
-                                        src={bankLogo || bankLogos[selectedBankKey]}
-                                        alt={bankName}
-                                        className="h-7 max-w-[60px] object-contain rounded"
-                                        title={bankName}
-                                        onError={(e) => {
-                                            (e.target as HTMLElement).style.display = 'none';
-                                        }}
-                                    />
-                                ) : (
-                                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[9px] font-black"
-                                        style={{ background: 'linear-gradient(135deg, #6605c7, #8b24e5)' }}>
-                                        {bankName?.[0] || 'B'}
-                                    </div>
-                                )}
-                                <div className="flex flex-col min-w-0">
-                                    <span className="text-[8px] font-black uppercase tracking-[0.2em] text-gray-400 leading-none">Partner Bank</span>
-                                    <span className="text-[11.5px] font-bold text-gray-800 leading-tight truncate max-w-[120px]" title={bankName}>{bankName}</span>
-                                </div>
-                            </div>
-                        )}
+                        <BankDialerToggle />
 
                         {/* Live Protocol tag & Real-time Sync Timer */}
                         <div className="hidden sm:flex items-center gap-4 border-r border-gray-100 pr-4">
@@ -554,10 +530,11 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
                     }
                 `}} />
 
-                <div className="relative p-6 lg:p-8 w-full">
-                    <DialerProvider dashboardType="Bank">{children}</DialerProvider>
+                <div className="relative p-4 lg:px-5 lg:py-3 w-full">
+                    {children}
                 </div>
             </main>
+            </DialerProvider>
 
             {/* Decorative floating orbs */}
             <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">

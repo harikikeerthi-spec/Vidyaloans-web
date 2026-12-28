@@ -6,15 +6,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { bankApi, referenceApi } from "@/lib/api";
 import { PageHeader } from "@/components/bank/SharedUI";
 import Link from "next/link";
-import ConnectDialerCard from "@/components/Caller/ConnectDialerCard";
-import DialerHeaderButton from "@/components/Caller/DialerHeaderButton";
 
 export default function BankSettings() {
     const [mounted, setMounted] = useState(false);
     const { user } = useAuth();
 
     // Tabs
-    const [activeTab, setActiveTab] = useState<"preferences" | "verdicts" | "dialer" | "support">("preferences");
+    const [activeTab, setActiveTab] = useState<"verdicts" | "support">("verdicts");
 
     // Per-user dynamic Audit Verdicts state
     const [verdicts, setVerdicts] = useState<Array<{ id: string; code: string; label: string; color: string; sortOrder?: number }>>([]);
@@ -98,22 +96,6 @@ export default function BankSettings() {
         }
     };
 
-    // Existing preferences state
-    const [emailAlerts, setEmailAlerts] = useState(true);
-    const [smsAlerts, setSmsAlerts] = useState(false);
-    const [autoAssign, setAutoAssign] = useState(true);
-    const [slaThreshold, setSlaThreshold] = useState("48");
-    const [saving, setSaving] = useState(false);
-    const [saveStatus, setSaveStatus] = useState<"idle" | "success" | "error">("idle");
-
-    // F38: Scheduled Reports Scheduler States
-    const [reportFrequency, setReportFrequency] = useState("daily");
-    const [reportDispatchHour, setReportDispatchHour] = useState("08:00");
-    const [reportRecipients, setReportRecipients] = useState(user?.email || "");
-    const [reportFormat, setReportFormat] = useState({ csv: true, pdf: false, xlsx: true });
-    const [savingReports, setSavingReports] = useState(false);
-    const [reportSaveStatus, setReportSaveStatus] = useState(false);
-
     // F43: Metadata & Tags States
     const [tags, setTags] = useState([
         { name: "High Net Worth", color: "#eab308", bg: "#fef9c3", text: "#854d0e", count: 12 },
@@ -163,24 +145,9 @@ export default function BankSettings() {
         setMounted(true);
     }, []);
 
-    // Load persisted bank settings from localStorage and live metrics from backend
+    // Load live metrics from backend
     useEffect(() => {
         if (!mounted || !user) return;
-        const storageKey = `bank_settings_${activeBankName.toLowerCase().replace(/\s+/g, "_")}`;
-        try {
-            const saved = localStorage.getItem(storageKey);
-            if (saved) {
-                const parsed = JSON.parse(saved);
-                if (typeof parsed.emailAlerts === "boolean") setEmailAlerts(parsed.emailAlerts);
-                if (typeof parsed.smsAlerts === "boolean") setSmsAlerts(parsed.smsAlerts);
-                if (typeof parsed.autoAssign === "boolean") setAutoAssign(parsed.autoAssign);
-                if (parsed.slaThreshold) setSlaThreshold(String(parsed.slaThreshold));
-                if (parsed.reportFrequency) setReportFrequency(parsed.reportFrequency);
-                if (parsed.reportDispatchHour) setReportDispatchHour(parsed.reportDispatchHour);
-                if (parsed.reportRecipients !== undefined) setReportRecipients(parsed.reportRecipients);
-                if (parsed.reportFormat) setReportFormat(parsed.reportFormat);
-            }
-        } catch { }
 
         setLoadingDynamic(true);
         Promise.allSettled([
@@ -261,37 +228,6 @@ export default function BankSettings() {
             .finally(() => setLoadingDynamic(false));
     }, [mounted, user, activeBankName]);
 
-    const persistBankSettings = (overrides: Record<string, any> = {}) => {
-        try {
-            const storageKey = `bank_settings_${activeBankName.toLowerCase().replace(/\s+/g, "_")}`;
-            const payload = {
-                emailAlerts,
-                smsAlerts,
-                autoAssign,
-                slaThreshold,
-                reportFrequency,
-                reportDispatchHour,
-                reportRecipients,
-                reportFormat,
-                ...overrides,
-            };
-            localStorage.setItem(storageKey, JSON.stringify(payload));
-        } catch { }
-    };
-
-    const handleSave = (e: React.FormEvent) => {
-        e.preventDefault();
-        setSaving(true);
-        setSaveStatus("idle");
-        persistBankSettings();
-
-        setTimeout(() => {
-            setSaving(false);
-            setSaveStatus("success");
-            setTimeout(() => setSaveStatus("idle"), 3000);
-        }, 400);
-    };
-
     // Tag handlers
     const handleDeleteTag = (name: string) => {
         setTags(prev => prev.filter(t => t.name !== name));
@@ -332,18 +268,6 @@ export default function BankSettings() {
 
         setTags(prev => [...prev, newTag]);
         setNewTagName("");
-    };
-
-    // Scheduled reports save handler
-    const handleSaveReports = (e: React.FormEvent) => {
-        e.preventDefault();
-        setSavingReports(true);
-        setReportSaveStatus(false);
-        persistBankSettings();
-        setTimeout(() => {
-            setSavingReports(false);
-            setReportSaveStatus(true);
-        }, 400);
     };
 
     // Integration Feedback Submit
@@ -511,201 +435,6 @@ export default function BankSettings() {
                     })}
                 </div>
             )}
-        </div>
-    );
-
-    // Sub-components layout tabs
-    const renderPreferencesTab = () => (
-        <div className="space-y-6">
-            {/* System Preferences Form */}
-            <form onSubmit={handleSave} className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
-                <div className="flex items-center justify-between border-b border-purple-50/50 pb-4">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                        <span className="material-symbols-outlined text-purple-600">settings_suggest</span>
-                        Audit System Preferences
-                    </h3>
-                </div>
-
-                {/* Toggles */}
-                <div className="space-y-4">
-                    <div className="flex justify-between items-center py-1">
-                        <div>
-                            <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide">Email Transmissions</h4>
-                            <p className="text-[9px] text-gray-400 mt-0.5">Send a digest of incoming application files daily.</p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setEmailAlerts(!emailAlerts)}
-                            className={`w-10 h-6 rounded-full transition-all relative ${emailAlerts ? 'bg-[#6605c7]' : 'bg-gray-200'}`}
-                        >
-                            <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-all ${emailAlerts ? 'translate-x-4' : 'translate-x-0'}`} />
-                        </button>
-                    </div>
-
-                    <div className="flex justify-between items-center py-1">
-                        <div>
-                            <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide">SMS Security Alerts</h4>
-                            <p className="text-[9px] text-gray-400 mt-0.5">Alert mobile phone when critical priority file is logged.</p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setSmsAlerts(!smsAlerts)}
-                            className={`w-10 h-6 rounded-full transition-all relative ${smsAlerts ? 'bg-[#6605c7]' : 'bg-gray-200'}`}
-                        >
-                            <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-all ${smsAlerts ? 'translate-x-4' : 'translate-x-0'}`} />
-                        </button>
-                    </div>
-
-                    <div className="flex justify-between items-center py-1">
-                        <div>
-                            <h4 className="text-xs font-black text-gray-800 uppercase tracking-wide">Auto-Allocation Algorithm</h4>
-                            <p className="text-[9px] text-gray-400 mt-0.5">Distribute incoming files to active credit officers automatically.</p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setAutoAssign(!autoAssign)}
-                            className={`w-10 h-6 rounded-full transition-all relative ${autoAssign ? 'bg-[#6605c7]' : 'bg-gray-200'}`}
-                        >
-                            <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-all ${autoAssign ? 'translate-x-4' : 'translate-x-0'}`} />
-                        </button>
-                    </div>
-                </div>
-
-                {/* Select fields */}
-                <div className="grid grid-cols-1 md:w-1/2 gap-4 border-t border-purple-50/50 pt-6">
-                    <div>
-                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">SLA Escalation Threshold</label>
-                        <select
-                            value={slaThreshold}
-                            onChange={(e) => setSlaThreshold(e.target.value)}
-                            className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                        >
-                            <option value="24">24 Hours (Aggressive)</option>
-                            <option value="48">48 Hours (Standard)</option>
-                            <option value="72">72 Hours (Relaxed)</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div className="flex justify-between items-center border-t border-purple-50/50 pt-6">
-                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
-                        {saveStatus === "success" && (
-                            <span className="text-emerald-600 flex items-center gap-1 font-black">
-                                <span className="material-symbols-outlined text-sm">check_circle</span>
-                                Preferences saved
-                            </span>
-                        )}
-                    </span>
-                    <button
-                        type="submit"
-                        disabled={saving}
-                        className="px-5 py-2.5 bg-[#6605c7] hover:bg-[#8b24e5] text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-purple-500/20 transition-all flex items-center justify-center gap-2"
-                    >
-                        <span className="material-symbols-outlined text-sm font-black">save</span>
-                        {saving ? "Saving..." : "Save Preferences"}
-                    </button>
-                </div>
-            </form>
-
-            {/* F38: Scheduled Reports Scheduler */}
-            <form onSubmit={handleSaveReports} className="glass-card bg-white/80 backdrop-blur-md border border-purple-50 p-6 rounded-3xl space-y-6 shadow-lg shadow-purple-900/[0.01]">
-                <div className="border-b border-purple-50/50 pb-4">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                        <span className="material-symbols-outlined text-purple-600">mail_lock</span>
-                        Scheduled Email Reports
-                    </h3>
-                    <p className="text-[9px] text-gray-400 mt-0.5">Automate system analytical report dispatches to banking risk heads.</p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Dispatch Frequency</label>
-                        <select
-                            value={reportFrequency}
-                            onChange={(e) => setReportFrequency(e.target.value)}
-                            className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                        >
-                            <option value="daily">Daily Summary (Every morning)</option>
-                            <option value="weekly">Weekly Deep-Dive (Friday evening)</option>
-                            <option value="monthly">Monthly Audit Compilation (End of month)</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Dispatch Time</label>
-                        <input
-                            type="time"
-                            value={reportDispatchHour}
-                            onChange={(e) => setReportDispatchHour(e.target.value)}
-                            className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold focus:outline-none focus:border-[#6605c7] text-gray-700"
-                        />
-                    </div>
-                </div>
-
-                <div>
-                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Email Recipients (comma separated)</label>
-                    <input
-                        type="text"
-                        value={reportRecipients}
-                        onChange={(e) => setReportRecipients(e.target.value)}
-                        className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:border-[#6605c7] text-gray-700"
-                        placeholder="recipient@sbi.co.in"
-                    />
-                </div>
-
-                <div>
-                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-2">Report Attachments</label>
-                    <div className="flex gap-4">
-                        <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
-                            <input
-                                type="checkbox"
-                                checked={reportFormat.csv}
-                                onChange={(e) => setReportFormat({ ...reportFormat, csv: e.target.checked })}
-                                className="accent-[#6605c7]"
-                            />
-                            Excel CSV Format
-                        </label>
-                        <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
-                            <input
-                                type="checkbox"
-                                checked={reportFormat.pdf}
-                                onChange={(e) => setReportFormat({ ...reportFormat, pdf: e.target.checked })}
-                                className="accent-[#6605c7]"
-                            />
-                            PDF Analytics Dossier
-                        </label>
-                        <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600 font-bold">
-                            <input
-                                type="checkbox"
-                                checked={reportFormat.xlsx}
-                                onChange={(e) => setReportFormat({ ...reportFormat, xlsx: e.target.checked })}
-                                className="accent-[#6605c7]"
-                            />
-                            XLSX Spreadsheet
-                        </label>
-                    </div>
-                </div>
-
-                <div className="flex justify-between items-center border-t border-purple-50/50 pt-6">
-                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
-                        {reportSaveStatus && (
-                            <span className="text-emerald-600 flex items-center gap-1 font-black">
-                                <span className="material-symbols-outlined text-sm">schedule_send</span>
-                                Next run: Tomorrow at {reportDispatchHour}
-                            </span>
-                        )}
-                    </span>
-                    <button
-                        type="submit"
-                        disabled={savingReports}
-                        className="px-5 py-2.5 bg-[#6605c7] hover:bg-[#8b24e5] text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-purple-500/20 transition-all flex items-center justify-center gap-2"
-                    >
-                        <span className="material-symbols-outlined text-sm font-black">schedule</span>
-                        {savingReports ? "Updating Schedule..." : "Set Dispatch Schedule"}
-                    </button>
-                </div>
-            </form>
-
         </div>
     );
 
@@ -1031,17 +760,12 @@ export default function BankSettings() {
     return (
         <div className="w-full space-y-8 relative z-10">
             {/* Page Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <PageHeader
-                    title="Settings & Profile"
-                    description="Manage your credit auditor account settings, configure automated task rules, and adjust notification preferences."
-                    moduleName="Settings & Profile"
-                    icon="settings"
-                />
-                <div className="shrink-0">
-                    <DialerHeaderButton dashboardType="Bank" />
-                </div>
-            </div>
+            <PageHeader
+                title="Settings & Profile"
+                description="Manage your credit auditor account settings, configure automated task rules, and adjust notification preferences."
+                moduleName="Settings & Profile"
+                icon="settings"
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Left Column Profile & Stats */}
@@ -1107,18 +831,6 @@ export default function BankSettings() {
                     <div className="flex border-b border-purple-100/50 overflow-x-auto no-scrollbar gap-2">
                         <button
                             type="button"
-                            onClick={() => setActiveTab("preferences")}
-                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "preferences" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
-                                }`}
-                        >
-                            <span className="material-symbols-outlined text-[16px]">tune</span>
-                            Preferences & Routing
-                            {activeTab === "preferences" && (
-                                <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#6605c7]" />
-                            )}
-                        </button>
-                        <button
-                            type="button"
                             onClick={() => setActiveTab("verdicts")}
                             className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "verdicts" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
                                 }`}
@@ -1126,18 +838,6 @@ export default function BankSettings() {
                             <span className="material-symbols-outlined text-[16px]">gavel</span>
                             Audit Verdicts
                             {activeTab === "verdicts" && (
-                                <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#6605c7]" />
-                            )}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab("dialer")}
-                            className={`pb-4 px-4 text-[10px] font-black uppercase tracking-wider relative transition-all whitespace-nowrap flex items-center gap-1.5 ${activeTab === "dialer" ? "text-[#6605c7]" : "text-gray-400 hover:text-gray-600"
-                                }`}
-                        >
-                            <span className="material-symbols-outlined text-[16px]">phonelink_ring</span>
-                            Dialer App
-                            {activeTab === "dialer" && (
                                 <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#6605c7]" />
                             )}
                         </button>
@@ -1165,9 +865,7 @@ export default function BankSettings() {
                             transition={{ duration: 0.2 }}
                             className="space-y-6"
                         >
-                            {activeTab === "preferences" && renderPreferencesTab()}
                             {activeTab === "verdicts" && renderVerdictsTab()}
-                            {activeTab === "dialer" && <ConnectDialerCard dashboardType="Bank" />}
                             {activeTab === "support" && renderSupportTab()}
                         </motion.div>
                     </AnimatePresence>

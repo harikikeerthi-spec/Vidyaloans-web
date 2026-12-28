@@ -30,6 +30,15 @@ export interface DialerCampaignState {
   statusText: string;
 }
 
+export interface ActiveCallState {
+  phoneNumber: string;
+  leadName?: string;
+  status: string;
+  statusLabel: string;
+  startedAt: number;
+  ended: boolean;
+}
+
 interface DialerContextValue {
   status: DialerConnectionStatus;
   pairingCode: string | null;
@@ -44,6 +53,8 @@ interface DialerContextValue {
   pairingLoading: boolean;
   error: string | null;
   campaignState: DialerCampaignState;
+  activeCall: ActiveCallState | null;
+  clearActiveCall: () => void;
   connect: (dashboardType?: string, phone?: string) => Promise<void>;
   disconnect: () => void;
   simulateMockPair: () => void;
@@ -120,12 +131,34 @@ export function DialerProvider({
   const [pairingLoading, setPairingLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [campaignState, setCampaignState] = useState<DialerCampaignState>(DEFAULT_CAMPAIGN);
+  const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
+  const [callElapsedSec, setCallElapsedSec] = useState(0);
 
   const dialerRef = useRef<any>(null);
   const webAccessTokenRef = useRef<string | null>(null);
   const pairedPhoneRef = useRef<string | null>(null);
   const savedLeadsRef = useRef<DialerLeadPayload[]>([]);
   const campaignIdRef = useRef<string | null>(null);
+  const clearCallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearActiveCall = useCallback(() => {
+    if (clearCallTimerRef.current) {
+      clearTimeout(clearCallTimerRef.current);
+      clearCallTimerRef.current = null;
+    }
+    setActiveCall(null);
+    setCallElapsedSec(0);
+  }, []);
+
+  useEffect(() => {
+    if (!activeCall || activeCall.ended) return;
+    const tick = () => {
+      setCallElapsedSec(Math.max(0, Math.floor((Date.now() - activeCall.startedAt) / 1000)));
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [activeCall]);
 
   const cleanupSdk = useCallback(() => {
     if (dialerRef.current) {
@@ -280,6 +313,7 @@ export function DialerProvider({
         });
         on("callUpdate", (data: any) => {
           const st = String(data?.status || "");
+          const lower = st.toLowerCase();
           const isDone = [
             "completed",
             "answered",
@@ -288,7 +322,57 @@ export function DialerProvider({
             "failed",
             "ended",
             "interrupted",
-          ].includes(st.toLowerCase());
+          ].includes(lower);
+          const isTerminal = [
+            "completed",
+            "no_answer",
+            "busy",
+            "failed",
+            "ended",
+            "interrupted",
+          ].includes(lower);
+          const labelMap: Record<string, string> = {
+            initiated: "Dialing...",
+            queued: "Dialing...",
+            dialing: "Dialing...",
+            ringing: "Ringing...",
+            answered: "Speaking",
+            in_progress: "Speaking",
+            "in-progress": "Speaking",
+            connected: "Speaking",
+            speaking: "Speaking",
+            active: "Speaking",
+            completed: "Call Ended",
+            ended: "Call Ended",
+            no_answer: "No Answer",
+            busy: "Line Busy",
+            failed: "Call Failed",
+            interrupted: "Interrupted",
+          };
+          const statusLabel = labelMap[lower] || (st ? st : "Calling...");
+
+          setActiveCall((prev) => {
+            const next: ActiveCallState = {
+              phoneNumber: prev?.phoneNumber || data?.phoneMasked || "Unknown",
+              leadName: prev?.leadName || data?.name,
+              status: lower || "calling",
+              statusLabel,
+              startedAt:
+                lower === "answered" || lower === "in_progress" || lower === "speaking" || lower === "connected"
+                  ? Date.now()
+                  : prev?.startedAt || Date.now(),
+              ended: isTerminal,
+            };
+            return next;
+          });
+
+          if (isTerminal) {
+            if (clearCallTimerRef.current) clearTimeout(clearCallTimerRef.current);
+            clearCallTimerRef.current = setTimeout(() => {
+              setActiveCall(null);
+            }, 4000);
+          }
+
           setCampaignState((prev) => ({
             ...prev,
             active: true,
@@ -305,6 +389,15 @@ export function DialerProvider({
           }));
         });
         on("hangup", (data: any) => {
+          setActiveCall((prev) =>
+            prev
+              ? { ...prev, status: "ended", statusLabel: data?.reason || "Call Ended", ended: true }
+              : null
+          );
+          if (clearCallTimerRef.current) clearTimeout(clearCallTimerRef.current);
+          clearCallTimerRef.current = setTimeout(() => {
+            setActiveCall(null);
+          }, 4000);
           setCampaignState((prev) => ({
             ...prev,
             active: false,
@@ -460,6 +553,11 @@ export function DialerProvider({
       externalRef?: string;
       consentSource?: string;
     }): Promise<{ message: string; mode: "live" | "mock" }> => {
+      if (clearCallTimerRef.current) {
+        clearTimeout(clearCallTimerRef.current);
+        clearCallTimerRef.current = null;
+      }
+
       // If live Universal Dialer SDK is paired & both Web + Mobile are green, dial directly via SDK
       if (!mockMode && status === "connected" && webConnected && mobileConnected && dialerRef.current) {
         const sdk = dialerRef.current;
@@ -470,14 +568,27 @@ export function DialerProvider({
           consentSource: input.consentSource || "vidyaloans_dashboard",
         };
         if (typeof sdk.createCampaign === "function" && typeof sdk.startCampaign === "function") {
-          const camp = await sdk.createCampaign({
-            name: `Call ${contact.name || contact.phone}`,
-            callCategory: "service",
-            contacts: [contact],
+          setActiveCall({
+            phoneNumber: input.phoneNumber,
+            leadName: input.leadName,
+            status: "dialing",
+            statusLabel: "Dialing...",
+            startedAt: Date.now(),
+            ended: false,
           });
-          campaignIdRef.current = camp.id;
-          await sdk.startCampaign(camp.id);
-          return { message: `Dialing ${input.phoneNumber} via paired Mobile APK...`, mode: "live" };
+          try {
+            const camp = await sdk.createCampaign({
+              name: `Call ${contact.name || contact.phone}`,
+              callCategory: "service",
+              contacts: [contact],
+            });
+            campaignIdRef.current = camp.id;
+            await sdk.startCampaign(camp.id);
+            return { message: `Dialing ${input.phoneNumber} via paired Mobile APK...`, mode: "live" };
+          } catch (err) {
+            setActiveCall(null);
+            throw err;
+          }
         }
       }
 
@@ -488,21 +599,40 @@ export function DialerProvider({
         );
       }
 
-      // Fallback / backend proxy (with explicit paired session targeting) or mock mode
-      const res: any = await callerApi.initiateDialerCall({
+      setActiveCall({
         phoneNumber: input.phoneNumber,
-        leadId: input.leadId,
         leadName: input.leadName,
-        externalRef: input.externalRef || input.leadId,
-        agentPhone: pairedPhoneRef.current || undefined,
-        webAccessToken: webAccessTokenRef.current || undefined,
-        pairingCode: pairingCode || undefined,
-        dashboardType: normalizedDashboard,
+        status: "dialing",
+        statusLabel: mockMode ? "Calling (Mock)..." : "Dialing...",
+        startedAt: Date.now(),
+        ended: false,
       });
-      return {
-        message: res?.message || `Call initiated to ${input.phoneNumber}`,
-        mode: res?.mode === "live" ? "live" : "mock",
-      };
+
+      // Fallback / backend proxy (with explicit paired session targeting) or mock mode
+      try {
+        const res: any = await callerApi.initiateDialerCall({
+          phoneNumber: input.phoneNumber,
+          leadId: input.leadId,
+          leadName: input.leadName,
+          externalRef: input.externalRef || input.leadId,
+          agentPhone: pairedPhoneRef.current || undefined,
+          webAccessToken: webAccessTokenRef.current || undefined,
+          pairingCode: pairingCode || undefined,
+          dashboardType: normalizedDashboard,
+        });
+        if (mockMode) {
+          clearCallTimerRef.current = setTimeout(() => {
+            setActiveCall(null);
+          }, 5000);
+        }
+        return {
+          message: res?.message || `Call initiated to ${input.phoneNumber}`,
+          mode: res?.mode === "live" ? "live" : "mock",
+        };
+      } catch (err) {
+        setActiveCall(null);
+        throw err;
+      }
     },
     [mockMode, status, webConnected, mobileConnected, pairingCode, normalizedDashboard]
   );
@@ -614,6 +744,8 @@ export function DialerProvider({
         pairingLoading,
         error,
         campaignState,
+        activeCall,
+        clearActiveCall,
         connect,
         disconnect,
         simulateMockPair,
@@ -624,6 +756,60 @@ export function DialerProvider({
       }}
     >
       {children}
+      {activeCall && (
+        <div className="fixed bottom-5 right-5 z-[130] flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 min-w-[270px] max-w-sm">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              activeCall.ended
+                ? "bg-slate-700 text-slate-300"
+                : activeCall.statusLabel === "Speaking"
+                  ? "bg-emerald-500 text-white animate-pulse"
+                  : "bg-indigo-500 text-white animate-pulse"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              {activeCall.ended
+                ? "call_end"
+                : activeCall.statusLabel === "Speaking"
+                  ? "record_voice_over"
+                  : "phone_in_talk"}
+            </span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className={`text-[11px] font-bold uppercase tracking-wider ${
+                  activeCall.ended
+                    ? "text-slate-300"
+                    : activeCall.statusLabel === "Speaking"
+                      ? "text-emerald-400"
+                      : "text-indigo-300"
+                }`}
+              >
+                {activeCall.statusLabel}
+              </span>
+              {!activeCall.ended && (
+                <span className="text-[11px] font-mono text-slate-300">
+                  {Math.floor(callElapsedSec / 60)}:
+                  {String(callElapsedSec % 60).padStart(2, "0")}
+                </span>
+              )}
+            </div>
+            <p className="text-xs font-semibold text-white truncate">
+              {activeCall.leadName ? `${activeCall.leadName} • ` : ""}
+              <span className="font-mono">{activeCall.phoneNumber}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={clearActiveCall}
+            className="w-7 h-7 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+            title="Dismiss"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
     </DialerContext.Provider>
   );
 }
@@ -646,6 +832,8 @@ export function useDialer(): DialerContextValue {
       pairingLoading: false,
       error: null,
       campaignState: DEFAULT_CAMPAIGN,
+      activeCall: null,
+      clearActiveCall: () => {},
       connect: async () => {},
       disconnect: () => {},
       simulateMockPair: () => {},

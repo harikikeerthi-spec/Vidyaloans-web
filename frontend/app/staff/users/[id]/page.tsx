@@ -79,6 +79,7 @@ export default function ProfileTab() {
         nationality: "",
         studyDestination: "",
         targetUniversity: "",
+        courseName: "",
         panNumber: "",
         aadhaarNumber: "",
         passportNumber: "",
@@ -580,6 +581,7 @@ export default function ProfileTab() {
             })(),
             studyDestination: userData?.studyDestination || userData?.countryOfEducation || userData?.country || (userApplications && userApplications[0]?.country) || (userApplications && userApplications[0]?.studyDestination) || "",
             targetUniversity: userData?.targetUniversity || userData?.universityName || userData?.university || (userApplications && userApplications[0]?.universityName) || (userApplications && userApplications[0]?.university) || (userApplications && userApplications[0]?.targetUniversity) || "",
+            courseName: userData?.courseName || userData?.course || userData?.academic?.courseName || (userApplications && userApplications[0]?.courseName) || (userApplications && userApplications[0]?.course) || "",
             panNumber: userData?.panNumber || userData?.pan || userData?.panCardNumber || extPan || "",
             aadhaarNumber: userData?.aadhaarNumber || userData?.aadharNumber || userData?.aadhaar || userData?.aadhar || extAadhaar || "",
             passportNumber: passportNumber || "",
@@ -659,6 +661,7 @@ export default function ProfileTab() {
                 targetUniversity: editForm.targetUniversity,
                 universityName: editForm.targetUniversity,
                 university: editForm.targetUniversity,
+                courseName: editForm.courseName,
                 panNumber: editForm.panNumber,
                 pan: editForm.panNumber,
                 panCardNumber: editForm.panNumber,
@@ -747,6 +750,7 @@ export default function ProfileTab() {
                     undergrad: { institute: editForm.ugCollege, percentage: editForm.ugScore },
                     targetUniversity: editForm.targetUniversity,
                     universityName: editForm.targetUniversity,
+                    courseName: editForm.courseName,
                     countryOfEducation: editForm.studyDestination,
                 },
                 twelfthSchool: editForm.hscCollege,
@@ -783,6 +787,8 @@ export default function ProfileTab() {
                         universityName: editForm.targetUniversity,
                         university: editForm.targetUniversity,
                         targetUniversity: editForm.targetUniversity,
+                        courseName: editForm.courseName,
+                        course: editForm.courseName,
                         country: editForm.studyDestination,
                         countryOfStudy: editForm.studyDestination,
                         studyDestination: editForm.studyDestination,
@@ -807,6 +813,8 @@ export default function ProfileTab() {
                     targetUniversity: editForm.targetUniversity,
                     universityName: editForm.targetUniversity,
                     university: editForm.targetUniversity,
+                    courseName: editForm.courseName,
+                    course: editForm.courseName,
                     studyDestination: editForm.studyDestination,
                     countryOfEducation: editForm.studyDestination,
                     country: editForm.studyDestination,
@@ -829,6 +837,8 @@ export default function ProfileTab() {
                         universityName: editForm.targetUniversity,
                         university: editForm.targetUniversity,
                         targetUniversity: editForm.targetUniversity,
+                        courseName: editForm.courseName,
+                        course: editForm.courseName,
                         country: editForm.studyDestination,
                         countryOfStudy: editForm.studyDestination,
                         studyDestination: editForm.studyDestination,
@@ -924,8 +934,8 @@ export default function ProfileTab() {
                         </div>
                     </div>
 
-                    {/* Row 2: DOB, Nationality, Destination Country */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-100">
+                    {/* Row 2: DOB, Nationality, Destination Country, Course Name */}
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 pt-4 border-t border-slate-100">
                         <div>
                             <span className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest block mb-1.5">Date of Birth</span>
                             <span className="text-sm font-semibold text-slate-800">
@@ -966,6 +976,19 @@ export default function ProfileTab() {
                                     userApplications?.find((app: any) => app.country || app.countryOfStudy || app.studyDestination)?.country ||
                                     userApplications?.find((app: any) => app.country || app.countryOfStudy || app.studyDestination)?.countryOfStudy ||
                                     userData?.academic?.countryOfEducation,
+                                    "Pending"
+                                )}
+                            </span>
+                        </div>
+                        <div>
+                            <span className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest block mb-1.5">Course Name</span>
+                            <span className="text-sm font-semibold text-slate-800">
+                                {getDisplayValue(
+                                    userApplications?.find((app: any) => app.courseName || app.course)?.courseName ||
+                                    userApplications?.find((app: any) => app.courseName || app.course)?.course ||
+                                    userData?.courseName ||
+                                    userData?.course ||
+                                    userData?.academic?.courseName,
                                     "Pending"
                                 )}
                             </span>
@@ -1678,6 +1701,16 @@ export default function ProfileTab() {
                                                 onChange={(e) => setEditForm(prev => ({ ...prev, targetUniversity: e.target.value }))}
                                                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
                                                 placeholder="e.g. Harvard University"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Course Name *</label>
+                                            <input
+                                                type="text"
+                                                value={editForm.courseName}
+                                                onChange={(e) => setEditForm(prev => ({ ...prev, courseName: e.target.value }))}
+                                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
+                                                placeholder="e.g. MS in Computer Science"
                                             />
                                         </div>
                                         <div>

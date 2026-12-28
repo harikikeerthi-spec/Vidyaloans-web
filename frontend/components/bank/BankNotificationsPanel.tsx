@@ -393,7 +393,7 @@ export default function BankNotificationsPanel({
       } else if (notification.type === "bank_disbursed") {
         router.push("/bank/disbursements");
       } else if (notification.type === "bank_sla_warning") {
-        router.push("/bank/analytics");
+        router.push(applicationId ? `/bank/applications?id=${applicationId}` : "/bank/applications");
       } else if (applicationId) {
         router.push(`/bank/applications?id=${applicationId}`);
       } else {

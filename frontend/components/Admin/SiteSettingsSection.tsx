@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import { adminApi, referenceApi } from "@/lib/api";
-import DialerHeaderButton from "@/components/Caller/DialerHeaderButton";
 import {
   Cpu,
   Key,
@@ -489,8 +488,6 @@ export default function SiteSettingsSection() {
               Unsaved changes
             </span>
           )}
-          <DialerHeaderButton dashboardType="Admin" />
-
           <button
             onClick={handleReset}
             disabled={resetting}

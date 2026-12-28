@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { bankApi, adminApi } from "@/lib/api";
 import BankApplicationDetailView from "@/components/bank/BankApplicationDetailView";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,7 +9,13 @@ import { motion, AnimatePresence } from "framer-motion";
 export default function BankApplicationDetailPage() {
     const params = useParams();
     const router = useRouter();
+    const searchParams = useSearchParams();
     const id = params?.id as string;
+    const rawTab = searchParams?.get("tab");
+    const initialTab =
+        rawTab && ["personal", "academic", "financial", "documents", "decisions", "remarks"].includes(rawTab)
+            ? (rawTab as "personal" | "academic" | "financial" | "documents" | "decisions" | "remarks")
+            : undefined;
 
     const [app, setApp] = useState<any | null>(null);
     const [loading, setLoading] = useState(true);
@@ -193,6 +199,7 @@ export default function BankApplicationDetailPage() {
             <BankApplicationDetailView
                 app={app}
                 loading={loading}
+                initialTab={initialTab}
                 onBack={handleBack}
                 onRefresh={fetchApplicationData}
                 onOpenLanModal={() => {

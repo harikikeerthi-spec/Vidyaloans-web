@@ -145,6 +145,51 @@ export default function DisbursementTracker() {
         }
     }, []);
 
+    const parseDisbursementHistory = (app: any): Tranche[] => {
+        const rawList = app?.disbursements || app?.disbursementTranches || app?.tranches;
+        if (Array.isArray(rawList) && rawList.length > 0) {
+            return rawList.map((t: any, idx: number) => ({
+                id: String(t.id || idx + 1),
+                amount: Number(t.amount || 0),
+                date: String(t.date || t.disbursedAt || app.disbursedAt || app.createdAt || ""),
+                utr: String(t.utr || t.utrNumber || t.referenceNo || ""),
+                mode: String(t.mode || t.transferMode || "NEFT"),
+            }));
+        }
+
+        const parsed: Tranche[] = [];
+        const remarksStr = String(app?.remarks || "");
+        const lines = remarksStr.split("\n");
+        lines.forEach((line, idx) => {
+            const structured = line.match(/\[Tranche\|amount=([^|]+)\|date=([^|]+)\|mode=([^|]+)\|utr=([^\]]+)\]/);
+            if (structured) {
+                parsed.push({
+                    id: String(idx + 1),
+                    amount: Number(structured[1]) || 0,
+                    date: structured[2],
+                    mode: structured[3],
+                    utr: structured[4],
+                });
+            }
+        });
+
+        if (parsed.length > 0) return parsed;
+
+        const existingPaid = Number(app?.disbursedAmount || 0);
+        if (existingPaid > 0) {
+            return [
+                {
+                    id: "1",
+                    amount: existingPaid,
+                    date: app?.disbursedAt || app?.updatedAt || format(new Date(), "yyyy-MM-dd"),
+                    utr: app?.utrNumber || `UTR-${app?.applicationNumber || "DISB"}`,
+                    mode: "NEFT/RTGS",
+                },
+            ];
+        }
+        return [];
+    };
+
     const fetchApplications = async (bankId: string) => {
         setLoading(true);
         try {
@@ -154,25 +199,12 @@ export default function DisbursementTracker() {
                 setApplications(apps);
                 const init: typeof trancheRecords = {};
                 apps.forEach((app) => {
-                    const sa = app.sanctionAmount || app.amount || 600000;
-                    const bName = `${app.firstName} ${app.lastName}`;
-                    const bBank = app.bankName || "HDFC Bank Ltd";
-                    const bAcc = `501008291040${Math.floor(10 + Math.random() * 90)}`;
-                    const bIfsc = "HDFC0000240";
-                    if (app.status === "disbursed" || app.status === "disbursement_confirmed") {
-                        const totalDisb = app.disbursedAmount || sa;
-                        const t1 = Math.round(totalDisb * 0.4);
-                        const t2 = totalDisb - t1;
-                        init[app.id] = {
-                            beneficiary: { name: bName, bank: bBank, account: bAcc, ifsc: bIfsc },
-                            history: [
-                                { id: "1", amount: t1, date: format(new Date(app.createdAt || Date.now()), "yyyy-MM-dd"), utr: `UTR-${app.applicationNumber}-T1`, mode: "RTGS" },
-                                { id: "2", amount: t2, date: format(new Date(), "yyyy-MM-dd"), utr: `UTR-${app.applicationNumber}-T2`, mode: "NEFT" },
-                            ],
-                        };
-                    } else {
-                        init[app.id] = { beneficiary: { name: bName, bank: bBank, account: bAcc, ifsc: bIfsc }, history: [] };
-                    }
+                    const bName = `${app.firstName || ""} ${app.lastName || ""}`.trim();
+                    const bBank = app.bankName || app.bank || "Partner Bank";
+                    init[app.id] = {
+                        beneficiary: { name: bName, bank: bBank, account: "", ifsc: "" },
+                        history: parseDisbursementHistory(app),
+                    };
                 });
                 setTrancheRecords(init);
             }
@@ -187,6 +219,27 @@ export default function DisbursementTracker() {
 
     const handleRefresh = () => fetchApplications(currentBankId);
 
+    const getAppStageBucket = (app: any): "pending" | "completed" | "other" => {
+        const st = String(app?.status || "").toLowerCase();
+        const sa = Number(app?.sanctionAmount || app?.amount || 0);
+        const rec = trancheRecords[app.id];
+        const historyPaid = rec ? rec.history.reduce((s, t) => s + t.amount, 0) : 0;
+        const paid = Math.max(historyPaid, Number(app?.disbursedAmount || 0));
+
+        const isDisbursedStatus = st === "disbursed" || st === "disbursement_confirmed";
+        const isSanctionedOrPartial = st === "approved" || st === "sanctioned" || st === "partially_disbursed";
+
+        if (isDisbursedStatus) {
+            if (sa > 0 && paid > 0 && paid < sa) return "pending";
+            return "completed";
+        }
+        if (isSanctionedOrPartial) {
+            if (sa > 0 && paid >= sa) return "completed";
+            return "pending";
+        }
+        return "other";
+    };
+
     const filteredApps = useMemo(() => applications.filter((app) => {
         const q = search.toLowerCase();
         const match =
@@ -194,52 +247,103 @@ export default function DisbursementTracker() {
             (`${app.firstName || ""} ${app.lastName || ""}`).toLowerCase().includes(q) ||
             (app.lanNumber || "").toLowerCase().includes(q);
         if (!match) return false;
-        const isApproved = app.status === "approved" || app.status === "sanctioned";
-        const isDisbursed = app.status === "disbursed" || app.status === "disbursement_confirmed";
-        return activeTab === "pending" ? isApproved : isDisbursed;
-    }), [applications, activeTab, search]);
+        return getAppStageBucket(app) === activeTab;
+    }), [applications, activeTab, search, trancheRecords]);
 
     const tabCounts = useMemo(() => {
         const c = { pending: 0, completed: 0 };
         applications.forEach((a) => {
-            if (a.status === "approved" || a.status === "sanctioned") c.pending++;
-            else if (a.status === "disbursed" || a.status === "disbursement_confirmed") c.completed++;
+            const bucket = getAppStageBucket(a);
+            if (bucket === "pending") c.pending++;
+            else if (bucket === "completed") c.completed++;
         });
         return c;
-    }, [applications]);
+    }, [applications, trancheRecords]);
 
     const handleReleaseTranche = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedApp || !trancheAmount || !trancheUtr.trim()) return;
-        setConfirming(true);
         const amt = parseFloat(trancheAmount);
-        const record = trancheRecords[selectedApp.id] || { beneficiary: { name: beneficiaryName, bank: beneficiaryBank, account: beneficiaryAcc, ifsc: beneficiaryIfsc }, history: [] };
-        const prevTotal = record.history.reduce((s, t) => s + t.amount, 0);
-        const sa = selectedApp.sanctionAmount || selectedApp.amount || 600000;
+        if (isNaN(amt) || amt <= 0) {
+            alert("Please enter a valid disbursement amount greater than 0.");
+            return;
+        }
+        const record = trancheRecords[selectedApp.id] || {
+            beneficiary: { name: beneficiaryName, bank: beneficiaryBank, account: beneficiaryAcc, ifsc: beneficiaryIfsc },
+            history: [],
+        };
+        const prevTotal = Math.max(
+            record.history.reduce((s, t) => s + t.amount, 0),
+            Number(selectedApp.disbursedAmount || 0)
+        );
+        const sa = Number(selectedApp.sanctionAmount || selectedApp.amount || 0);
+        const remaining = Math.max(0, sa - prevTotal);
+        if (sa > 0 && amt > remaining) {
+            alert(`Amount exceeds remaining undisbursed balance (₹${remaining.toLocaleString("en-IN")}).`);
+            return;
+        }
+
+        setConfirming(true);
         const newTotal = prevTotal + amt;
+        const isFullyDisbursed = sa > 0 ? newTotal >= sa : true;
+
         try {
-            const history = [...record.history, { id: String(record.history.length + 1), amount: amt, date: trancheDate, utr: trancheUtr.trim(), mode: trancheMode }];
-            setTrancheRecords((prev) => ({ ...prev, [selectedApp.id]: { beneficiary: { name: beneficiaryName, bank: beneficiaryBank, account: beneficiaryAcc, ifsc: beneficiaryIfsc }, history } }));
+            const newTranche: Tranche = {
+                id: String(record.history.length + 1),
+                amount: amt,
+                date: trancheDate,
+                utr: trancheUtr.trim(),
+                mode: trancheMode,
+            };
+            const history = [...record.history, newTranche];
+
+            const trancheLine = `[Tranche|amount=${amt}|date=${trancheDate}|mode=${trancheMode}|utr=${trancheUtr.trim()}]`;
             const remarks = selectedApp.remarks
-                ? `${selectedApp.remarks}\n[Tranche - ${format(new Date(), "MMM dd, HH:mm")}]: UTR: ${trancheUtr.trim()}`
-                : `[Tranche - ${format(new Date(), "MMM dd, HH:mm")}]: UTR: ${trancheUtr.trim()}`;
+                ? `${selectedApp.remarks}\n${trancheLine}`
+                : trancheLine;
             const appId = selectedApp.id || selectedApp._id;
+            const nextStatus = isFullyDisbursed ? "disbursed" : "partially_disbursed";
+            const nextStage = isFullyDisbursed ? "disbursement" : "sanction";
+
             const res: any = await adminApi.updateApplication(appId, {
-                status: newTotal >= sa ? "disbursed" : selectedApp.status,
-                stage:  newTotal >= sa ? "disbursed" : selectedApp.stage,
-                disbursedAmount: newTotal,
-                disbursedAt: new Date(trancheDate).toISOString(),
+                status: nextStatus,
+                stage: nextStage,
+                progress: isFullyDisbursed ? 100 : 95,
                 remarks,
             });
-            if (res?.success) {
-                alert(`Tranche released! Ref: ${trancheUtr}`);
-                setTrancheUtr(""); setTrancheAmount("");
-                setShowPanel(false); setSelectedApp(null);
-                handleRefresh();
+            if (res?.success !== false) {
+                setTrancheRecords((prev) => ({
+                    ...prev,
+                    [selectedApp.id]: {
+                        beneficiary: { name: beneficiaryName, bank: beneficiaryBank, account: beneficiaryAcc, ifsc: beneficiaryIfsc },
+                        history,
+                    },
+                }));
+                setSelectedApp((prev: any) =>
+                    prev
+                        ? {
+                              ...prev,
+                              status: nextStatus,
+                              stage: nextStage,
+                              disbursedAmount: newTotal,
+                              remarks,
+                          }
+                        : prev
+                );
+                setTrancheUtr("");
+                setTrancheAmount("");
+                await fetchApplications(currentBankId);
+                if (isFullyDisbursed) {
+                    setActiveTab("completed");
+                    setShowPanel(false);
+                    setSelectedApp(null);
+                }
+            } else {
+                alert(res?.message || "Failed to record disbursement");
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error("Disbursement error:", err);
-            alert("Failed to record disbursement");
+            alert(err?.message || "Failed to record disbursement");
         } finally {
             setConfirming(false);
         }
@@ -477,10 +581,14 @@ export default function DisbursementTracker() {
 
                                     {/* Summary Banner */}
                                     {(() => {
-                                        const sa = selectedApp.sanctionAmount || selectedApp.amount || 600000;
+                                        const sa = Number(selectedApp.sanctionAmount || selectedApp.amount || 0);
                                         const rec = trancheRecords[selectedApp.id] || { history: [] };
-                                        const paid = rec.history.reduce((s, t) => s + t.amount, 0);
+                                        const paid = Math.max(
+                                            rec.history.reduce((s, t) => s + t.amount, 0),
+                                            Number(selectedApp.disbursedAmount || 0)
+                                        );
                                         const rem = Math.max(0, sa - paid);
+                                        const pct = sa > 0 ? Math.min(100, Math.round((paid / sa) * 100)) : 0;
                                         return (
                                             <div className="p-5 bg-gradient-to-r from-violet-600 to-indigo-600 rounded-2xl text-white shadow-lg shadow-violet-500/20 space-y-3">
                                                 <div className="flex justify-between items-center border-b border-white/15 pb-3">
@@ -489,15 +597,114 @@ export default function DisbursementTracker() {
                                                         <span className="text-xl font-black font-mono">&#8377;{sa.toLocaleString("en-IN")}</span>
                                                     </div>
                                                     <div className="text-right">
-                                                        <span className="text-[9px] font-black uppercase tracking-widest text-violet-200 block">Total Disbursed</span>
+                                                        <span className="text-[9px] font-black uppercase tracking-widest text-violet-200 block">Total Disbursed ({pct}%)</span>
                                                         <span className="text-xl font-black font-mono text-emerald-300">&#8377;{paid.toLocaleString("en-IN")}</span>
                                                     </div>
                                                 </div>
+                                                <GaugeBar pct={pct} />
                                                 <div className="flex justify-between items-center text-xs">
                                                     <span className="text-violet-200 font-medium">Remaining Undisbursed Balance:</span>
                                                     <span className="font-mono font-black text-amber-200">&#8377;{rem.toLocaleString("en-IN")}</span>
                                                 </div>
                                             </div>
+                                        );
+                                    })()}
+
+                                    {/* Record / Release Disbursement Tranche */}
+                                    {(() => {
+                                        const sa = Number(selectedApp.sanctionAmount || selectedApp.amount || 0);
+                                        const rec = trancheRecords[selectedApp.id] || { history: [] };
+                                        const paid = Math.max(
+                                            rec.history.reduce((s, t) => s + t.amount, 0),
+                                            Number(selectedApp.disbursedAmount || 0)
+                                        );
+                                        const rem = Math.max(0, sa - paid);
+                                        if (sa > 0 && rem <= 0) return null;
+
+                                        return (
+                                            <form onSubmit={handleReleaseTranche} className="p-6 bg-white rounded-2xl border border-violet-100 shadow-sm space-y-4 text-left">
+                                                <div className="flex items-center justify-between border-b border-violet-50 pb-3">
+                                                    <h3 className="text-xs font-black uppercase tracking-widest text-[#6605c7] flex items-center gap-2">
+                                                        <span className="material-symbols-outlined text-sm">add_card</span>
+                                                        Record Disbursement Tranche
+                                                    </h3>
+                                                    {rem > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setTrancheAmount(String(rem))}
+                                                            className="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-[#6605c7] text-[10px] font-bold cursor-pointer"
+                                                        >
+                                                            Fill Full Remaining (&#8377;{rem.toLocaleString("en-IN")})
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                <div className="grid grid-cols-2 gap-3">
+                                                    <div>
+                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
+                                                            Amount (&#8377;) *
+                                                        </label>
+                                                        <input
+                                                            type="number"
+                                                            min={1}
+                                                            max={rem > 0 ? rem : undefined}
+                                                            required
+                                                            value={trancheAmount}
+                                                            onChange={(e) => setTrancheAmount(e.target.value)}
+                                                            placeholder="e.g. 250000"
+                                                            className={inp}
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
+                                                            Release Date *
+                                                        </label>
+                                                        <input
+                                                            type="date"
+                                                            required
+                                                            value={trancheDate}
+                                                            onChange={(e) => setTrancheDate(e.target.value)}
+                                                            className={inp}
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
+                                                            Transfer Mode
+                                                        </label>
+                                                        <select
+                                                            value={trancheMode}
+                                                            onChange={(e) => setTrancheMode(e.target.value)}
+                                                            className={inp}
+                                                        >
+                                                            <option value="NEFT">NEFT</option>
+                                                            <option value="RTGS">RTGS</option>
+                                                            <option value="IMPS">IMPS</option>
+                                                            <option value="DD / Cheque">DD / Cheque</option>
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
+                                                            UTR / Ref No. *
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            required
+                                                            value={trancheUtr}
+                                                            onChange={(e) => setTrancheUtr(e.target.value)}
+                                                            placeholder="e.g. UTR123456789"
+                                                            className={inp}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <button
+                                                    type="submit"
+                                                    disabled={confirming}
+                                                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#4F46E5] hover:opacity-95 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider shadow-md shadow-violet-500/20 cursor-pointer"
+                                                >
+                                                    {confirming ? "Recording Disbursement..." : "Record Disbursement"}
+                                                </button>
+                                            </form>
                                         );
                                     })()}
 

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { differenceInDays, format, parseISO } from "date-fns";
 import { StatusBadge } from "@/components/bank/SharedUI";
 import Link from "next/link";
-import { getToken } from "@/lib/api";
+import { getToken, adminApi, bankApi } from "@/lib/api";
 import BankDecisionHubPanel from "@/components/bank/BankDecisionHubPanel";
 import DialerCallButton from "@/components/Caller/DialerCallButton";
 import {
@@ -61,9 +61,19 @@ export default function BankApplicationDetailView({
     const [newRemarkText, setNewRemarkText] = useState("");
     const [submittingRemark, setSubmittingRemark] = useState(false);
     const [copiedLan, setCopiedLan] = useState(false);
+    const [copiedField, setCopiedField] = useState<string | null>(null);
     const [selectedDocIdx, setSelectedDocIdx] = useState(0);
     const [docZoom, setDocZoom] = useState(100);
     const [docAuditStatus, setDocAuditStatus] = useState<Record<string, "verified" | "flagged">>({});
+    const [docAuditReason, setDocAuditReason] = useState<Record<string, string>>({});
+    const [verifyingDocKey, setVerifyingDocKey] = useState<string | null>(null);
+    const [flaggingDocKey, setFlaggingDocKey] = useState<string | null>(null);
+    const [flagReasonInput, setFlagReasonInput] = useState("");
+    const [docAuditError, setDocAuditError] = useState<string | null>(null);
+    const [showSendMailModal, setShowSendMailModal] = useState(false);
+    const [recipientEmail, setRecipientEmail] = useState("");
+    const [sendingMail, setSendingMail] = useState(false);
+    const [mailSentSuccess, setMailSentSuccess] = useState(false);
 
     // Sync tab when mode or initialTab changes
     useEffect(() => {
@@ -172,6 +182,55 @@ export default function BankApplicationDetailView({
     });
 
     const filteredDocs = uploadedDocs;
+
+    const getDocKey = (doc: any, fallbackIdx?: number) =>
+        String(doc?.id || doc?.docType || (fallbackIdx ?? ""));
+
+    const getDocAuditState = (doc: any, fallbackIdx?: number): "verified" | "flagged" | undefined => {
+        const key = getDocKey(doc, fallbackIdx);
+        if (docAuditStatus[key]) return docAuditStatus[key];
+        const rawStatus = String(doc?.verificationStatus || doc?.status || "").toLowerCase();
+        if (rawStatus === "verified") return "verified";
+        if (rawStatus === "rejected" || rawStatus === "flagged") return "flagged";
+        return undefined;
+    };
+
+    const verifiedDocsCount = uploadedDocs.filter((d: any, idx: number) => getDocAuditState(d, idx) === "verified").length;
+    const flaggedDocsCount = uploadedDocs.filter((d: any, idx: number) => getDocAuditState(d, idx) === "flagged").length;
+    const pendingDocsCount = Math.max(0, uploadedDocs.length - verifiedDocsCount - flaggedDocsCount);
+
+    const handleDocumentAudit = async (
+        doc: any,
+        docKey: string,
+        nextState: "verified" | "flagged",
+        reason?: string
+    ) => {
+        const appId = String(app?.id || app?._id || "");
+        const docId = doc?.id ? String(doc.id) : "";
+        setDocAuditError(null);
+        setVerifyingDocKey(docKey);
+        try {
+            if (appId && docId) {
+                await adminApi.verifyDocument(
+                    appId,
+                    docId,
+                    nextState === "verified" ? "verified" : "rejected",
+                    nextState === "flagged" ? (reason?.trim() || "Discrepancy flagged by bank") : undefined
+                );
+            }
+            setDocAuditStatus((prev) => ({ ...prev, [docKey]: nextState }));
+            if (nextState === "flagged" && reason?.trim()) {
+                setDocAuditReason((prev) => ({ ...prev, [docKey]: reason.trim() }));
+            }
+            setFlaggingDocKey(null);
+            setFlagReasonInput("");
+            onRefresh();
+        } catch (err: any) {
+            setDocAuditError(err?.message || "Failed to update document status.");
+        } finally {
+            setVerifyingDocKey(null);
+        }
+    };
 
     // National IDs helper
     const getNationalId = (typeKeywords: string[], directFields: (string | undefined | null)[]) => {
@@ -385,35 +444,66 @@ export default function BankApplicationDetailView({
     // Estimated projected EMI: roughly ~1.2% per month for standard education loan
     const projectedEmi = requestedLoanAmt > 0 ? Math.round(requestedLoanAmt * 0.012) : 0;
 
+    let foirPercent = 0;
+    let foirRiskLabel = "Nil Obligations";
     let foirText = "FOIR: Nil Existing Obligations";
     let foirShort = "FOIR: Nil Obligations";
-    let foirBadgeClass = "bg-[#EEF2FF] text-[#4338CA] border-indigo-200";
+    let foirBadgeClass = "bg-[#EEF2FF] text-[#4338CA] border-[#E0E7FF]";
 
     if (monthlyIncomeVal > 0) {
         const totalMonthlyObligation = existingDebtsEmi + (existingDebtsEmi > 0 ? 0 : projectedEmi);
-        const foirPercent = Math.min(100, Math.max(0, Math.round((totalMonthlyObligation / monthlyIncomeVal) * 100)));
+        foirPercent = Math.min(100, Math.max(0, Math.round((totalMonthlyObligation / monthlyIncomeVal) * 100)));
         if (foirPercent < 35) {
-            foirText = `FOIR: ${foirPercent}% (Safe / High Repayment Capacity)`;
+            foirRiskLabel = "Low Risk";
+            foirText = `FOIR ${foirPercent}% • Low Risk`;
             foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
-            foirBadgeClass = "bg-[#EEF2FF] text-[#4338CA] border-indigo-200";
+            foirBadgeClass = "bg-[#EEF2FF] text-[#4338CA] border-[#E0E7FF]";
         } else if (foirPercent <= 50) {
-            foirText = `FOIR: ${foirPercent}% (Optimal Underwriting Limit)`;
+            foirRiskLabel = "Optimal";
+            foirText = `FOIR ${foirPercent}% • Optimal`;
             foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
             foirBadgeClass = "bg-[#F3F0FF] text-[#5B21B6] border-purple-200";
         } else if (foirPercent <= 65) {
-            foirText = `FOIR: ${foirPercent}% (Moderate / Conditional)`;
+            foirRiskLabel = "Moderate";
+            foirText = `FOIR ${foirPercent}% • Moderate`;
             foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
             foirBadgeClass = "bg-amber-50 text-[#B45309] border-amber-200";
         } else {
-            foirText = `FOIR: ${foirPercent}% (High Debt Burden)`;
+            foirRiskLabel = "High Debt";
+            foirText = `FOIR ${foirPercent}% • High Debt`;
             foirShort = `Est. ₹${monthlyIncomeVal.toLocaleString("en-IN")}/mo • FOIR ${foirPercent}%`;
             foirBadgeClass = "bg-rose-50 text-[#BE123C] border-rose-200";
         }
-    } else if (existingDebtsEmi > 0) {
-        foirText = "FOIR: Pending Income Verification";
-        foirShort = "Pending Income Verification";
-        foirBadgeClass = "bg-slate-50 text-slate-700 border-slate-200";
     }
+
+    const formatIndianCompact = (amt: number): string => {
+        if (!amt || amt <= 0) return "";
+        if (amt >= 10000000) return `₹${(amt / 10000000).toFixed(2)} Cr`;
+        if (amt >= 100000) return `₹${(amt / 100000).toFixed(2)} L`;
+        return `₹${amt.toLocaleString("en-IN")}`;
+    };
+
+    const formatIndianPhone = (raw?: string): string => {
+        const digits = String(raw || "").replace(/\D/g, "");
+        if (!digits) return "N/A";
+        const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+        if (last10.length === 10) {
+            return `+91 ${last10.slice(0, 5)} ${last10.slice(5)}`;
+        }
+        return String(raw || "N/A");
+    };
+
+    const openProofDocument = (keywords: string[]) => {
+        const idx = filteredDocs.findIndex((d: any) => {
+            const s = (d.docType || d.category || d.title || d.name || d.fileName || "").toLowerCase();
+            return keywords.some((kw) => s.includes(kw));
+        });
+        if (idx >= 0) {
+            setSelectedDocIdx(idx);
+            setDocZoom(100);
+        }
+        setActiveTab("documents");
+    };
 
     // Dynamic Collateral details
     const hasCollateral = Boolean(app.hasCollateral || app.collateralOffered || app.collateralType || (Number(app.collateralValue) > 0));
@@ -586,229 +676,317 @@ export default function BankApplicationDetailView({
         setTimeout(() => setCopiedLan(false), 1800);
     };
 
+    const resolvedBankId =
+        String(app.bankId || activeBankForChat || (typeof window !== "undefined" ? sessionStorage.getItem("selectedBank") : "") || "bank")
+            .toLowerCase()
+            .replace(/\s+/g, "");
+
+    const openSendMailModal = () => {
+        setRecipientEmail(`${resolvedBankId}bank01@gmail.com`);
+        setMailSentSuccess(false);
+        setShowSendMailModal(true);
+    };
+
+    const handleSendMail = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!recipientEmail.trim()) {
+            alert("Please enter a valid recipient email address.");
+            return;
+        }
+        setSendingMail(true);
+        try {
+            const appId = String(app.id || app._id || "");
+            const bankName = app.bankName || app.bank || resolvedBankId.toUpperCase();
+            const res: any = await bankApi.sendApplicationEmail({
+                applicationId: appId,
+                bankId: resolvedBankId,
+                bankName,
+                sentBy: "Bank Staff",
+                recipientEmail: recipientEmail.trim(),
+            });
+            if (res && res.success) {
+                setMailSentSuccess(true);
+                setTimeout(() => {
+                    setShowSendMailModal(false);
+                    setMailSentSuccess(false);
+                }, 2000);
+            } else {
+                alert(res?.message || "Failed to send mail. Please try again.");
+            }
+        } catch (err) {
+            console.error("Error sending application email:", err);
+            alert("Failed to send application email. Please try again.");
+        } finally {
+            setSendingMail(false);
+        }
+    };
+
+    const handleCopyField = (key: string, value?: string) => {
+        if (!value || typeof navigator === "undefined") return;
+        navigator.clipboard?.writeText(value);
+        setCopiedField(key);
+        setTimeout(() => setCopiedField((prev) => (prev === key ? null : prev)), 1500);
+    };
+
+    const toTitleCase = (val: string) =>
+        val
+            .trim()
+            .split(/\s+/)
+            .map((w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ""))
+            .join(" ");
+
+    const displayFullName = toTitleCase(studentFullName || "Applicant");
+
+    const isKycDocVerified = (keywords: string[]) =>
+        rawDocs.some((doc: any) => {
+            if (doc.status === "not_uploaded") return false;
+            const typeStr = (doc.docType || doc.category || doc.title || doc.name || doc.fileName || "").toLowerCase();
+            if (!keywords.some((kw) => typeStr.includes(kw))) return false;
+            const st = String(doc.verificationStatus || doc.status || "").toLowerCase();
+            return st === "verified";
+        });
+
+    const getKycBadge = (val: string, keywords: string[], apiVerifiedFlag?: boolean) => {
+        const hasValue = Boolean(val && val !== "N/A" && val !== "Not Provided" && val !== "null");
+        const isVerified = hasValue && (Boolean(apiVerifiedFlag) || isKycDocVerified(keywords));
+        if (isVerified) {
+            return {
+                label: "Verified",
+                className: "text-[#4338CA] bg-[#EEF2FF] border-[#E0E7FF]",
+            };
+        }
+        if (hasValue) {
+            return {
+                label: "Pending Audit",
+                className: "text-[#334155] bg-slate-100 border-slate-200",
+            };
+        }
+        return {
+            label: "Pending",
+            title: "Not provided",
+            className: "text-[#64748B] bg-slate-100 border-slate-200",
+        };
+    };
+
+    const panBadge = getKycBadge(panVal, ["pan"], Boolean(app.panVerified || app.user?.panVerified));
+    const aadhaarBadge = getKycBadge(aadhaarVal, ["aadhar", "aadhaar"], Boolean(app.aadhaarVerified || app.user?.aadhaarVerified));
+    const passportBadge = getKycBadge(passportVal, ["passport"], Boolean(app.passportVerified || app.user?.passportVerified));
+
     return (
-        <div className="w-full min-h-screen bg-[#F8F9FC] text-[#0F172A] pb-14 font-sans">
-            {/* 1. COMPACT STICKY ACTION & CONTEXT HEADER */}
-            <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200/80 px-6 py-3 -mx-6 -mt-6 mb-6">
-                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-                    {/* Left: Navigation & Identifiers */}
-                    <div className="flex items-center gap-3 min-w-0">
-                        <button
-                            type="button"
-                            onClick={onBack}
-                            aria-label="Back to applications"
-                            className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-[#5B21B6] transition cursor-pointer shrink-0"
-                            title="Return to applications table"
-                        >
-                            <ArrowLeft className="w-4 h-4" />
-                        </button>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2 text-xs text-slate-500">
-                                <span className="hidden sm:inline">Applications</span>
-                                <span className="hidden sm:inline">/</span>
-                                <span className="font-semibold text-slate-800 uppercase truncate max-w-[180px]">
-                                    {studentFullName}
+        <div className="w-full min-h-screen bg-[#F8FAFC] text-[#0F172A] pb-10 font-sans">
+            <div className="w-full space-y-3">
+            {/* 1. EXECUTIVE CASE HEADER BAND + 4-COLUMN KPI STRIP */}
+            <section className="w-full">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[#E2E8F0]">
+                    {/* Student Identity */}
+                    <div className="flex items-start gap-3 min-w-0">
+                        <div className="flex flex-col items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                onClick={onBack}
+                                aria-label="Back to applications"
+                                className="w-11 py-0.5 rounded-lg border border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#E0E7FF] transition cursor-pointer inline-flex items-center justify-center gap-1 text-[10px] font-semibold"
+                                title="Return to applications table"
+                            >
+                                <ArrowLeft className="w-3 h-3" />
+                                <span>Back</span>
+                            </button>
+                            <div className="w-11 h-11 rounded-xl bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] flex items-center justify-center text-sm font-bold tracking-tight">
+                                {initials}
+                            </div>
+                        </div>
+                        <div className="min-w-0 pt-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h1 className="text-lg font-bold tracking-[-0.02em] text-[#0F172A]">
+                                    {displayFullName}
+                                </h1>
+                                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] capitalize">
+                                    {String(app.status || "submitted").replace(/_/g, " ")}
                                 </span>
-                                <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-[#F3F0FF] text-[#5B21B6] font-medium">
-                                    Application Review &amp; Profile
+                                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border tabular-nums ${
+                                    diffDays >= 7
+                                        ? "bg-amber-50/80 text-[#0F172A] border-amber-200"
+                                        : "bg-white text-[#334155] border-[#E2E8F0]"
+                                }`}>
+                                    {diffDays >= 7 && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />}
+                                    {diffDays}d {diffDays >= 7 ? "· Aging" : "TAT"}
                                 </span>
                             </div>
-                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+
+                            {/* Single metadata line + inline copyable LAN */}
+                            <div className="text-xs text-[#64748B] mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className="font-mono tabular-nums text-[#334155] font-medium">
+                                    {app.applicationNumber || app.id?.slice(0, 14)}
+                                </span>
+                                <span className="text-slate-300">•</span>
+                                <span className="text-[#334155] font-medium">
+                                    {app.universityName || app.university || "Foreign University"}, {app.country || "International"}
+                                </span>
                                 {app.lanNumber && (
-                                    <div className="inline-flex items-center gap-1">
+                                    <>
+                                        <span className="text-slate-300">•</span>
                                         <button
                                             type="button"
                                             onClick={handleCopyLan}
                                             title="Copy LAN number"
-                                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-mono font-medium tabular-nums transition cursor-pointer"
+                                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#EEF2FF] hover:bg-indigo-100/80 text-[#312E81] border border-[#E0E7FF] text-[11px] font-mono font-semibold tabular-nums transition cursor-pointer"
                                         >
-                                            <span className="w-1.5 h-1.5 rounded-full bg-[#6D28D9]" />
-                                            {app.lanNumber}
+                                            <span>{app.lanNumber}</span>
                                             {copiedLan ? (
                                                 <Check className="w-3 h-3 text-[#4F46E5]" />
                                             ) : (
-                                                <Copy className="w-3 h-3 text-slate-400" />
+                                                <Copy className="w-3 h-3 text-[#64748B]" />
                                             )}
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={onOpenLanModal}
-                                            title="Update LAN number"
-                                            className="px-2 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 text-[#5B21B6] border border-purple-200 text-[11px] font-semibold transition cursor-pointer"
-                                        >
-                                            Update LAN
-                                        </button>
-                                    </div>
+                                    </>
                                 )}
-                                <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#F8F7FF] border border-[#E9E4FF] text-[#5B21B6] text-[11px] font-semibold tabular-nums">
-                                    ₹{(app.amount || 0).toLocaleString("en-IN")} • {securityLabel} • {app.country || "International"}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={onRefresh}
-                                    title="Sync latest status"
-                                    className="p-1 text-slate-400 hover:text-[#5B21B6] transition cursor-pointer"
-                                >
-                                    <RefreshCw className="w-3.5 h-3.5" />
-                                </button>
                             </div>
                         </div>
                     </div>
 
-                    {/* Right: Primary Underwriting Actions */}
-                    <div className="flex items-center gap-2.5 flex-wrap">
+                    {/* Right-aligned Action Hierarchy */}
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
                         <Link
                             href={chatBaseHref}
-                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 shadow-xs transition-all cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#334155] hover:bg-slate-50 transition cursor-pointer"
                         >
-                            <MessageSquare className="w-3.5 h-3.5 text-[#6605c7]" />
+                            <MessageSquare className="w-3.5 h-3.5 text-[#4F46E5]" />
                             <span>Chat with Staff</span>
                         </Link>
 
-                        {!app.lanNumber && (
-                            <button
-                                type="button"
-                                onClick={onOpenLanModal}
-                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#6605c7] to-indigo-600 hover:opacity-95 text-white text-xs font-bold shadow-md shadow-purple-500/20 transition-all cursor-pointer"
-                            >
-                                <Pin className="w-3.5 h-3.5" />
-                                <span>Assign LAN</span>
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            onClick={openSendMailModal}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#334155] hover:bg-slate-50 transition cursor-pointer"
+                        >
+                            <Send className="w-3.5 h-3.5 text-[#4F46E5]" />
+                            <span>Email VidyaLoans</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (app.lanNumber) {
+                                    setActiveTab("decisions");
+                                } else {
+                                    onOpenLanModal();
+                                }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                        >
+                            <Gavel className="w-3.5 h-3.5" />
+                            <span>{app.lanNumber ? "Review Decision" : "Assign LAN"}</span>
+                        </button>
                     </div>
                 </div>
-            </header>
 
-            <div className="max-w-7xl mx-auto space-y-5">
-            {/* 2. HERO DOSSIER SUMMARY CARD */}
-            <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-                    {/* Student Identity */}
-                    <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-xl bg-gradient-to-tr from-[#6605c7] to-indigo-600 text-white flex items-center justify-center text-lg font-black shadow-md shadow-purple-500/20 shrink-0">
-                            {initials}
-                        </div>
-                        <div>
-                            <div className="flex flex-wrap items-center gap-2.5">
-                                <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
-                                    {studentFullName}
-                                </h1>
-                                <StatusBadge status={app.status} />
-                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase bg-[#EEF2FF] text-[#4338CA] border border-indigo-200/70">
-                                    Verified Application
-                                </span>
-                            </div>
-
-                            {/* Single-line Clean Metadata */}
-                            <p className="text-xs text-slate-500 mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                <span>
-                                    ID: <strong className="font-mono tabular-nums text-slate-700">{app.applicationNumber || app.id?.slice(0, 14)}</strong>
-                                </span>
-                                <span className="text-slate-300">•</span>
-                                <span>
-                                    Target: <strong className="text-slate-800">{app.universityName || app.university || "Foreign University"}</strong> ({app.country || "International"})
-                                </span>
-                                <span className="text-slate-300">•</span>
-                                <span>
-                                    TAT: <strong className="tabular-nums text-slate-700">{diffDays} {diffDays === 1 ? "day" : "days"}</strong>
-                                </span>
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Requested Loan Callout */}
-                    <div className="flex items-center gap-3.5 bg-gradient-to-br from-white to-purple-50/40 border border-purple-200/80 rounded-2xl px-5 py-3.5 shadow-xs shrink-0">
-                        <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center text-purple-700">
-                            <Wallet className="w-5 h-5" />
-                        </div>
-                        <div className="text-right">
-                            <span className="text-xs font-bold uppercase tracking-wider text-purple-700 block">
-                                Requested Loan Amount
+                {/* FLAT 4-COLUMN UNDERWRITING KPI STRIP */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.05fr_1.45fr_0.95fr_0.9fr] gap-3 pt-3">
+                    <div className="px-4 py-3 rounded-xl border border-[#E2E8F0] bg-white hover:border-[#E0E7FF] transition flex flex-col justify-between min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#64748B]">
+                                Requested Loan
                             </span>
-                            <div className="text-2xl font-black text-slate-900 tabular-nums mt-0.5">
+                            <span className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] flex items-center justify-center shrink-0">
+                                <Wallet className="w-4 h-4" />
+                            </span>
+                        </div>
+                        <div className="mt-1.5">
+                            <div className="text-xl font-bold text-[#312E81] tracking-[-0.02em] tabular-nums whitespace-nowrap">
                                 ₹{(app.amount || 0).toLocaleString("en-IN")}
                             </div>
-                            <span className="text-[11px] font-medium text-slate-500">
-                                {securityLabel} • {app.loanType || "Education Loan"}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* 6-COLUMN PRIORITY UNDERWRITING STRIP */}
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 pt-5">
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Loan Program
-                        </span>
-                        <div className="mt-1.5 text-sm font-bold text-slate-900 leading-snug">
-                            {app.loanType || app.fieldOfStudy || "Education Loan"}
-                        </div>
-                        <span className="text-[11px] text-slate-500 mt-1 truncate">
-                            {app.course || app.country || "Abroad Study"}
-                        </span>
-                    </div>
-
-                    <div
-                        className={`p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between border-l-4 ${
-                            cibilNum >= 700
-                                ? "border-l-[#4F46E5]"
-                                : cibilNum > 0 && cibilNum < 650
-                                ? "border-l-rose-500"
-                                : "border-l-amber-500"
-                        }`}
-                    >
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            CIBIL Score
-                        </span>
-                        <div className="mt-1.5">
-                            {cibilNum > 0 ? (
-                                <div className="text-sm font-bold text-slate-900 tabular-nums">
-                                    {cibilNum} <span className="text-xs font-medium text-slate-500">/ 900</span>
-                                </div>
-                            ) : (
-                                <span className="inline-block px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100/80 text-[#B45309]">
-                                    Awaiting Pull
+                            {requestedLoanAmt >= 100000 && (
+                                <span className="text-[11px] text-[#64748B] font-medium tabular-nums block">
+                                    {formatIndianCompact(requestedLoanAmt)}
                                 </span>
                             )}
                         </div>
-                        <span className="text-[11px] text-slate-500 mt-1">
-                            {cibilNum > 0 ? cibilRating : "Pending Bureau"}
+                        <span className="text-[11px] text-[#64748B] mt-1 font-medium truncate">
+                            {[
+                                app.loanType ? `${app.loanType.charAt(0).toUpperCase()}${app.loanType.slice(1)} Loan` : "Education Loan",
+                                app.courseName || app.course || (app.tenure ? `${app.tenure} Months` : null),
+                            ]
+                                .filter(Boolean)
+                                .join(" • ")}
                         </span>
                     </div>
 
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Co-Applicant
-                        </span>
-                        <div className="mt-1.5 text-sm font-bold text-slate-900 leading-snug truncate">
-                            {app.coApplicantName || app.coApplicant || "None"}
+                    <div className="px-4 py-3 rounded-xl border border-[#E2E8F0] bg-white hover:border-[#E0E7FF] transition flex flex-col justify-between min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#64748B]">
+                                Co-Applicant
+                            </span>
+                            <span className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] flex items-center justify-center shrink-0">
+                                <span className="material-symbols-outlined text-[16px]">group</span>
+                            </span>
                         </div>
-                        <span className="text-[11px] text-slate-500 mt-1">
-                            {app.coApplicantRelation || "Primary Financial Sponsor"}
-                        </span>
-                    </div>
-
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between border-l-4 border-l-[#6D28D9]">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Co-App Annual Income
-                        </span>
-                        <div className="mt-1.5 text-sm font-bold text-slate-900 tabular-nums">
-                            {annualIncomeVal > 0 ? `₹${annualIncomeVal.toLocaleString("en-IN")} / yr` : "N/A"}
+                        <div className="mt-1.5 text-sm font-bold text-[#0F172A] leading-snug">
+                            {toTitleCase(app.coApplicantName || app.coApplicant || "None")}{" "}
+                            {app.coApplicantRelation ? (
+                                <span className="text-xs font-medium text-[#64748B]">
+                                    ({toTitleCase(String(app.coApplicantRelation))})
+                                </span>
+                            ) : null}
                         </div>
-                        <span className="text-[11px] text-slate-500 mt-1 tabular-nums truncate" title={foirText}>
-                            {foirShort}
-                        </span>
+                        <div className="mt-1 space-y-0.5 tabular-nums">
+                            <div className="text-[11px] font-semibold text-[#0F172A] whitespace-nowrap">
+                                {annualIncomeVal > 0 ? `₹${annualIncomeVal.toLocaleString("en-IN")} / yr` : "Income N/A"}
+                            </div>
+                            {annualIncomeVal > 0 && (
+                                <div className="text-[11px] text-[#64748B] whitespace-nowrap">
+                                    {foirShort}
+                                </div>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Collateral Security
-                        </span>
-                        <div className="mt-1.5 text-sm font-bold text-slate-900">
+                    <div className="px-4 py-3 rounded-xl border border-[#E2E8F0] bg-white hover:border-[#E0E7FF] transition flex flex-col justify-between min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#64748B]">
+                                CIBIL Score
+                            </span>
+                            <span className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] flex items-center justify-center shrink-0">
+                                <span className="material-symbols-outlined text-[16px]">speed</span>
+                            </span>
+                        </div>
+                        <div className="mt-1.5">
+                            {cibilNum > 0 ? (
+                                <div className="text-base font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
+                                    {cibilNum} <span className="text-xs font-medium text-[#64748B]">/ 900</span>
+                                </div>
+                            ) : (
+                                <div className="text-sm font-semibold text-[#0F172A]">Awaiting Pull</div>
+                            )}
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-[#64748B] font-medium">
+                                {cibilNum > 0 ? cibilRating : "Pending Bureau"}
+                            </span>
+                            {cibilNum === 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab("financial")}
+                                    className="text-[11px] font-semibold text-[#4F46E5] hover:text-[#4338CA] hover:underline cursor-pointer shrink-0"
+                                >
+                                    Pull Score
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="px-4 py-3 rounded-xl border border-[#E2E8F0] bg-white hover:border-[#E0E7FF] transition flex flex-col justify-between min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#64748B]">
+                                Collateral
+                            </span>
+                            <span className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] flex items-center justify-center shrink-0">
+                                <span className="material-symbols-outlined text-[16px]">shield</span>
+                            </span>
+                        </div>
+                        <div className="mt-1.5 text-sm font-bold text-[#0F172A]">
                             {securityLabel}
                         </div>
-                        <span className="text-[11px] text-slate-500 mt-1">
+                        <span className="text-[11px] text-[#64748B] mt-1 font-medium">
                             {isSecured
                                 ? collateralVal > 0
                                     ? `Val: ₹${collateralVal.toLocaleString("en-IN")}`
@@ -816,31 +994,11 @@ export default function BankApplicationDetailView({
                                 : "No tangible asset"}
                         </span>
                     </div>
-
-                    <div
-                        className={`p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between border-l-4 ${
-                            completedBucketsCount === 4
-                                ? "border-l-[#4F46E5]"
-                                : completedBucketsCount === 0
-                                ? "border-l-rose-500"
-                                : "border-l-amber-500"
-                        }`}
-                    >
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Document Readiness
-                        </span>
-                        <div className="mt-1.5 text-sm font-bold text-slate-900 tabular-nums">
-                            {completedBucketsCount} / 4 Mandatory
-                        </div>
-                        <span className={`text-[11px] mt-1 font-medium ${completedBucketsCount === 4 ? "text-[#4338CA]" : "text-[#BE123C]"}`}>
-                            {completedBucketsCount === 4 ? `${uploadedDocs.length} Verified Files` : "Action required"}
-                        </span>
-                    </div>
                 </div>
             </section>
 
-            {/* 3. CLEAN UNDERLINE NAVIGATION TABS (Zero Horizontal Scrollbar) */}
-            <div className="bg-white rounded-xl border border-slate-200/90 px-4">
+            {/* 2. CLEAN FULL-WIDTH UNDERLINE TAB BAR */}
+            <div className="border-b border-[#E2E8F0] bg-transparent mt-3 mb-2">
                 <nav className="flex items-center gap-6 overflow-x-auto no-scrollbar">
                     {[
                         { id: "personal", label: "Personal Profile", icon: "person" },
@@ -856,20 +1014,22 @@ export default function BankApplicationDetailView({
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setActiveTab(tab.id as any)}
-                                className={`flex items-center gap-2 py-3.5 text-xs font-semibold border-b-2 whitespace-nowrap transition cursor-pointer shrink-0 ${
+                                className={`flex items-center gap-2 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-all duration-150 cursor-pointer shrink-0 -mb-px ${
                                     isActive
-                                        ? "border-[#5B21B6] text-[#5B21B6]"
-                                        : "border-transparent text-slate-500 hover:text-slate-800"
+                                        ? "border-[#4F46E5] text-[#312E81]"
+                                        : "border-transparent text-[#64748B] hover:text-[#0F172A]"
                                 }`}
                             >
-                                <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                                <span className={`material-symbols-outlined text-[16px] ${isActive ? "text-[#4F46E5]" : "text-[#64748B]"}`}>
+                                    {tab.icon}
+                                </span>
                                 <span>{tab.label}</span>
                                 {typeof tab.count === "number" && (
                                     <span
-                                        className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${
                                             isActive
-                                                ? "bg-purple-100 text-[#5B21B6]"
-                                                : "bg-slate-100 text-slate-600"
+                                                ? "bg-[#EEF2FF] text-[#4F46E5]"
+                                                : "bg-[#F1F5F9] text-[#64748B]"
                                         }`}
                                     >
                                         {tab.count}
@@ -882,121 +1042,320 @@ export default function BankApplicationDetailView({
             </div>
 
             {/* Tab Contents Container */}
-            <div className="space-y-6">
-                {/* ─── TAB 1: PERSONAL PROFILE ─── */}
+            <div className="space-y-4 mt-3">
+                {/* ─── TAB 1: PERSONAL PROFILE (65 / 35 ASYMMETRIC BENTO) ─── */}
                 {activeTab === "personal" && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        {/* Identity Information Card */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-purple-50 text-[#6B21A8] flex items-center justify-center border border-purple-100">
-                                    <span className="material-symbols-outlined text-base">badge</span>
-                                </span>
-                                Identity & Contact Details
-                            </h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">First Name</span>
-                                    <span className="text-sm font-bold text-slate-800">{app.firstName || "N/A"}</span>
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                        {/* Left 65% (8 cols): Identity & Address */}
+                        <div className="lg:col-span-8 space-y-4">
+                            {/* Identity & Contact Details — flat hairline-separated 2-col grid */}
+                            <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+                                <div className="px-4 py-2.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2.5">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-6 h-6 rounded-md bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center border border-[#E0E7FF]">
+                                            <span className="material-symbols-outlined text-[15px]">badge</span>
+                                        </span>
+                                        <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0F172A]">
+                                            Identity &amp; Contact Details
+                                        </h3>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={onRefresh}
+                                        title="Sync latest profile data"
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-medium text-[#334155] hover:text-[#4F46E5] transition cursor-pointer"
+                                    >
+                                        <RefreshCw className="w-3.5 h-3.5" />
+                                        <span>Refresh</span>
+                                    </button>
                                 </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Last Name</span>
-                                    <span className="text-sm font-bold text-slate-800">{app.lastName || "N/A"}</span>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0]">
+                                    <div className="divide-y divide-[#E2E8F0]">
+                                        <div className="px-4 py-2.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                                First Name
+                                            </span>
+                                            <span className="text-sm font-semibold text-[#0F172A]">
+                                                {toTitleCase(app.firstName || "N/A")}
+                                            </span>
+                                        </div>
+                                        <div className="px-4 py-2.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                                Gender &amp; Date of Birth
+                                            </span>
+                                            <span className="text-sm font-semibold text-[#0F172A]">
+                                                {app.gender || "Not Specified"} {app.dob ? `• ${app.dob}` : ""}
+                                            </span>
+                                        </div>
+                                        <div className="px-4 py-2.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                                Registered Email
+                                            </span>
+                                            <div className="inline-flex items-center gap-2 min-w-0 max-w-full">
+                                                <span className="text-sm font-semibold text-[#0F172A] break-all">
+                                                    {app.email || "applicant@student.org"}
+                                                </span>
+                                                {app.email && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleCopyField("email", app.email)}
+                                                        className="p-1 rounded-md border border-[#E2E8F0] hover:bg-slate-50 text-[#64748B] hover:text-[#4F46E5] transition cursor-pointer shrink-0"
+                                                        title="Copy email"
+                                                    >
+                                                        {copiedField === "email" ? (
+                                                            <Check className="w-3.5 h-3.5 text-[#4F46E5]" />
+                                                        ) : (
+                                                            <Copy className="w-3.5 h-3.5" />
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="divide-y divide-[#E2E8F0]">
+                                        <div className="px-4 py-2.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                                Last Name
+                                            </span>
+                                            <span className="text-sm font-semibold text-[#0F172A]">
+                                                {toTitleCase(app.lastName || "N/A")}
+                                            </span>
+                                        </div>
+                                        <div className="px-4 py-2.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                                Student System ID
+                                            </span>
+                                            <div className="inline-flex items-center gap-2 min-w-0 max-w-full">
+                                                <span className="text-sm font-mono font-semibold text-[#312E81] tabular-nums truncate">
+                                                    {app.userId || app.studentId || app.id}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopyField("studentId", String(app.userId || app.studentId || app.id))}
+                                                    className="p-1 rounded-md border border-[#E2E8F0] hover:bg-slate-50 text-[#64748B] hover:text-[#4F46E5] transition cursor-pointer shrink-0"
+                                                    title="Copy Student ID"
+                                                >
+                                                    {copiedField === "studentId" ? (
+                                                        <Check className="w-3.5 h-3.5 text-[#4F46E5]" />
+                                                    ) : (
+                                                        <Copy className="w-3.5 h-3.5" />
+                                                    )}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div className="px-4 py-2.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                                Mobile / WhatsApp
+                                            </span>
+                                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="inline-flex items-center gap-2">
+                                                    <span className="text-sm font-mono font-semibold text-[#0F172A] tabular-nums">
+                                                        {app.phone || app.mobile || app.phoneNumber || "N/A"}
+                                                    </span>
+                                                    {(app.phone || app.mobile || app.phoneNumber) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleCopyField("phone", String(app.phone || app.mobile || app.phoneNumber))}
+                                                            className="p-1 rounded-md border border-[#E2E8F0] hover:bg-slate-50 text-[#64748B] hover:text-[#4F46E5] transition cursor-pointer"
+                                                            title="Copy phone"
+                                                        >
+                                                            {copiedField === "phone" ? (
+                                                                <Check className="w-3.5 h-3.5 text-[#4F46E5]" />
+                                                            ) : (
+                                                                <Copy className="w-3.5 h-3.5" />
+                                                            )}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                {(app.phone || app.mobile || app.phoneNumber) && (
+                                                    <DialerCallButton
+                                                        phoneNumber={String(app.phone || app.mobile || app.phoneNumber)}
+                                                        leadId={String(app.id || "")}
+                                                        leadName={displayFullName}
+                                                        externalRef={String(app.id || "")}
+                                                        consentSource="vidyaloans_bank_application"
+                                                        size="sm"
+                                                        label="Call"
+                                                        className="!bg-[#EEF2FF] hover:!bg-indigo-100 !text-[#4338CA] border border-[#E0E7FF]"
+                                                    />
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Gender & Date of Birth</span>
-                                    <span className="text-sm font-bold text-slate-800">
-                                        {app.gender || "Not Specified"} {app.dob ? `• ${app.dob}` : ""}
-                                    </span>
+                            </div>
+
+                            {/* Residential & Communication Address */}
+                            <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-4 py-3 flex items-start justify-between gap-4">
+                                <div className="space-y-0.5 min-w-0">
+                                    <div className="flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-base text-[#4F46E5]">home_pin</span>
+                                        <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em]">
+                                            Residential &amp; Communication Address
+                                        </span>
+                                    </div>
+                                    <p className="text-sm font-semibold text-[#0F172A] leading-relaxed">
+                                        {fullFormattedAddress}
+                                    </p>
                                 </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Student System ID</span>
-                                    <span className="text-sm font-mono font-bold text-purple-700">{app.userId || app.studentId || app.id}</span>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 sm:col-span-2">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Registered Email</span>
-                                    <span className="text-sm font-semibold text-slate-800 break-all">{app.email || "applicant@student.org"}</span>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70 sm:col-span-2">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Mobile / WhatsApp Number</span>
-                                    <div className="flex items-center gap-3 flex-wrap">
-                                        <span className="text-sm font-mono font-bold text-slate-800">{app.phone || app.mobile || app.phoneNumber || "N/A"}</span>
-                                        {(app.phone || app.mobile || app.phoneNumber) && (
-                                            <DialerCallButton
-                                                phoneNumber={String(app.phone || app.mobile || app.phoneNumber)}
-                                                leadId={String(app.id || "")}
-                                                leadName={`${app.firstName || ""} ${app.lastName || ""}`.trim() || app.email}
-                                                externalRef={String(app.id || "")}
-                                                consentSource="vidyaloans_bank_application"
-                                                size="sm"
-                                                label="Call"
-                                            />
+                                {fullFormattedAddress !== "Not Provided" && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCopyField("address", fullFormattedAddress)}
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E2E8F0] hover:bg-slate-50 text-xs font-medium text-[#334155] transition cursor-pointer shrink-0"
+                                    >
+                                        {copiedField === "address" ? (
+                                            <>
+                                                <Check className="w-3.5 h-3.5 text-[#4F46E5]" />
+                                                <span className="text-[#4F46E5]">Copied</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Copy className="w-3.5 h-3.5 text-[#64748B]" />
+                                                <span>Copy Address</span>
+                                            </>
                                         )}
-                                    </div>
-                                </div>
+                                    </button>
+                                )}
                             </div>
-                        </div>
 
-                        {/* National IDs & Verification Status */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center border border-indigo-100">
-                                    <span className="material-symbols-outlined text-base">verified_user</span>
-                                </span>
-                                National Identifiers (KYC Verified)
-                            </h3>
-                            <div className="space-y-3 text-xs">
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70 flex items-center justify-between">
-                                    <div>
-                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">PAN Card Number</span>
-                                        <span className={`font-mono text-base font-bold uppercase ${panVal === "Document Uploaded" ? "text-purple-700" : "text-slate-900"}`}>
-                                            {panVal}
-                                        </span>
-                                    </div>
-                                    <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2.5 py-1 rounded-md border border-indigo-200 uppercase">
-                                        ✓ Verified
+                            {/* Target Program & Course Name Card */}
+                            <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                        Course Name
+                                    </span>
+                                    <span className="text-sm font-semibold text-[#0F172A]">
+                                        {app.courseName || app.course || app.user?.courseName || app.academicProfile?.courseName || "Not Provided"}
                                     </span>
                                 </div>
-
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70 flex items-center justify-between">
-                                    <div>
-                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">Aadhaar Card Number</span>
-                                        <span className={`font-mono text-base font-bold ${aadhaarVal === "Document Uploaded" ? "text-purple-700" : "text-slate-900"}`}>
-                                            {aadhaarVal}
-                                        </span>
-                                    </div>
-                                    <span className="text-[10px] font-bold text-[#4338CA] bg-[#EEF2FF] px-2.5 py-1 rounded-md border border-indigo-200 uppercase">
-                                        ✓ UIDAI Verified
+                                <div>
+                                    <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                        Target University
+                                    </span>
+                                    <span className="text-sm font-semibold text-[#0F172A]">
+                                        {app.universityName || app.university || "Not Provided"}
                                     </span>
                                 </div>
-
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70 flex items-center justify-between">
-                                    <div>
-                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-0.5">Passport Number</span>
-                                        <span className={`font-mono text-base font-bold uppercase ${passportVal === "Document Uploaded" ? "text-purple-700" : "text-slate-900"}`}>
-                                            {passportVal}
-                                        </span>
-                                    </div>
-                                    <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-200 uppercase">
-                                        Travel Doc
+                                <div>
+                                    <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                        Destination Country
+                                    </span>
+                                    <span className="text-sm font-semibold text-[#0F172A]">
+                                        {app.country || app.countryOfStudy || "Not Provided"}
                                     </span>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Residential Address Card */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4 lg:col-span-2">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-purple-50 text-[#6B21A8] flex items-center justify-center border border-purple-100">
-                                    <span className="material-symbols-outlined text-base">home_pin</span>
-                                </span>
-                                Residential & Communication Address
-                            </h3>
-                            <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70 text-xs">
-                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Permanent Address</span>
-                                <span className="text-sm font-semibold text-slate-800 leading-relaxed block">
-                                    {fullFormattedAddress}
-                                </span>
+                        {/* Right Sticky Rail 35% (4 cols): National Identifiers & Quick Underwriter Actions */}
+                        <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
+                            {/* National Identifiers (KYC) — Honest Status Guard */}
+                            <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+                                <div className="px-4 py-2.5 border-b border-[#E2E8F0] flex items-center gap-2">
+                                    <span className="w-6 h-6 rounded-md bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center border border-[#E0E7FF]">
+                                        <span className="material-symbols-outlined text-[15px]">verified_user</span>
+                                    </span>
+                                    <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0F172A]">
+                                        National Identifiers (KYC)
+                                    </h3>
+                                </div>
+                                <div className="divide-y divide-[#E2E8F0] text-xs">
+                                    <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block whitespace-nowrap">
+                                                PAN Card Number
+                                            </span>
+                                            <span className="font-mono text-sm font-semibold text-[#0F172A] uppercase">
+                                                {panVal}
+                                            </span>
+                                        </div>
+                                        <span
+                                            title={(panBadge as any).title || panBadge.label}
+                                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${panBadge.className}`}
+                                        >
+                                            {panBadge.label}
+                                        </span>
+                                    </div>
+
+                                    <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block whitespace-nowrap">
+                                                Aadhaar Card Number
+                                            </span>
+                                            <span className="font-mono text-sm font-semibold text-[#0F172A]">
+                                                {aadhaarVal}
+                                            </span>
+                                        </div>
+                                        <span
+                                            title={(aadhaarBadge as any).title || aadhaarBadge.label}
+                                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${aadhaarBadge.className}`}
+                                        >
+                                            {aadhaarBadge.label}
+                                        </span>
+                                    </div>
+
+                                    <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block whitespace-nowrap">
+                                                Passport Number
+                                            </span>
+                                            <span className="font-mono text-sm font-semibold text-[#0F172A] uppercase">
+                                                {passportVal}
+                                            </span>
+                                        </div>
+                                        <span
+                                            title={(passportBadge as any).title || passportBadge.label}
+                                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${passportBadge.className}`}
+                                        >
+                                            {passportBadge.label}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Quick Underwriter Actions */}
+                            <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+                                <div className="px-4 py-2.5 border-b border-[#E2E8F0]">
+                                    <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0F172A]">
+                                        Quick Underwriter Actions
+                                    </h3>
+                                </div>
+                                <div className="divide-y divide-[#E2E8F0] text-xs">
+                                    <Link
+                                        href={missingDocsChatHref}
+                                        className="px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition text-[#334155] font-semibold"
+                                    >
+                                        <span>Request Missing Docs ({Math.max(0, 4 - completedBucketsCount)})</span>
+                                        <span className="material-symbols-outlined text-base text-[#4F46E5]">arrow_forward</span>
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab("financial")}
+                                        className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition text-[#334155] font-semibold cursor-pointer text-left"
+                                    >
+                                        <span>Pull CIBIL Report</span>
+                                        <span className="material-symbols-outlined text-base text-[#4F46E5]">arrow_forward</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => (app.lanNumber ? setActiveTab("decisions") : onOpenLanModal())}
+                                        className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition text-[#334155] font-semibold cursor-pointer text-left"
+                                    >
+                                        <span>{app.lanNumber ? "Raise Query / Review" : "Assign LAN Number"}</span>
+                                        <span className="material-symbols-outlined text-base text-[#4F46E5]">arrow_forward</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={onOpenLanModal}
+                                        className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition text-[#334155] font-semibold cursor-pointer text-left"
+                                    >
+                                        <span>Update LAN</span>
+                                        <span className="material-symbols-outlined text-base text-[#4F46E5]">arrow_forward</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1132,124 +1491,287 @@ export default function BankApplicationDetailView({
                 )}
 
                 {/* ─── TAB 3: FINANCIALS & CO-APPLICANT ─── */}
-                {activeTab === "financial" && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {activeTab === "financial" && (() => {
+                    const rawOcc = String(app.coApplicantOccupation || app.occupation || app.employmentType || "").trim();
+                    const occupationDisplay =
+                        !rawOcc || rawOcc.toLowerCase().includes("salaried / business") || rawOcc.toLowerCase() === "salaried/business"
+                            ? "Not Specified"
+                            : rawOcc.toLowerCase().includes("self") || rawOcc.toLowerCase().includes("business")
+                            ? "Self-Employed"
+                            : rawOcc.toLowerCase().includes("salaried")
+                            ? "Salaried"
+                            : toTitleCase(rawOcc);
+
+                    const coAppPhoneRaw = app.coApplicantPhone || app.coApplicantMobile || app.user?.coApplicantPhone || app.user?.coApplicantMobile || "";
+                    const coAppPhoneFormatted = formatIndianPhone(coAppPhoneRaw);
+                    const coAppPanRaw = String(app.coApplicantPan || app.user?.coApplicantPan || "").trim();
+                    const hasCoAppPan = Boolean(coAppPanRaw && coAppPanRaw !== "N/A" && coAppPanRaw.toLowerCase() !== "under verification");
+                    const coAppGross = Number(app.coApplicantIncome || annualIncomeVal || 0);
+                    const coAppMonthly = coAppGross > 0 ? Math.round(coAppGross / 12) : 0;
+
+                    return (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                         {/* Co-Applicant & Guarantor Profile */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-purple-50 text-[#6B21A8] flex items-center justify-center border border-purple-100">
-                                    <span className="material-symbols-outlined text-base">supervisor_account</span>
-                                </span>
-                                Primary Co-Applicant / Guarantor
-                            </h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Co-Applicant Name</span>
-                                    <span className="text-sm font-bold text-slate-900">{app.coApplicantName || app.coApplicant || app.user?.coApplicantName || "Not Assigned"}</span>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Relationship</span>
-                                    <span className="text-sm font-bold text-slate-900">{app.coApplicantRelation || app.relation || app.user?.coApplicantRelation || "N/A"}</span>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Occupation & Industry</span>
-                                    <span className="text-sm font-bold text-slate-900">{app.coApplicantOccupation || app.occupation || app.employmentType || "Salaried / Business"}</span>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Annual Gross Income</span>
-                                    <span className="text-base font-black text-slate-900 font-mono">
-                                        {app.coApplicantIncome ? `₹${Number(app.coApplicantIncome).toLocaleString("en-IN")} / yr` : annualIncomeVal > 0 ? `₹${annualIncomeVal.toLocaleString("en-IN")} / yr` : "Not Disclosed"}
+                        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col">
+                            <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center border border-[#E0E7FF]">
+                                        <span className="material-symbols-outlined text-base">supervisor_account</span>
                                     </span>
+                                    <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0F172A]">
+                                        Primary Co-Applicant / Guarantor
+                                    </h3>
                                 </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Co-Applicant PAN</span>
-                                    <span className="font-mono text-sm font-bold text-slate-900 uppercase">{app.coApplicantPan || app.user?.coApplicantPan || "Under Verification"}</span>
+                                <Link
+                                    href={`${chatBaseHref}&message=${encodeURIComponent(`Hi VidyaLoans team, please verify Co-Applicant financial details for ${app.applicationNumber || app.id}.`)}`}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4F46E5] hover:text-[#4338CA] hover:underline"
+                                    title="Ping VidyaLoans staff about Co-Applicant details"
+                                >
+                                    <Flag className="w-3 h-3" />
+                                    <span>Clarify</span>
+                                </Link>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0] flex-1">
+                                <div className="divide-y divide-[#E2E8F0]">
+                                    <div className="px-4 py-3">
+                                        <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                            Co-Applicant Name
+                                        </span>
+                                        <span className="text-sm font-semibold text-[#0F172A]">
+                                            {toTitleCase(app.coApplicantName || app.coApplicant || app.user?.coApplicantName || "Not Assigned")}
+                                        </span>
+                                    </div>
+                                    <div className="px-4 py-3">
+                                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em]">
+                                                Occupation Type
+                                            </span>
+                                            <Link
+                                                href={`${chatBaseHref}&message=${encodeURIComponent(`Hi Team, please confirm exact Co-Applicant occupation (Salaried vs Self-Employed) for ${app.applicationNumber || app.id}.`)}`}
+                                                className="text-[#64748B] hover:text-[#4F46E5] transition"
+                                                title="Flag occupation field in staff chat"
+                                            >
+                                                <Flag className="w-3 h-3" />
+                                            </Link>
+                                        </div>
+                                        <span className="text-sm font-semibold text-[#0F172A]">
+                                            {occupationDisplay}
+                                        </span>
+                                    </div>
+                                    <div className="px-4 py-3">
+                                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em]">
+                                                Co-Applicant PAN
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => openProofDocument(["pan"])}
+                                                className="text-[11px] font-semibold text-[#4F46E5] hover:text-[#4338CA] hover:underline cursor-pointer"
+                                            >
+                                                View PAN
+                                            </button>
+                                        </div>
+                                        {hasCoAppPan ? (
+                                            <span className="font-mono text-sm font-semibold text-[#0F172A] uppercase">
+                                                {coAppPanRaw}
+                                            </span>
+                                        ) : (
+                                            <span className="inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-[#64748B] border border-slate-200">
+                                                Pending
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
-                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Co-Applicant Contact</span>
-                                    <span className="font-mono text-sm font-bold text-slate-900">{app.coApplicantPhone || app.coApplicantMobile || app.user?.coApplicantPhone || app.user?.coApplicantMobile || "N/A"}</span>
+
+                                <div className="divide-y divide-[#E2E8F0]">
+                                    <div className="px-4 py-3">
+                                        <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                            Relationship
+                                        </span>
+                                        <span className="text-sm font-semibold text-[#0F172A]">
+                                            {toTitleCase(String(app.coApplicantRelation || app.relation || app.user?.coApplicantRelation || "N/A"))}
+                                        </span>
+                                    </div>
+                                    <div className="px-4 py-3">
+                                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                                            <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em]">
+                                                Annual Gross Income
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => openProofDocument(["itr", "tax", "salary", "payslip", "income", "bank"])}
+                                                className="text-[11px] font-semibold text-[#4F46E5] hover:text-[#4338CA] hover:underline cursor-pointer"
+                                            >
+                                                View ITR
+                                            </button>
+                                        </div>
+                                        {coAppGross > 0 ? (
+                                            <div className="tabular-nums">
+                                                <span className="text-base font-bold text-[#312E81] block">
+                                                    ₹{coAppGross.toLocaleString("en-IN")} / yr
+                                                </span>
+                                                <span className="text-[11px] text-[#64748B] font-medium block mt-0.5">
+                                                    {formatIndianCompact(coAppGross)} / yr · Est. {formatIndianCompact(coAppMonthly)} / mo
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <span className="text-sm font-semibold text-[#64748B]">Not Disclosed</span>
+                                        )}
+                                    </div>
+                                    <div className="px-4 py-3">
+                                        <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
+                                            Co-Applicant Contact
+                                        </span>
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <div className="inline-flex items-center gap-1.5">
+                                                <span className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+                                                    {coAppPhoneFormatted}
+                                                </span>
+                                                {coAppPhoneRaw && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleCopyField("coAppPhone", coAppPhoneRaw)}
+                                                        className="p-1 rounded-md border border-[#E2E8F0] hover:bg-slate-50 text-[#64748B] hover:text-[#4F46E5] transition cursor-pointer"
+                                                        title="Copy co-applicant phone"
+                                                    >
+                                                        {copiedField === "coAppPhone" ? (
+                                                            <Check className="w-3.5 h-3.5 text-[#4F46E5]" />
+                                                        ) : (
+                                                            <Copy className="w-3.5 h-3.5" />
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {coAppPhoneRaw && (
+                                                <DialerCallButton
+                                                    phoneNumber={String(coAppPhoneRaw)}
+                                                    leadId={String(app.id || "")}
+                                                    leadName={toTitleCase(app.coApplicantName || app.coApplicant || "Co-Applicant")}
+                                                    externalRef={String(app.id || "")}
+                                                    consentSource="vidyaloans_bank_coapplicant"
+                                                    size="xs"
+                                                    label="Call"
+                                                    className="!bg-[#EEF2FF] hover:!bg-indigo-100 !text-[#4338CA] border border-[#E0E7FF]"
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
                         {/* Credit Assessment & Risk Scoring */}
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2 pb-3 border-b border-slate-100">
-                                <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center border border-indigo-100">
+                        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col">
+                            <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center gap-2">
+                                <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center border border-[#E0E7FF]">
                                     <span className="material-symbols-outlined text-base">credit_score</span>
                                 </span>
-                                Credit Score & Risk Assessment
-                            </h3>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Bureau Score (CIBIL)</span>
-                                    {cibilNum > 0 ? (
-                                        <>
-                                            <span className="text-2xl font-black text-slate-900 font-mono block">
-                                                {cibilNum} <span className="text-xs font-medium text-slate-500">/ 900</span>
-                                            </span>
-                                            <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md border mt-1 inline-block ${cibilBadgeClass}`}>
-                                                Grade: {cibilRating}
-                                            </span>
-                                        </>
-                                    ) : app.evvScore ? (
-                                        <>
-                                            <span className="text-2xl font-black text-indigo-700 font-mono block">
-                                                {app.evvScore} <span className="text-xs font-medium text-slate-500">/ 100 EVV</span>
-                                            </span>
-                                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 mt-1 inline-block">
-                                                Engine Grade: {app.evvGrade || "Evaluated"}
-                                            </span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <span className="text-lg font-bold text-slate-500 font-mono block">
-                                                Pending Bureau Check
-                                            </span>
-                                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border mt-1 inline-block bg-slate-100 text-slate-600 border-slate-200">
-                                                Score Generation In Progress
-                                            </span>
-                                        </>
-                                    )}
-                                </div>
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Existing Debts / EMIs</span>
-                                    <span className="text-2xl font-black text-slate-900 font-mono block">
-                                        {existingDebtsEmi > 0 ? (
-                                            <>₹{existingDebtsEmi.toLocaleString("en-IN")} <span className="text-xs font-medium text-slate-500">/ mo</span></>
-                                        ) : (
-                                            <span className="text-lg font-bold text-slate-800 font-mono">₹0 <span className="text-xs font-medium text-slate-400">(Nil Debts)</span></span>
-                                        )}
-                                    </span>
-                                    <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border mt-1 inline-block ${foirBadgeClass}`}>
-                                        {foirText}
-                                    </span>
-                                </div>
-                                <div className="bg-[#F8FAFC] p-4 rounded-xl border border-slate-200/70 sm:col-span-2">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Collateral Assessment</span>
-                                    <span className="text-sm font-bold text-slate-800 block">
-                                        {hasCollateral ? (
-                                            <span className="text-purple-900 font-bold">
-                                                Secured Collateral: {collateralTypeStr}
-                                                {collateralVal > 0 ? ` (Valuation: ₹${collateralVal.toLocaleString("en-IN")})` : " (Pledged under Title Search)"}
-                                                {app.collateralDetails ? ` — ${app.collateralDetails}` : ""}
-                                            </span>
-                                        ) : (
-                                            <span className="text-slate-700 font-medium">
-                                                Clean Unsecured Student Education Loan (Zero Collateral Pledged / Not Required)
-                                            </span>
-                                        )}
-                                    </span>
-                                    {hasCollateral && collateralVal > 0 && requestedLoanAmt > 0 && (
-                                        <span className="text-[10px] font-semibold text-slate-500 mt-1 block">
-                                            Collateral Coverage: {Math.round((collateralVal / requestedLoanAmt) * 100)}% of requested loan amount
+                                <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0F172A]">
+                                    Credit Score &amp; Risk Assessment
+                                </h3>
+                            </div>
+
+                            <div className="p-4 space-y-3.5 flex-1 flex flex-col justify-between text-xs">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-[#E2E8F0]">
+                                        <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-1">
+                                            Bureau Score (CIBIL)
                                         </span>
-                                    )}
+                                        {cibilNum > 0 ? (
+                                            <>
+                                                <span className="text-2xl font-bold text-[#0F172A] tabular-nums block">
+                                                    {cibilNum} <span className="text-xs font-medium text-[#64748B]">/ 900</span>
+                                                </span>
+                                                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border mt-1.5 inline-block whitespace-nowrap ${cibilBadgeClass}`}>
+                                                    {cibilRating}
+                                                </span>
+                                            </>
+                                        ) : app.evvScore ? (
+                                            <>
+                                                <span className="text-2xl font-bold text-[#4F46E5] tabular-nums block">
+                                                    {app.evvScore} <span className="text-xs font-medium text-[#64748B]">/ 100 EVV</span>
+                                                </span>
+                                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-[#E0E7FF] bg-[#EEF2FF] text-[#4338CA] mt-1.5 inline-block whitespace-nowrap">
+                                                    {app.evvGrade || "Evaluated"}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                <span className="text-sm font-bold text-[#0F172A] block">
+                                                    Not Pulled Yet
+                                                </span>
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-slate-100 text-[#64748B] border-slate-200 whitespace-nowrap">
+                                                        Not Pulled
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onRefresh()}
+                                                        className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-[#4F46E5] hover:bg-[#4338CA] text-white transition cursor-pointer whitespace-nowrap"
+                                                    >
+                                                        Pull CIBIL Report
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-[#E2E8F0]">
+                                        <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-1">
+                                            Existing Debts / EMIs
+                                        </span>
+                                        <span className="text-xl font-bold text-[#0F172A] tabular-nums block">
+                                            {existingDebtsEmi > 0 ? (
+                                                <>₹{existingDebtsEmi.toLocaleString("en-IN")} <span className="text-xs font-medium text-[#64748B]">/ mo</span></>
+                                            ) : (
+                                                <>₹0 <span className="text-xs font-medium text-[#64748B]">(Nil Debts)</span></>
+                                            )}
+                                        </span>
+                                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border mt-1.5 inline-block whitespace-nowrap ${foirBadgeClass}`}>
+                                            {foirText}
+                                        </span>
+                                        {existingDebtsEmi === 0 && projectedEmi > 0 && monthlyIncomeVal > 0 && (
+                                            <span className="text-[10px] text-[#64748B] block mt-1">
+                                                Based on est. proposed loan EMI (₹{projectedEmi.toLocaleString("en-IN")}/mo)
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Eligibility & FOIR Meter */}
+                                <div className="bg-[#F8FAFC] p-3.5 rounded-xl border border-[#E2E8F0] space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#334155]">
+                                            Eligibility &amp; FOIR Meter
+                                        </span>
+                                        <span className="text-[11px] font-mono font-semibold text-[#312E81] tabular-nums">
+                                            {monthlyIncomeVal > 0 ? `${foirPercent}% vs 55% Bank Cap (${foirRiskLabel})` : "Awaiting Income"}
+                                        </span>
+                                    </div>
+                                    <div className="relative w-full h-2 rounded-full bg-[#E2E8F0] overflow-hidden">
+                                        <div
+                                            className={`h-full rounded-full transition-all duration-300 ${
+                                                foirPercent <= 50 ? "bg-[#4F46E5]" : foirPercent <= 65 ? "bg-amber-500" : "bg-rose-500"
+                                            }`}
+                                            style={{ width: `${Math.min(100, foirPercent)}%` }}
+                                        />
+                                        <div
+                                            className="absolute top-0 bottom-0 w-0.5 bg-slate-700/60"
+                                            style={{ left: "55%" }}
+                                            title="Typical 55% Bank FOIR Threshold"
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between text-[11px] text-[#64748B] tabular-nums">
+                                        <span>Est. Proposed EMI: <strong className="text-[#0F172A]">₹{projectedEmi.toLocaleString("en-IN")}/mo</strong></span>
+                                        <span>{hasCollateral ? `Secured (${collateralTypeStr})` : "Unsecured Facility"}</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                )}
+                    );
+                })()}
 
                 {/* ─── TAB 4: UPLOADED DOCUMENTS (CHECKLIST EMPTY STATE + 65/35 SPLIT WORKSPACE) ─── */}
                 {activeTab === "documents" && (
@@ -1329,7 +1851,8 @@ export default function BankApplicationDetailView({
                                 ? activeDoc.url
                                 : `/api/applications/admin/${app.id || app._id}/documents/${encodeURIComponent(docIdentifier)}/view?download=true${token ? `&token=${encodeURIComponent(token)}` : ""}`;
                             const isImage = /\.(png|jpe?g|webp|gif)$/i.test(activeDocFileName) || String(activeDoc.mimeType || "").startsWith("image/");
-                            const auditState = docAuditStatus[activeDocKey] || (activeDoc.status === "verified" ? "verified" : undefined);
+                            const auditState = getDocAuditState(activeDoc, safeIdx);
+                            const activeFlagReason = docAuditReason[activeDocKey] || activeDoc.rejectionReason;
 
                             return (
                                 <div className="space-y-4">
@@ -1337,8 +1860,8 @@ export default function BankApplicationDetailView({
                                     <div className="flex items-center gap-2 overflow-x-auto pb-1">
                                         {filteredDocs.map((doc: any, idx: number) => {
                                             const dTitle = doc.docName || doc.title || doc.fileName || doc.name || doc.docType || `Document ${idx + 1}`;
-                                            const dKey = String(doc.id || doc.docType || idx);
-                                            const dAudit = docAuditStatus[dKey];
+                                            const dKey = getDocKey(doc, idx);
+                                            const dAudit = getDocAuditState(doc, idx);
                                             const isSelected = idx === safeIdx;
                                             return (
                                                 <button
@@ -1493,31 +2016,101 @@ export default function BankApplicationDetailView({
                                                 </div>
                                             </div>
 
-                                            <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDocAuditStatus((prev) => ({ ...prev, [activeDocKey]: "verified" }))}
-                                                    className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                                                        auditState === "verified"
-                                                            ? "bg-[#4F46E5] text-white border-[#4F46E5]"
-                                                            : "bg-[#EEF2FF] text-[#4338CA] border-indigo-200 hover:bg-indigo-100"
-                                                    }`}
-                                                >
-                                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                                    Verify
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDocAuditStatus((prev) => ({ ...prev, [activeDocKey]: "flagged" }))}
-                                                    className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                                                        auditState === "flagged"
-                                                            ? "bg-[#BE123C] text-white border-[#BE123C]"
-                                                            : "bg-rose-50 text-[#BE123C] border-rose-200 hover:bg-rose-100"
-                                                    }`}
-                                                >
-                                                    <Flag className="w-3.5 h-3.5" />
-                                                    Flag Issue
-                                                </button>
+                                            <div className="space-y-3 pt-3 border-t border-slate-100">
+                                                {docAuditError && (
+                                                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
+                                                        {docAuditError}
+                                                    </div>
+                                                )}
+
+                                                {auditState === "flagged" && activeFlagReason && flaggingDocKey !== activeDocKey && (
+                                                    <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200 text-rose-800 text-[11px]">
+                                                        <span className="font-bold uppercase tracking-wider text-[10px] block text-rose-600">
+                                                            Flag Reason
+                                                        </span>
+                                                        {activeFlagReason}
+                                                    </div>
+                                                )}
+
+                                                {flaggingDocKey === activeDocKey ? (
+                                                    <div className="space-y-2 p-3 rounded-xl bg-rose-50/60 border border-rose-200">
+                                                        <label className="text-[11px] font-bold text-rose-900 block">
+                                                            Describe Discrepancy / Issue
+                                                        </label>
+                                                        <textarea
+                                                            rows={2}
+                                                            value={flagReasonInput}
+                                                            onChange={(e) => setFlagReasonInput(e.target.value)}
+                                                            placeholder="e.g. Blurry scan, name mismatch, expired document..."
+                                                            className="w-full px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400"
+                                                        />
+                                                        <div className="flex items-center gap-2">
+                                                            <button
+                                                                type="button"
+                                                                disabled={verifyingDocKey === activeDocKey}
+                                                                onClick={() =>
+                                                                    handleDocumentAudit(
+                                                                        activeDoc,
+                                                                        activeDocKey,
+                                                                        "flagged",
+                                                                        flagReasonInput
+                                                                    )
+                                                                }
+                                                                className="flex-1 py-2 px-3 rounded-lg bg-[#BE123C] hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                                                            >
+                                                                {verifyingDocKey === activeDocKey ? "Saving..." : "Confirm Flag"}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setFlaggingDocKey(null);
+                                                                    setFlagReasonInput("");
+                                                                }}
+                                                                className="py-2 px-3 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="grid grid-cols-2 gap-2.5">
+                                                        <button
+                                                            type="button"
+                                                            disabled={verifyingDocKey === activeDocKey}
+                                                            onClick={() =>
+                                                                handleDocumentAudit(activeDoc, activeDocKey, "verified")
+                                                            }
+                                                            className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
+                                                                auditState === "verified"
+                                                                    ? "bg-[#4F46E5] text-white border-[#4F46E5]"
+                                                                    : "bg-[#EEF2FF] text-[#4338CA] border-indigo-200 hover:bg-indigo-100"
+                                                            }`}
+                                                        >
+                                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                                            {verifyingDocKey === activeDocKey
+                                                                ? "Saving..."
+                                                                : auditState === "verified"
+                                                                ? "Verified"
+                                                                : "Verify"}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={verifyingDocKey === activeDocKey}
+                                                            onClick={() => {
+                                                                setFlaggingDocKey(activeDocKey);
+                                                                setFlagReasonInput(activeFlagReason || "");
+                                                            }}
+                                                            className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
+                                                                auditState === "flagged"
+                                                                    ? "bg-[#BE123C] text-white border-[#BE123C]"
+                                                                    : "bg-rose-50 text-[#BE123C] border-rose-200 hover:bg-rose-100"
+                                                            }`}
+                                                        >
+                                                            <Flag className="w-3.5 h-3.5" />
+                                                            {auditState === "flagged" ? "Flagged" : "Flag Issue"}
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
@@ -1653,6 +2246,97 @@ export default function BankApplicationDetailView({
                 )}
             </div>
             </div>
+
+            {showSendMailModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    <div
+                        className="fixed inset-0 bg-black/45 backdrop-blur-sm"
+                        onClick={() => {
+                            if (!sendingMail) setShowSendMailModal(false);
+                        }}
+                    />
+                    <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-7 max-w-md w-full z-10 relative">
+                        {mailSentSuccess ? (
+                            <div className="flex flex-col items-center justify-center py-6 gap-3 text-center">
+                                <div className="w-14 h-14 rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center">
+                                    <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+                                </div>
+                                <h3 className="text-base font-bold text-slate-900">Mail Dispatched!</h3>
+                                <p className="text-xs text-slate-600">
+                                    Application package for <strong>{studentFullName}</strong> was sent to{" "}
+                                    <strong className="text-blue-600 font-mono">{recipientEmail}</strong>.
+                                </p>
+                            </div>
+                        ) : (
+                            <form onSubmit={handleSendMail} className="space-y-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center">
+                                        <Send className="w-4 h-4 text-blue-600" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-bold text-slate-900 uppercase tracking-tight">
+                                            Send Application to Bank
+                                        </h3>
+                                        <p className="text-[11px] text-slate-500">Email full application package</p>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
+                                        Recipient Email Address <span className="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        type="email"
+                                        required
+                                        placeholder="Enter recipient bank email..."
+                                        value={recipientEmail}
+                                        onChange={(e) => setRecipientEmail(e.target.value)}
+                                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800"
+                                    />
+                                </div>
+
+                                <div className="bg-slate-50 rounded-2xl border border-slate-100 p-4 grid grid-cols-2 gap-2 text-[11px]">
+                                    <div>
+                                        <span className="text-[9px] text-slate-400 font-bold uppercase block">Student</span>
+                                        <span className="font-bold text-slate-800">{studentFullName}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[9px] text-slate-400 font-bold uppercase block">App No.</span>
+                                        <span className="font-bold text-slate-800 font-mono">{app.applicationNumber || "—"}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[9px] text-slate-400 font-bold uppercase block">Amount</span>
+                                        <span className="font-bold text-slate-800">₹{(app.amount || 0).toLocaleString("en-IN")}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[9px] text-slate-400 font-bold uppercase block">Bank</span>
+                                        <span className="font-bold text-slate-800 uppercase">{app.bankName || app.bank || resolvedBankId}</span>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-3 pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowSendMailModal(false)}
+                                        disabled={sendingMail}
+                                        className="flex-1 py-2.5 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={sendingMail}
+                                        className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+                                    >
+                                        <Send className="w-3.5 h-3.5" />
+                                        {sendingMail ? "Sending..." : "Send Mail"}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

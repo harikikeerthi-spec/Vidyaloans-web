@@ -42,7 +42,7 @@ const getFormattedDateHeader = (dateStr: string): string => {
     try {
         const date = convertToIST(dateStr);
         const now = new Date();
-        
+
         const dDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
         const dNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const diffDays = Math.floor((dNow.getTime() - dDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -283,7 +283,7 @@ export default function StaffDashboardPage() {
                 if (savedRead) localReadCount = JSON.parse(savedRead).length;
                 const savedStarred = localStorage.getItem("vidya_mail_starred_ids");
                 if (savedStarred) localStarredCount = JSON.parse(savedStarred).length;
-            } catch {}
+            } catch { }
 
             const s = mailStatsRes?.data || {};
             const dbDrafts = Array.isArray(draftsRes?.data) ? draftsRes.data : [];
@@ -557,7 +557,7 @@ export default function StaffDashboardPage() {
                         </div>
 
                         {/* Dynamic Draft Emails Stored in Database */}
-                        {recentDrafts.length > 0 && (
+                        {/* {recentDrafts.length > 0 && (
                             <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
@@ -612,7 +612,7 @@ export default function StaffDashboardPage() {
                                     ))}
                                 </div>
                             </div>
-                        )}
+                        )} */}
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -718,22 +718,20 @@ export default function StaffDashboardPage() {
                                 <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1">
                                     <button
                                         onClick={() => { setActivitiesStaffId("me"); setActivitiesPage(1); }}
-                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${
-                                            activitiesStaffId === "me"
+                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${activitiesStaffId === "me"
                                                 ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20 scale-95"
                                                 : "text-slate-600 hover:bg-slate-200/60"
-                                        }`}
+                                            }`}
                                     >
                                         <span className="material-symbols-outlined text-[14px]">person</span>
                                         My History
                                     </button>
                                     <button
                                         onClick={() => { setActivitiesStaffId("all"); setActivitiesPage(1); }}
-                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${
-                                            activitiesStaffId === "all"
+                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${activitiesStaffId === "all"
                                                 ? "bg-[#0f172a] text-white shadow-md shadow-slate-900/10 scale-95"
                                                 : "text-slate-600 hover:bg-slate-200/60"
-                                        }`}
+                                            }`}
                                     >
                                         <span className="material-symbols-outlined text-[14px]">groups</span>
                                         All Staff

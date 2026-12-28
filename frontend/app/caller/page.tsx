@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import CallerDashboard from "@/components/Caller/CallerDashboard";
 import { DialerProvider } from "@/contexts/DialerContext";
+import BankDialerToggle from "@/components/Caller/BankDialerToggle";
 
 export default function CallerPortalPage() {
   const { user, isAuthenticated, isLoading, isStaff, isAdmin, logout } = useAuth();
@@ -79,6 +80,7 @@ export default function CallerPortalPage() {
     "Caller";
 
   return (
+    <DialerProvider dashboardType="Caller">
     <div className="min-h-screen bg-slate-50 font-sans">
       {/* Standalone Caller Top Bar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
@@ -101,6 +103,7 @@ export default function CallerPortalPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <BankDialerToggle dashboardType="Caller" />
             <div className="text-right hidden sm:block">
               <p className="text-xs font-bold text-slate-900 leading-tight">{displayName}</p>
               <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">
@@ -120,10 +123,9 @@ export default function CallerPortalPage() {
       </header>
 
       <main className="p-4 sm:p-6 lg:p-8">
-        <DialerProvider dashboardType="Caller">
-          <CallerDashboard />
-        </DialerProvider>
+        <CallerDashboard />
       </main>
     </div>
+    </DialerProvider>
   );
 }

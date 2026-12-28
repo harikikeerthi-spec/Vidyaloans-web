@@ -1033,6 +1033,8 @@ export class ApplicationService {
       delete corePayload.coApplicantName;
       delete corePayload.fatherName;
       delete corePayload.motherName;
+      delete corePayload.disbursedAmount;
+      delete corePayload.disbursedAt;
       const { data: retryData, error: retryErr } = await this.db
         .from('LoanApplication')
         .update(corePayload)

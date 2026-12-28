@@ -43,7 +43,9 @@ export default function DialerHeaderButton({
         disabled={pairingLoading}
         className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer ${
           status === "connected"
-            ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200"
+            ? webConnected && mobileConnected
+              ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200"
+              : "bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200"
             : status === "awaiting_pair"
               ? "bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200"
               : "bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200"
@@ -55,17 +57,27 @@ export default function DialerHeaderButton({
             status === "connected"
               ? webConnected && mobileConnected
                 ? "bg-emerald-500 animate-pulse"
-                : "bg-amber-500"
+                : "bg-rose-500"
               : status === "awaiting_pair"
                 ? "bg-indigo-500 animate-pulse"
                 : "bg-slate-400"
           }`}
         />
         <span className="material-symbols-outlined text-[15px]">
-          {pairingLoading ? "progress_activity" : "phonelink_ring"}
+          {pairingLoading
+            ? "progress_activity"
+            : status === "connected" && !mobileConnected
+              ? "phonelink_off"
+              : "phonelink_ring"}
         </span>
         {status === "connected" ? (
-          <span>Dialer Connected</span>
+          <span>
+            {!mobileConnected
+              ? "Mobile Disconnected"
+              : !webConnected
+                ? "Reconnecting..."
+                : "Dialer Connected"}
+          </span>
         ) : status === "awaiting_pair" ? (
           <span className="font-mono">
             Pair: {pairingCode} ({formatCountdown(secondsRemaining)})

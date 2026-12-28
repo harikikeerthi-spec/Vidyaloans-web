@@ -58,14 +58,6 @@ export default function ApplicationManagement() {
     const [aiReview, setAiReview] = useState<any>(null);
     const [runningAi, setRunningAi] = useState(false);
 
-    // Actions menu & Send Mail modal state (migrated from Incoming Queue)
-    const [activeMenuAppId, setActiveMenuAppId] = useState<string | null>(null);
-    const [showSendMailModal, setShowSendMailModal] = useState(false);
-    const [sendMailApp, setSendMailApp] = useState<any | null>(null);
-    const [recipientEmail, setRecipientEmail] = useState("");
-    const [sendingMail, setSendingMail] = useState(false);
-    const [mailSentSuccess, setMailSentSuccess] = useState(false);
-
     // Dynamic Audit Verdict options (configurable from Admin)
     const [auditVerdicts, setAuditVerdicts] = useState<Array<{ id: string; code: string; label: string; color: string }>>([
         { id: "verdict-submitted-to-bank", code: "submitted_to_bank", label: "Submitted to Bank", color: "indigo" },
@@ -364,43 +356,6 @@ export default function ApplicationManagement() {
         fetchApplications(currentBankId);
         if (selectedApp) {
             fetchSelectedAppDetails(selectedApp.id);
-        }
-    };
-
-    const handleSendMail = async (e?: React.FormEvent) => {
-        if (e) e.preventDefault();
-        if (!sendMailApp) return;
-        if (!recipientEmail.trim()) {
-            alert("Please enter a valid recipient email address.");
-            return;
-        }
-        setSendingMail(true);
-        try {
-            const appId = sendMailApp.id || sendMailApp._id;
-            const bankId = currentBankId;
-            const bankName = sendMailApp.bank || currentBankId.toUpperCase();
-            const res: any = await bankApi.sendApplicationEmail({
-                applicationId: appId,
-                bankId,
-                bankName,
-                sentBy: "Bank Staff",
-                recipientEmail: recipientEmail.trim(),
-            });
-            if (res && res.success) {
-                setMailSentSuccess(true);
-                setTimeout(() => {
-                    setShowSendMailModal(false);
-                    setSendMailApp(null);
-                    setMailSentSuccess(false);
-                }, 2200);
-            } else {
-                alert(res?.message || "Failed to send mail. Please try again.");
-            }
-        } catch (err) {
-            console.error("Error sending application email:", err);
-            alert("Failed to send application email. Please try again.");
-        } finally {
-            setSendingMail(false);
         }
     };
 
@@ -1226,8 +1181,7 @@ export default function ApplicationManagement() {
                                     return (
                                         <tr
                                             key={rowId}
-                                            onClick={() => (hasLan ? handleOpenStudentProfile(row) : handleReviewClick(row))}
-                                            className="hover:bg-slate-50/40 transition-colors cursor-pointer"
+                                            className="hover:bg-slate-50/40 transition-colors"
                                         >
                                             <td className="px-6 py-4">
                                                 <span className="font-mono font-black text-purple-700 bg-purple-50 px-2.5 py-1 rounded-md uppercase text-[11.5px] border border-purple-100">
@@ -1236,14 +1190,7 @@ export default function ApplicationManagement() {
                                             </td>
                                             <td className="px-6 py-4">
                                                 <div>
-                                                    <p
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleOpenStudentProfile(row);
-                                                        }}
-                                                        className="text-[14.5px] font-bold text-slate-950 hover:text-indigo-600 hover:underline transition-colors cursor-pointer inline-flex items-center gap-1.5 group"
-                                                        title="Click to view student profile (KYC, academics, finances, documents)"
-                                                    >
+                                                    <p className="text-[14.5px] font-bold text-slate-950 inline-flex items-center gap-1.5">
                                                         <span>{row.firstName} {row.lastName}</span>
                                                     </p>
                                                     <p className="text-xs text-slate-400 font-medium truncate max-w-[180px]">
@@ -1304,20 +1251,19 @@ export default function ApplicationManagement() {
                                                         <span className="material-symbols-outlined text-[14px]">forum</span>
                                                         Chat
                                                     </button>
-                                                    {hasLan ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                handleReviewClick(row);
-                                                            }}
-                                                            className="px-3.5 py-1.5 bg-[#0F172A] hover:bg-[#6B21A8] text-white text-xs font-bold rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer uppercase tracking-wider flex items-center gap-1"
-                                                            title="View full application profile, documents, decisions, and audit notes"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[14px]">visibility</span>
-                                                            View
-                                                        </button>
-                                                    ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleOpenStudentProfile(row);
+                                                        }}
+                                                        className="px-3.5 py-1.5 bg-[#0F172A] hover:bg-[#6B21A8] text-white text-xs font-bold rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer uppercase tracking-wider flex items-center gap-1"
+                                                        title="View full application profile, documents, decisions, and audit notes"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[14px]">visibility</span>
+                                                        View
+                                                    </button>
+                                                    {!hasLan && (
                                                         <button
                                                             type="button"
                                                             onClick={(e) => {
@@ -1331,64 +1277,6 @@ export default function ApplicationManagement() {
                                                             Add LAN
                                                         </button>
                                                     )}
-
-                                                    {/* Three-dot context menu */}
-                                                    <div className="relative">
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setActiveMenuAppId(activeMenuAppId === rowId ? null : rowId);
-                                                            }}
-                                                            className={`p-1.5 rounded-lg border text-slate-500 hover:text-[#6B21A8] hover:bg-purple-50/50 transition-all cursor-pointer ${activeMenuAppId === rowId ? "border-purple-200 bg-purple-50/30" : "border-slate-200"}`}
-                                                            title="More actions"
-                                                        >
-                                                            <span className="material-symbols-outlined text-base block">more_vert</span>
-                                                        </button>
-
-                                                        <AnimatePresence>
-                                                            {activeMenuAppId === rowId && (
-                                                                <>
-                                                                    <div className="fixed inset-0 z-40" onClick={(e) => { e.stopPropagation(); setActiveMenuAppId(null); }} />
-                                                                    <motion.div
-                                                                        initial={{ opacity: 0, scale: 0.95, y: -5 }}
-                                                                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                                                                        exit={{ opacity: 0, scale: 0.95, y: -5 }}
-                                                                        className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-slate-200 shadow-2xl rounded-xl z-50 py-1.5 overflow-hidden font-sans text-left"
-                                                                    >
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                setActiveMenuAppId(null);
-                                                                                router.push(`/bank/documents?id=${rowId}`);
-                                                                            }}
-                                                                            className="w-full text-left px-3.5 py-2 hover:bg-purple-50/40 text-[11px] font-bold text-slate-700 hover:text-[#6B21A8] transition-colors flex items-center gap-2 cursor-pointer"
-                                                                        >
-                                                                            <span className="material-symbols-outlined text-sm text-slate-400 font-normal">folder_open</span>
-                                                                            View Documents
-                                                                        </button>
-                                                                        <div className="mx-3 border-t border-slate-100 my-1" />
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                setActiveMenuAppId(null);
-                                                                                setSendMailApp(row);
-                                                                                setRecipientEmail(`${currentBankId}bank01@gmail.com`);
-                                                                                setMailSentSuccess(false);
-                                                                                setShowSendMailModal(true);
-                                                                            }}
-                                                                            className="w-full text-left px-3.5 py-2 hover:bg-blue-50/40 text-[11px] font-bold text-slate-700 hover:text-blue-600 transition-colors flex items-center gap-2 cursor-pointer"
-                                                                        >
-                                                                            <span className="material-symbols-outlined text-sm text-blue-500 font-normal">send</span>
-                                                                            Send Mail to Bank
-                                                                        </button>
-                                                                    </motion.div>
-                                                                </>
-                                                            )}
-                                                        </AnimatePresence>
-                                                    </div>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1402,117 +1290,6 @@ export default function ApplicationManagement() {
 
             {renderLanModal()}
             {renderDecisionModal()}
-
-            {/* Send Mail Confirmation Modal */}
-            <AnimatePresence>
-                {showSendMailModal && sendMailApp && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <div className="fixed inset-0 bg-black/45 backdrop-blur-sm" onClick={() => { if (!sendingMail) { setShowSendMailModal(false); setSendMailApp(null); } }} />
-
-                        <motion.div
-                            initial={{ scale: 0.95, opacity: 0, y: 10 }}
-                            animate={{ scale: 1, opacity: 1, y: 0 }}
-                            exit={{ scale: 0.95, opacity: 0, y: 10 }}
-                            className="bg-white rounded-[2rem] border border-gray-100 shadow-2xl p-8 max-w-md w-full z-10 relative overflow-hidden"
-                        >
-                            <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-blue-500/5 pointer-events-none" />
-
-                            {mailSentSuccess ? (
-                                <motion.div
-                                    initial={{ scale: 0.8, opacity: 0 }}
-                                    animate={{ scale: 1, opacity: 1 }}
-                                    className="flex flex-col items-center justify-center py-6 gap-4"
-                                >
-                                    <div className="w-16 h-16 rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center">
-                                        <span className="material-symbols-outlined text-3xl text-emerald-500">check_circle</span>
-                                    </div>
-                                    <h3 className="text-lg font-black text-gray-900 uppercase tracking-tight text-center">Mail Dispatched!</h3>
-                                    <p className="text-xs text-gray-500 font-medium text-center">
-                                        Application package for <strong>{sendMailApp.firstName} {sendMailApp.lastName}</strong> was sent to <strong className="text-blue-600 font-mono">{recipientEmail}</strong>.
-                                    </p>
-                                </motion.div>
-                            ) : (
-                                <form onSubmit={handleSendMail}>
-                                    <div className="flex items-center gap-3 mb-4">
-                                        <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center">
-                                            <span className="material-symbols-outlined text-xl text-blue-500">forward_to_inbox</span>
-                                        </div>
-                                        <div>
-                                            <h3 className="text-base font-black text-gray-900 uppercase tracking-tight">Send Application to Bank</h3>
-                                            <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Email full application package</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="mb-4 text-left">
-                                        <label className="text-[9.5px] font-bold text-gray-600 uppercase tracking-wider block mb-1.5 font-sans">
-                                            Recipient Email Address <span className="text-rose-500">*</span>
-                                        </label>
-                                        <div className="relative">
-                                            <input
-                                                type="email"
-                                                required
-                                                placeholder="Enter recipient bank email..."
-                                                value={recipientEmail}
-                                                onChange={(e) => setRecipientEmail(e.target.value)}
-                                                className="w-full pl-9 pr-4 py-2.5 bg-slate-50 hover:bg-slate-100/70 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-sans text-slate-800 placeholder-slate-400"
-                                            />
-                                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-base">mail</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-slate-50 rounded-2xl border border-slate-100 p-4 mb-4 space-y-2">
-                                        <p className="text-[9px] font-black text-indigo-500 uppercase tracking-widest mb-2">Package Contents Preview</p>
-                                        <div className="grid grid-cols-2 gap-2 text-[11px]">
-                                            <div>
-                                                <span className="text-[8.5px] text-gray-400 font-bold uppercase tracking-wider block">Student</span>
-                                                <span className="font-bold text-gray-800">{sendMailApp.firstName} {sendMailApp.lastName}</span>
-                                            </div>
-                                            <div>
-                                                <span className="text-[8.5px] text-gray-400 font-bold uppercase tracking-wider block">App No.</span>
-                                                <span className="font-bold text-gray-800 font-mono">{sendMailApp.applicationNumber || "—"}</span>
-                                            </div>
-                                            <div>
-                                                <span className="text-[8.5px] text-gray-400 font-bold uppercase tracking-wider block">Amount</span>
-                                                <span className="font-bold text-gray-800">₹{(sendMailApp.amount || 0).toLocaleString("en-IN")}</span>
-                                            </div>
-                                            <div>
-                                                <span className="text-[8.5px] text-gray-400 font-bold uppercase tracking-wider block">Bank</span>
-                                                <span className="font-bold text-gray-800 uppercase">{sendMailApp.bank || currentBankId}</span>
-                                            </div>
-                                            <div className="col-span-2">
-                                                <span className="text-[8.5px] text-gray-400 font-bold uppercase tracking-wider block">University</span>
-                                                <span className="font-bold text-gray-800">{sendMailApp.universityName || "—"}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex gap-3 pt-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => { setShowSendMailModal(false); setSendMailApp(null); }}
-                                            disabled={sendingMail}
-                                            className="flex-1 py-3 border border-gray-200 text-gray-500 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 transition-all disabled:opacity-50 cursor-pointer"
-                                        >
-                                            Cancel
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            disabled={sendingMail}
-                                            className="flex-1 py-3 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
-                                        >
-                                            {sendingMail ? (
-                                                <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Sending...</>
-                                            ) : (
-                                                <><span className="material-symbols-outlined text-sm">send</span>Send Mail</>
-                                            )}
-                                        </button>
-                                    </div>
-                                </form>
-                            )}
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
         </div>
     );
 }

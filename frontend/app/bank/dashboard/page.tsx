@@ -108,7 +108,6 @@ export default function BankDashboard() {
     const { user } = useAuth();
     const [stats, setStats] = useState<any>(null);
     const [portfolio, setPortfolio] = useState<any>(null);
-    const [compliance, setCompliance] = useState<any>(null);
     const [applications, setApplications] = useState<any[]>([]);
     const [activeTab, setActiveTab] = useState<"urgent" | "new" | "queries" | "disbursements" | "pending">("urgent");
     const [loading, setLoading] = useState(true);
@@ -239,25 +238,17 @@ export default function BankDashboard() {
 
     const fetchAllData = async (bankId: string) => {
         try {
-            const [statsRes, portfolioRes, complianceRes, appsRes] = await Promise.all([
+            const [statsRes, portfolioRes, appsRes] = await Promise.all([
                 adminApi.getApplicationStats(bankId).catch(err => { console.error("Stats API error:", err); return null; }),
                 adminApi.getPortfolioAnalysis(bankId).catch(err => { console.error("Portfolio API error:", err); return null; }),
-                adminApi.getComplianceReport(bankId).catch(err => { console.error("Compliance API error:", err); return null; }),
                 adminApi.getApplications({ bank: bankId }).catch(err => { console.error("Apps API error:", err); return null; })
-            ]) as [any, any, any, any];
+            ]) as [any, any, any];
 
             if (statsRes && statsRes.success) {
                 setStats(statsRes.data);
             }
             if (portfolioRes && portfolioRes.success) {
                 setPortfolio(portfolioRes.data);
-            }
-            if (complianceRes) {
-                if (complianceRes.success) {
-                    setCompliance(complianceRes.data);
-                } else {
-                    setCompliance(complianceRes);
-                }
             }
             if (appsRes && appsRes.success) {
                 setApplications(appsRes.data || []);
@@ -845,38 +836,6 @@ export default function BankDashboard() {
                             </div>
                         </div>
                     )}
-
-                    <div
-                        className="p-5 rounded-xl overflow-hidden relative border border-[#6E141B]"
-                        style={{
-                            background: 'linear-gradient(135deg, #0F172A 0%, #6E141B 100%)',
-                        }}
-                    >
-                        <div className="relative z-10">
-                            <h3 className="text-sm font-semibold text-white mb-1.5">Compliance shield</h3>
-                            <p className="text-white/80 text-xs mb-4 leading-relaxed tabular-nums">
-                                {compliance?.overallCompliance !== undefined
-                                    ? `Compliance score: ${compliance.overallCompliance}%`
-                                    : 'Compliance checks active.'}
-                            </p>
-                            <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
-                                    <div className="w-2 h-2 rounded-full bg-[#D98A90]" />
-                                </div>
-                                <div>
-                                    <span className="text-xs font-semibold text-white block">
-                                        {compliance ? 'System validated' : 'Sentinel engine live'}
-                                    </span>
-                                    <span className="text-[11px] text-white/60">
-                                        {compliance?.gstCompliance?.status === 'warning'
-                                            ? compliance.gstCompliance.detail
-                                            : 'All nodes stable & verified'}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                        <span className="material-symbols-outlined text-[7rem] absolute -right-4 -bottom-4 text-white/5 pointer-events-none select-none">verified_user</span>
-                    </div>
                 </motion.div>
             </div>
 

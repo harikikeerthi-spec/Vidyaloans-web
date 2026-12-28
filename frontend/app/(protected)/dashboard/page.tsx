@@ -11,6 +11,10 @@ import ProgressTracker, { getDynamicProgress, getStageKeyForApp, isApplicationDo
 import UserActivityLog from "@/components/User/UserActivityLog";
 import UserProfileView from "@/components/User/UserProfileView";
 import { io } from "socket.io-client";
+import {
+    VidyaLoansOfferLetterModal,
+    printVidyaLoansOfferLetter,
+} from "@/components/VidyaLoansOfferLetter";
 import { getProfileDocumentRequirements, getDocumentRequirementName } from "@/lib/documentRequirements";
 import DatePicker from "@/components/DatePicker";
 import SupportTicketModal from "@/components/SupportTicketModal";
@@ -88,6 +92,7 @@ export default function DashboardPage() {
     const displayUserId = user?.id || "";
     const [data, setData] = useState<DashboardData>({});
     const [loading, setLoading] = useState(true);
+    const [offerLetterApp, setOfferLetterApp] = useState<any | null>(null);
     const [activeTab, setActiveTab] = useState("overview");
     const [selectedChatApp, setSelectedChatApp] = useState<any>(null);
     const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({});
@@ -458,7 +463,7 @@ export default function DashboardPage() {
         });
         return sorted[0];
     }, [data.applications, data.documents, data.profile]);
-    const isApproved = !!(firstApp && ['sanctioned', 'approved', 'disbursed'].includes(firstApp.status?.toLowerCase()));
+    const isApproved = !!(firstApp && ['sanctioned', 'approved', 'disbursed', 'disbursement_confirmed'].includes(firstApp.status?.toLowerCase()));
 
     const getStaffDetails = (app: any) => {
         const staffName = app?.assignedStaffName || app?.assignedStaff?.name || (app?.assignedStaff?.firstName ? `${app.assignedStaff.firstName} ${app.assignedStaff.lastName || ''}`.trim() : '');
@@ -824,21 +829,20 @@ export default function DashboardPage() {
                                 </p>
                             </div>
                             <div className="flex gap-2">
-                                <a
-                                    href={firstApp?.sanctionLetterUrl || "/docs/mock-sanction.pdf"}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                <button
+                                    type="button"
+                                    onClick={() => setOfferLetterApp(firstApp)}
                                     className="flex-1 py-3 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all border border-slate-200 flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer text-center"
                                 >
                                     <span className="material-symbols-outlined text-sm">visibility</span> View
-                                </a>
-                                <a
-                                    href={firstApp?.sanctionLetterUrl || "/docs/mock-sanction.pdf"}
-                                    download
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => printVidyaLoansOfferLetter(firstApp)}
                                     className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-98 shadow-md shadow-emerald-500/15 cursor-pointer text-center"
                                 >
                                     <span className="material-symbols-outlined text-sm">download</span> Download
-                                </a>
+                                </button>
                             </div>
                         </div>
                     ) : (
@@ -1689,6 +1693,12 @@ export default function DashboardPage() {
                 onClose={() => setIsSupportOpen(false)}
                 userRole={user?.role || "student"}
                 userInfo={{ id: user?.id, name: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(), email: user?.email }}
+            />
+
+            <VidyaLoansOfferLetterModal
+                open={Boolean(offerLetterApp)}
+                app={offerLetterApp}
+                onClose={() => setOfferLetterApp(null)}
             />
         </div>
     );

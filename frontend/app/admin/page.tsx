@@ -21,6 +21,7 @@ import AdminITManagement from "@/components/Admin/AdminITManagement";
 import AdminBlogsSection from "@/components/Admin/AdminBlogsSection";
 import ProgressTracker from "@/components/ProgressTracker";
 import StudentEmailOtpVerifier from "@/components/StudentEmailOtpVerifier";
+import BankDialerToggle from "@/components/Caller/BankDialerToggle";
 import {
     Building2,
     X,
@@ -2918,6 +2919,8 @@ export default function AdminDashboardPage() {
                                 </div>
                             )}
                         </div>
+
+                        <BankDialerToggle dashboardType="Admin" />
 
                         <div className="relative">
                             <button

@@ -2,6 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { bankApi } from "@/lib/api";
+import {
+    VidyaLoansOfferLetter,
+    printVidyaLoansOfferLetter,
+} from "@/components/VidyaLoansOfferLetter";
 import { StatusBadge } from "@/components/bank/SharedUI";
 
 interface ConditionItem {
@@ -959,93 +963,16 @@ export default function BankDecisionHubPanel({
                                     </span>
                                 </div>
 
-                                <div className="border border-slate-200 rounded-2xl p-6 bg-slate-50/50 space-y-4 text-xs leading-relaxed text-slate-700">
-                                    <div className="text-center border-b border-slate-200 pb-3">
-                                        <h5 className="font-bold text-sm text-[#5B21B6] uppercase tracking-wider">
-                                            {(app?.bank || "VidyaLoans Partner Bank").toUpperCase()} — SANCTION MEMORANDUM
-                                        </h5>
-                                        <p className="text-[11px] font-mono text-slate-500 mt-1 tabular-nums">
-                                            Reference: VL-SAN-{app?.applicationNumber || appId?.slice(0, 8)}
-                                            {app?.lanNumber ? ` • LAN: ${app.lanNumber}` : ""}
-                                            {(app?.sanctionedAt || app?.approvedAt || app?.updatedAt)
-                                                ? ` • Date: ${new Date(app.sanctionedAt || app.approvedAt || app.updatedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`
-                                                : ""}
-                                        </p>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        <div className="flex flex-wrap justify-between gap-3">
-                                            <div>
-                                                <strong>To,</strong><br />
-                                                <span className="font-semibold text-slate-900">
-                                                    {app?.firstName || ""} {app?.lastName || ""}
-                                                </span>
-                                                {(app?.email || app?.phone) && (
-                                                    <span className="block text-[11px] text-slate-500">
-                                                        {[app?.email, app?.phone].filter(Boolean).join(" • ")}
-                                                    </span>
-                                                )}
-                                                {(app?.coApplicantName || app?.fatherName) && (
-                                                    <span className="block text-[11px] text-slate-500">
-                                                        Co-Applicant: {app?.coApplicantName || app?.fatherName}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className="text-right text-[11px] text-slate-500">
-                                                <span className="block font-semibold text-slate-700">Subject: Sanction of Education Loan Facility</span>
-                                                <span>Application #{app?.applicationNumber || appId?.slice(0, 8)}</span>
-                                            </div>
-                                        </div>
-
-                                        <p>
-                                            We are pleased to inform you that your education loan application has been sanctioned by{" "}
-                                            <strong>{app?.bank || "the lending institution"}</strong> under the following approved terms:
-                                        </p>
-
-                                        <div className="p-4 bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                                            <div>
-                                                <span className="text-slate-400 text-[10px] uppercase block">Approved Principal</span>
-                                                <strong className="text-slate-900 font-mono tabular-nums">
-                                                    ₹{(effectiveSanctionedAmount || Number(sanctionAmount) || Number(app?.amount) || 0).toLocaleString("en-IN")}
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span className="text-slate-400 text-[10px] uppercase block">Interest Rate (ROI)</span>
-                                                <strong className="text-slate-900 font-mono tabular-nums">
-                                                    {effectiveInterestRate}% p.a. ({(app?.roiType || roiType) === "fixed" ? "Fixed" : "Floating"})
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span className="text-slate-400 text-[10px] uppercase block">Processing Fee</span>
-                                                <strong className="text-slate-900 font-mono tabular-nums">
-                                                    ₹{(feeMode === "waived" ? 0 : effectiveProcessingFee).toLocaleString("en-IN")} ({feeMode})
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span className="text-slate-400 text-[10px] uppercase block">Loan Tenure</span>
-                                                <strong className="text-slate-900 font-mono tabular-nums">
-                                                    {app?.tenure || app?.loanTenure || 120} Months
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span className="text-slate-400 text-[10px] uppercase block">Target Institution</span>
-                                                <strong className="text-slate-900">
-                                                    {app?.universityName || app?.university || "—"}
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span className="text-slate-400 text-[10px] uppercase block">Course &amp; Destination</span>
-                                                <strong className="text-slate-900">
-                                                    {[app?.course || app?.program, app?.country].filter(Boolean).join(" • ") || "Higher Education"}
-                                                </strong>
-                                            </div>
-                                        </div>
-
-                                        <p className="text-[11px] text-slate-500">
-                                            This sanction is subject to compliance verification, execution of loan covenants, and disbursement conditions.
-                                        </p>
-                                    </div>
-                                </div>
+                                <VidyaLoansOfferLetter
+                                    app={app}
+                                    overrides={{
+                                        sanctionedAmount: effectiveSanctionedAmount || Number(sanctionAmount) || Number(app?.amount) || 0,
+                                        interestRate: effectiveInterestRate,
+                                        roiType: app?.roiType || roiType,
+                                        processingFee: effectiveProcessingFee,
+                                        feeMode,
+                                    }}
+                                />
 
                                 <div className="flex justify-end gap-2.5">
                                     {app?.sanctionLetterUrl && (
@@ -1060,10 +987,18 @@ export default function BankDecisionHubPanel({
                                     )}
                                     <button
                                         type="button"
-                                        onClick={() => typeof window !== "undefined" && window.print()}
+                                        onClick={() =>
+                                            printVidyaLoansOfferLetter(app, {
+                                                sanctionedAmount: effectiveSanctionedAmount || Number(sanctionAmount) || Number(app?.amount) || 0,
+                                                interestRate: effectiveInterestRate,
+                                                roiType: app?.roiType || roiType,
+                                                processingFee: effectiveProcessingFee,
+                                                feeMode,
+                                            })
+                                        }
                                         className="px-4 py-2 rounded-lg border border-purple-200 bg-[#F3F0FF] hover:bg-[#E9E4FF] text-[#5B21B6] text-xs font-semibold transition cursor-pointer"
                                     >
-                                        Print / Save PDF
+                                        Download / Print VidyaLoans Offer Letter
                                     </button>
                                 </div>
                             </div>

@@ -181,7 +181,12 @@ export class DialerService {
     const dashboard = (input.dashboardType || 'Dashboard').trim();
     const partnerSite = `vidyaloans.in — ${dashboard}`;
     const agentName = (input.name || 'VidyaLoans User').trim();
-    const agentPhone = this.normalizePhone(input.phone || '');
+    const rawDigits = (input.phone || '').replace(/\D/g, '');
+    const normalizedTenDigits =
+      rawDigits.length === 12 && rawDigits.startsWith('91')
+        ? rawDigits.slice(2)
+        : rawDigits;
+    const agentPhone = normalizedTenDigits;
     const agentEmail = this.resolveAgentEmail(input.email, agentPhone);
     const agentRole = this.resolveAgentRole(input.agentRole, dashboard);
 
@@ -200,9 +205,9 @@ export class DialerService {
       };
     }
 
-    if (!this.isMockMode && (!agentPhone || agentPhone.length < 7)) {
+    if (!this.isMockMode && agentPhone.length !== 10) {
       throw new BadRequestException(
-        'A valid mobile number is required to pair with the Universal Dialer. Please enter your phone number and try again.',
+        'Please enter a valid 10-digit mobile number to pair with the Universal Dialer.',
       );
     }
 
