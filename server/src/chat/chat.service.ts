@@ -626,6 +626,70 @@ export class ChatService implements OnModuleInit {
           data = fallbackData || [];
       }
       
+      // Batch-enrich bank/staff conversations with studentName, applicationNumber, assignedStaffName, and bankerName
+      const appIds = Array.from(
+          new Set(
+              data
+                  .map((c: any) => c?.metadata?.applicationId || c?.applicationId)
+                  .filter(Boolean)
+          )
+      ) as string[];
+
+      const appMap: Record<string, any> = {};
+      const staffUserMap: Record<string, string> = {};
+      const bankUserMap: Record<string, string> = {};
+
+      if (appIds.length > 0) {
+          const { data: apps } = await this.db
+              .from('LoanApplication')
+              .select('id, applicationNumber, firstName, lastName, assignedStaffId, bank')
+              .in('id', appIds);
+          if (Array.isArray(apps)) {
+              apps.forEach((a: any) => {
+                  appMap[a.id] = a;
+              });
+          }
+
+          const staffIds = Array.from(
+              new Set(
+                  (apps || []).map((a: any) => a.assignedStaffId).filter(Boolean)
+              )
+          ) as string[];
+
+          if (staffIds.length > 0) {
+              const { data: staffRows } = await this.db
+                  .from('User')
+                  .select('id, firstName, lastName, email')
+                  .in('id', staffIds);
+              if (Array.isArray(staffRows)) {
+                  staffRows.forEach((s: any) => {
+                      const full = `${s.firstName || ''} ${s.lastName || ''}`.trim();
+                      if (full) staffUserMap[s.id] = full;
+                  });
+              }
+          }
+      }
+
+      const hasBankConvs = data.some(
+          (c: any) => c?.metadata?.type === 'bank' || String(c?.customerPhone || '').startsWith('BNK_')
+      );
+      if (hasBankConvs) {
+          const { data: bankUsers } = await this.db
+              .from('User')
+              .select('firstName, lastName, bank, bankName')
+              .in('role', ['bank', 'partner_bank'])
+              .limit(100);
+          if (Array.isArray(bankUsers)) {
+              bankUsers.forEach((bu: any) => {
+                  const full = `${bu.firstName || ''} ${bu.lastName || ''}`.trim();
+                  const key = String(bu.bankName || bu.bank || '').toLowerCase().trim();
+                  if (full && key && !bankUserMap[key]) {
+                      bankUserMap[key] = full;
+                  }
+              });
+          }
+      }
+
       // Sort messages and format
       let formatted = data.map((conv: any) => {
           const sortedMessages = conv.Message && conv.Message.length > 0
@@ -645,15 +709,53 @@ export class ChatService implements OnModuleInit {
               }).length;
           }
 
+          const rawMeta = { ...(conv.metadata || {}) };
+          const linkedApp = appMap[rawMeta.applicationId || conv.applicationId];
+          if (linkedApp) {
+              if (!rawMeta.applicationNumber && linkedApp.applicationNumber) {
+                  rawMeta.applicationNumber = linkedApp.applicationNumber;
+              }
+              if (!rawMeta.studentName) {
+                  const stName = `${linkedApp.firstName || ''} ${linkedApp.lastName || ''}`.trim();
+                  if (stName) rawMeta.studentName = stName;
+              }
+              if (!rawMeta.assignedStaffName && linkedApp.assignedStaffId && staffUserMap[linkedApp.assignedStaffId]) {
+                  rawMeta.assignedStaffName = staffUserMap[linkedApp.assignedStaffId];
+              }
+              if (!rawMeta.bank && linkedApp.bank) {
+                  rawMeta.bank = linkedApp.bank;
+              }
+          }
+
+          if (!rawMeta.assignedStaffName) {
+              const staffMsg = sortedMessages.find((m: any) =>
+                  ['staff', 'admin', 'super_admin', 'support'].includes(String(m.senderType || '').toLowerCase()) && m.senderName
+              );
+              if (staffMsg?.senderName) rawMeta.assignedStaffName = staffMsg.senderName;
+          }
+          if (!rawMeta.bankerName) {
+              const bankMsg = sortedMessages.find((m: any) =>
+                  ['bank', 'partner_bank'].includes(String(m.senderType || '').toLowerCase()) && m.senderName
+              );
+              if (bankMsg?.senderName) {
+                  rawMeta.bankerName = bankMsg.senderName;
+              } else if (rawMeta.bank) {
+                  const bankKey = String(rawMeta.bank).toLowerCase().trim();
+                  const matchedBanker = Object.entries(bankUserMap).find(([k]) =>
+                      k.includes(bankKey) || bankKey.includes(k)
+                  );
+                  if (matchedBanker) rawMeta.bankerName = matchedBanker[1];
+              }
+          }
+
           let cleanCustomerName = conv.customerName;
           if (!cleanCustomerName || cleanCustomerName.startsWith('BNK_') || cleanCustomerName.startsWith('STF_')) {
-              const meta = conv.metadata || {};
-              if (meta.studentName || meta.applicantName) {
-                  cleanCustomerName = meta.studentName || meta.applicantName;
-              } else if (meta.bank) {
-                  cleanCustomerName = meta.applicationNumber
-                      ? `${meta.bank} • App #${meta.applicationNumber}`
-                      : meta.bank;
+              if (rawMeta.studentName || rawMeta.applicantName) {
+                  cleanCustomerName = rawMeta.studentName || rawMeta.applicantName;
+              } else if (rawMeta.bank) {
+                  cleanCustomerName = rawMeta.applicationNumber
+                      ? `${rawMeta.bank} • App #${rawMeta.applicationNumber}`
+                      : rawMeta.bank;
               } else if (conv.customerPhone && conv.customerPhone.startsWith('BNK_')) {
                   const parts = conv.customerPhone.split('_APP_');
                   const bankName = parts[0].replace(/^BNK_/, '').replace(/_SUP$/, '').replace(/_/g, ' ');
@@ -667,7 +769,7 @@ export class ChatService implements OnModuleInit {
               customerPhone: conv.customerPhone,
               customerEmail: conv.customerEmail,
               customerName: cleanCustomerName || conv.customerName,
-              metadata: conv.metadata || {},
+              metadata: rawMeta,
               status: conv.status,
               updatedAt: conv.updatedAt,
               createdAt: conv.createdAt,

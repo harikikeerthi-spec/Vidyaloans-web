@@ -291,43 +291,42 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
         const saved = getSavedNameForConv(conv);
         if (saved && !saved.startsWith('BNK_')) return saved;
 
-        // If metadata has student/customer name
-        if (conv.metadata?.studentName || conv.metadata?.applicantName) {
-            const name = conv.metadata.studentName || conv.metadata.applicantName;
-            if (conv.metadata?.applicationNumber) {
-                return `${name} • App #${conv.metadata.applicationNumber}`;
-            }
-            return name;
+        const meta = conv.metadata || {};
+        const isBankChannel = meta.type === 'bank' || Boolean(conv.customerPhone?.startsWith('BNK_'));
+        const studentName = meta.studentName || meta.applicantName || (conv.customerName && !conv.customerName.startsWith('BNK_') && !conv.customerName.startsWith('STF_') ? conv.customerName : '');
+        const appNum = meta.applicationNumber || (meta.applicationId ? meta.applicationId.slice(0, 8) : '');
+        const staffName = meta.assignedStaffName || meta.staffName || '';
+        const bankName = meta.bank || meta.bankName || '';
+        const bankerName = meta.bankerName || '';
+
+        if (role === 'bank') {
+            const staffLabel = staffName || 'VidyaLoans Staff';
+            if (studentName && appNum) return `${staffLabel} (${studentName} :- ${appNum})`;
+            if (appNum) return `${staffLabel} :- ${appNum}`;
+            return staffLabel;
         }
 
-        // If metadata has bank name
-        if (conv.metadata?.bank || conv.metadata?.bankName) {
-            const bank = conv.metadata.bank || conv.metadata.bankName;
-            if (conv.metadata?.applicationNumber) {
-                return `${bank} • App #${conv.metadata.applicationNumber}`;
-            }
-            if (conv.metadata?.applicationId) {
-                return `${bank} • App #${conv.metadata.applicationId.slice(0, 8)}`;
-            }
-            return bank;
+        if (isBankChannel && role === 'staff') {
+            const bankerLabel = bankerName ? (bankName ? `${bankerName} (${bankName})` : bankerName) : (bankName || 'Bank Partner');
+            if (studentName && appNum) return `${bankerLabel} • ${studentName} :- ${appNum}`;
+            if (appNum) return `${bankerLabel} :- ${appNum}`;
+            return bankerLabel;
         }
 
-        // Check if customerName is a valid human name (not a raw synthetic string)
-        if (conv.customerName && !conv.customerName.startsWith('BNK_') && !conv.customerName.startsWith('STF_')) {
-            if (conv.metadata?.applicationNumber) {
-                return `${conv.customerName} • App #${conv.metadata.applicationNumber}`;
-            }
-            return conv.customerName;
+        // Student / general chat
+        if (studentName && appNum) {
+            return `${studentName} :- ${appNum}`;
+        }
+        if (studentName) return studentName;
+
+        if (bankName) {
+            return appNum ? `${bankName} :- ${appNum}` : bankName;
         }
 
         // Clean synthetic phone (e.g., BNK_HDFC_CREDILA_APP_6b0da605-0a24-4779-a861)
         if (conv.customerPhone && (conv.customerPhone.startsWith('BNK_') || conv.customerPhone.startsWith('STF_') || conv.customerPhone.startsWith('AGT_'))) {
             const parsed = parseSyntheticIdentifier(conv.customerPhone);
             return parsed.cleanLabel || "Bank Channel";
-        }
-
-        if (role === 'bank' && conv.metadata?.applicationId) {
-            return conv.metadata.applicationNumber || getFormattedAppId(conv.metadata.applicationId);
         }
 
         return conv.customerPhone || conv.customerEmail || "Chat Contact";
@@ -1717,38 +1716,73 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                             <div className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></div>
                                         </div>
                                         <div className="min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <h4 className="font-semibold text-[15px] text-slate-900 tracking-[-0.01em] truncate">
-                                                    {displayName}
-                                                </h4>
+                                            {(() => {
+                                                const meta = activeConv?.metadata || {};
+                                                const isBankChannel = meta.type === 'bank' || Boolean(activeConv?.customerPhone?.startsWith('BNK_'));
+                                                const studentName = meta.studentName || meta.applicantName || (activeConv?.customerName && !activeConv.customerName.startsWith('BNK_') && !activeConv.customerName.startsWith('STF_') ? activeConv.customerName : '');
+                                                const appNum = meta.applicationNumber || (meta.applicationId ? meta.applicationId.slice(0, 8) : '');
+                                                const staffName = meta.assignedStaffName || meta.staffName || '';
+                                                const bankerName = meta.bankerName || '';
+                                                const bankName = meta.bank || meta.bankName || '';
 
-                                                {activeConv?.metadata?.channel === 'whatsapp' && (
-                                                    <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium rounded-md flex items-center gap-1">
-                                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                                        WhatsApp Student
-                                                    </span>
-                                                )}
+                                                const headerTitle =
+                                                    role === 'bank'
+                                                        ? (staffName || 'VidyaLoans Staff')
+                                                        : isBankChannel && role === 'staff'
+                                                        ? (bankerName ? (bankName ? `${bankerName} (${bankName})` : bankerName) : (bankName || displayName))
+                                                        : displayName;
 
-                                                {activeConv?.metadata?.applicationNumber && (
-                                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-[11px] font-mono font-medium rounded-md border border-slate-200">
-                                                        App #{activeConv.metadata.applicationNumber}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className="text-[12px] text-slate-500 truncate mt-0.5 font-normal flex items-center gap-2 min-w-0">
-                                                {activeConv?.customerEmail && !activeConv.customerEmail.includes('student-loan.org') && (
-                                                    <span className="truncate">{activeConv.customerEmail}</span>
-                                                )}
-                                                {activeConv?.customerPhone && !activeConv.customerPhone.startsWith('BNK_') && !activeConv.customerPhone.startsWith('STF_') && (
-                                                    <span className="text-slate-400 text-[11px]">({activeConv.customerPhone})</span>
-                                                )}
-                                                {activeConv?.customerPhone && activeConv.customerPhone.startsWith('BNK_') && (
-                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/80 rounded text-[10.5px] font-medium">
-                                                        <span className="material-symbols-outlined text-[12px]">account_balance</span>
-                                                        Bank Partner Channel
-                                                    </span>
-                                                )}
-                                            </div>
+                                                return (
+                                                    <>
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <h4 className="font-semibold text-[15px] text-slate-900 tracking-[-0.01em] truncate">
+                                                                {headerTitle}
+                                                            </h4>
+
+                                                            {role === 'bank' && (
+                                                                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-medium rounded-md">
+                                                                    Staff
+                                                                </span>
+                                                            )}
+
+                                                            {isBankChannel && role === 'staff' && (
+                                                                <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-medium rounded-md">
+                                                                    Banker
+                                                                </span>
+                                                            )}
+
+                                                            {activeConv?.metadata?.channel === 'whatsapp' && (
+                                                                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium rounded-md flex items-center gap-1">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                                    WhatsApp Student
+                                                                </span>
+                                                            )}
+
+                                                            {(studentName || appNum) && (
+                                                                <span className="px-2 py-0.5 bg-slate-100 text-slate-800 text-[11px] font-semibold rounded-md border border-slate-200">
+                                                                    {studentName && appNum
+                                                                        ? `${studentName} :- ${appNum}`
+                                                                        : studentName || `App #${appNum}`}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-[12px] text-slate-500 truncate mt-0.5 font-normal flex items-center gap-2 min-w-0">
+                                                            {activeConv?.customerEmail && !activeConv.customerEmail.includes('student-loan.org') && !activeConv.customerEmail.includes('@internal') && (
+                                                                <span className="truncate">{activeConv.customerEmail}</span>
+                                                            )}
+                                                            {activeConv?.customerPhone && !activeConv.customerPhone.startsWith('BNK_') && !activeConv.customerPhone.startsWith('STF_') && (
+                                                                <span className="text-slate-400 text-[11px]">({activeConv.customerPhone})</span>
+                                                            )}
+                                                            {isBankChannel && (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/80 rounded text-[10.5px] font-medium">
+                                                                    <span className="material-symbols-outlined text-[12px]">account_balance</span>
+                                                                    {bankName || 'Bank Partner Channel'}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
 

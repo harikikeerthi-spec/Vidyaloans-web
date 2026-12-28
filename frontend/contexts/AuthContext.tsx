@@ -193,6 +193,12 @@ function getStorageKeys(portal: Portal) {
     };
 }
 
+const isTabScopedPortal = (portal: Portal): boolean =>
+    portal === "bank" || portal === "admin";
+
+const getTabSessionKey = (portal: Portal): string =>
+    `vidyaloans_tab_session:${portal}`;
+
 function getStoredUser(portal: Portal): AuthUser | null {
     if (typeof window === "undefined") return null;
     try {
@@ -306,6 +312,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const keys = getStorageKeys(portal);
         const storedUser = getStoredUser(portal);
+
+        // For Bank & Admin portals, require an active tab-scoped sessionStorage flag;
+        // if the user closed the tab, clear stale localStorage + HttpOnly cookies and require login.
+        if (isTabScopedPortal(portal)) {
+            const hasTabSession =
+                typeof window !== "undefined" &&
+                sessionStorage.getItem(getTabSessionKey(portal)) === "1";
+            if (!hasTabSession) {
+                const staleEmail =
+                    storedUser?.email || localStorage.getItem(keys.email) || "";
+                localStorage.removeItem(keys.email);
+                localStorage.removeItem(keys.userId);
+                localStorage.removeItem(keys.user);
+                if (staleEmail) {
+                    authApi.logout(staleEmail).catch(() => {});
+                }
+                setUser(null);
+                setToken(null);
+                setIsLoading(false);
+                return;
+            }
+        }
 
         if (storedUser) {
             setUser(storedUser);
@@ -438,6 +466,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             localStorage.setItem(keys.email, email);
             if (newUser.id) localStorage.setItem(keys.userId, newUser.id);
             localStorage.setItem(keys.user, JSON.stringify(newUser));
+            if (isTabScopedPortal(portal)) {
+                try {
+                    sessionStorage.setItem(getTabSessionKey(portal), "1");
+                } catch { }
+            }
 
             notifyTokenChange(accessToken);
 
@@ -489,6 +522,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.removeItem(keys.email);
         localStorage.removeItem(keys.userId);
         localStorage.removeItem(keys.user);
+        try {
+            sessionStorage.removeItem(getTabSessionKey(portal));
+        } catch { }
 
         notifyTokenChange(null);
 
