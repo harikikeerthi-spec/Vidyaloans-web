@@ -70,14 +70,33 @@ export default function ProfilePage() {
         refreshUser();
     }, [refreshUser]);
 
-    // Load saved universities from localStorage
+    // Load saved universities from localStorage (merging any shortlist saved on /compare-universities)
     useEffect(() => {
         if (user?.id) {
             try {
-                const stored = localStorage.getItem(`savedUniversities_${user.id}`);
-                if (stored) {
-                    setSavedUniversities(JSON.parse(stored));
+                const profileKey = `savedUniversities_${user.id}`;
+                const stored = localStorage.getItem(profileKey);
+                const shortlistRaw = localStorage.getItem("vidyaloans_saved_shortlist");
+                const baseList: any[] = stored ? JSON.parse(stored) : [];
+                const shortlist: any[] = shortlistRaw ? JSON.parse(shortlistRaw) : [];
+
+                const merged = Array.isArray(baseList) ? [...baseList] : [];
+                if (Array.isArray(shortlist) && shortlist.length > 0) {
+                    let changed = false;
+                    for (const uni of shortlist) {
+                        const exists = merged.some(
+                            (u) => u?.name && uni?.name && u.name.toLowerCase() === uni.name.toLowerCase()
+                        );
+                        if (!exists && uni?.name) {
+                            merged.push({ ...uni, loc: uni.country || uni.location || uni.loc });
+                            changed = true;
+                        }
+                    }
+                    if (changed) {
+                        localStorage.setItem(profileKey, JSON.stringify(merged));
+                    }
                 }
+                setSavedUniversities(merged);
             } catch (e) { /* ignore */ }
         }
     }, [user?.id]);
@@ -87,6 +106,18 @@ export default function ProfilePage() {
         const key = `savedUniversities_${user.id}`;
         const updated = savedUniversities.filter(u => u.name !== universityName);
         localStorage.setItem(key, JSON.stringify(updated));
+        try {
+            const shortlistRaw = localStorage.getItem("vidyaloans_saved_shortlist");
+            if (shortlistRaw) {
+                const shortlist = JSON.parse(shortlistRaw);
+                if (Array.isArray(shortlist)) {
+                    const filteredShortlist = shortlist.filter(
+                        (u: any) => u?.name?.toLowerCase() !== universityName.toLowerCase()
+                    );
+                    localStorage.setItem("vidyaloans_saved_shortlist", JSON.stringify(filteredShortlist));
+                }
+            }
+        } catch { /* ignore */ }
         setSavedUniversities(updated);
     };
 

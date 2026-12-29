@@ -161,6 +161,21 @@ export class CallerController {
       limit: limit ? Number(limit) : undefined,
     });
   }
+
+  @Post('dialer/recordings/transcribe')
+  async transcribeDialerRecording(
+    @Body()
+    body: {
+      callId?: string;
+      s3Key?: string;
+      filename?: string;
+      phoneNumber?: string;
+      leadName?: string;
+      callerName?: string;
+    },
+  ) {
+    return this.dialerService.transcribeRecording(body || {});
+  }
 }
 
 @Controller('caller/dialer')
@@ -284,6 +299,22 @@ export class UniversalDialerController {
       callerEmail,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Post('recordings/transcribe')
+  @UseGuards(StaffGuard)
+  async transcribeRecording(
+    @Body()
+    body: {
+      callId?: string;
+      s3Key?: string;
+      filename?: string;
+      phoneNumber?: string;
+      leadName?: string;
+      callerName?: string;
+    },
+  ) {
+    return this.dialerService.transcribeRecording(body || {});
   }
 
   @Post('webhook')

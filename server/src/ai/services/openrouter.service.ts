@@ -412,4 +412,145 @@ export class OpenRouterService {
         }
         throw lastError || new Error('All vision endpoints failed to respond.');
     }
+
+    async transcribeAndSummarizeAudio(
+        audioBuffer: Buffer,
+        filename: string,
+        context?: { leadName?: string; phoneNumber?: string; callerName?: string },
+    ): Promise<{
+        transcript: string;
+        summary: string;
+        sentiment: 'positive' | 'neutral' | 'negative';
+        actionItems: string[];
+    }> {
+        const apiKey = await this.getApiKey();
+        if (!apiKey || apiKey === 'your_openrouter_api_key_here') {
+            throw new Error('OPENROUTER_API_KEY is not configured in environment variables.');
+        }
+
+        const extMatch = (filename || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+        const rawExt = extMatch ? extMatch[1] : 'mp3';
+        const formatMap: Record<string, string> = {
+            mp3: 'mp3',
+            mpeg: 'mp3',
+            wav: 'wav',
+            ogg: 'ogg',
+            oga: 'ogg',
+            opus: 'ogg',
+            m4a: 'm4a',
+            mp4: 'mp4',
+            aac: 'aac',
+            webm: 'webm',
+            flac: 'flac',
+        };
+        const format = formatMap[rawExt] || 'mp3';
+        const base64Audio = audioBuffer.toString('base64');
+
+        const contextLines = [
+            context?.leadName ? `Student/Lead: ${context.leadName}` : null,
+            context?.phoneNumber ? `Phone: ${context.phoneNumber}` : null,
+            context?.callerName ? `Agent/Caller: ${context.callerName}` : null,
+        ]
+            .filter(Boolean)
+            .join(' | ');
+
+        const prompt = `You are an education loan call quality analyst for VidyaLoans.
+Listen carefully to the attached call recording audio${contextLines ? ` (${contextLines})` : ''}.
+1. Transcribe the conversation accurately (if spoken in Hindi, Telugu, Tamil, or mixed English, transcribe clearly and provide English clarity where helpful). Label speakers (e.g. Agent:, Student:).
+2. Write a concise 2-4 sentence call summary covering the main topic, loan/document discussion, and outcome.
+3. Classify overall sentiment as "positive", "neutral", or "negative".
+4. Extract concrete next action items as a string array (empty array if none).
+
+Respond ONLY with valid JSON in this exact shape (no markdown fences):
+{
+  "transcript": "...",
+  "summary": "...",
+  "sentiment": "positive",
+  "actionItems": ["..."]
+}`;
+
+        const audioModels = ['google/gemini-2.5-flash', 'google/gemini-2.0-flash-001'];
+        let lastError: any = null;
+
+        for (const currentModel of audioModels) {
+            try {
+                const response = await fetch(this.apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${apiKey}`,
+                        'Content-Type': 'application/json',
+                        'HTTP-Referer': 'https://vidyaloan.com',
+                        'X-Title': 'VidyaLoan',
+                    },
+                    body: JSON.stringify({
+                        model: currentModel,
+                        messages: [
+                            {
+                                role: 'user',
+                                content: [
+                                    { type: 'text', text: prompt },
+                                    {
+                                        type: 'input_audio',
+                                        input_audio: {
+                                            data: base64Audio,
+                                            format,
+                                        },
+                                    },
+                                ],
+                            },
+                        ],
+                        max_tokens: 4096,
+                        temperature: 0.1,
+                    }),
+                    signal: this.createTimeoutSignal(120_000),
+                });
+
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    throw new Error(`OpenRouter Audio API error (${response.status}): ${errorBody}`);
+                }
+
+                const data = await response.json();
+                const content: string = data?.choices?.[0]?.message?.content || '';
+                if (!content) {
+                    throw new Error(`Empty response from ${currentModel}`);
+                }
+
+                const cleaned = content
+                    .replace(/^```json\s*/i, '')
+                    .replace(/^```\s*/i, '')
+                    .replace(/```\s*$/i, '')
+                    .trim();
+
+                let parsed: any = null;
+                try {
+                    parsed = JSON.parse(cleaned);
+                } catch {
+                    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        parsed = JSON.parse(jsonMatch[0]);
+                    }
+                }
+
+                const sentimentRaw = String(parsed?.sentiment || 'neutral').toLowerCase();
+                const sentiment: 'positive' | 'neutral' | 'negative' =
+                    sentimentRaw === 'positive' || sentimentRaw === 'negative' ? sentimentRaw : 'neutral';
+
+                return {
+                    transcript: String(parsed?.transcript || cleaned).trim(),
+                    summary: String(parsed?.summary || 'Call recording transcribed.').trim(),
+                    sentiment,
+                    actionItems: Array.isArray(parsed?.actionItems)
+                        ? parsed.actionItems.map((x: any) => String(x)).filter(Boolean)
+                        : [],
+                };
+            } catch (err: any) {
+                lastError = err;
+                console.warn(`[OpenRouter Audio] Model ${currentModel} failed: ${err?.message || err}`);
+                continue;
+            }
+        }
+
+        throw lastError || new Error('All audio transcription models failed.');
+    }
 }

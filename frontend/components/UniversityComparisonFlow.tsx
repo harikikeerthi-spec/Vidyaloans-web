@@ -36,7 +36,7 @@ interface UniversityComparisonFlowProps {
 export default function UniversityComparisonFlow({
   initialUnis = [],
 }: UniversityComparisonFlowProps) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const router = useRouter();
   const [selectedUnis, setSelectedUnis] = useState<University[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -86,12 +86,43 @@ export default function UniversityComparisonFlow({
     if (selectedUnis.length === 0) return;
     try {
       localStorage.setItem("vidyaloans_saved_shortlist", JSON.stringify(selectedUnis));
+
+      // Also sync into the logged-in user's Saved Universities list shown on My Profile
+      if (user?.id) {
+        const profileKey = `savedUniversities_${user.id}`;
+        let existing: any[] = [];
+        try {
+          const raw = localStorage.getItem(profileKey);
+          if (raw) existing = JSON.parse(raw);
+        } catch {
+          existing = [];
+        }
+        const merged = Array.isArray(existing) ? [...existing] : [];
+        for (const uni of selectedUnis) {
+          const idx = merged.findIndex(
+            (u) =>
+              (u?.name && uni?.name && u.name.toLowerCase() === uni.name.toLowerCase()) ||
+              (u?.id && uni?.id && u.id === uni.id)
+          );
+          const formatted = {
+            ...uni,
+            loc: uni.country,
+          };
+          if (idx >= 0) {
+            merged[idx] = { ...merged[idx], ...formatted };
+          } else {
+            merged.push(formatted);
+          }
+        }
+        localStorage.setItem(profileKey, JSON.stringify(merged));
+      }
+
       const uniIds = selectedUnis.map((u) => u.slug || u.id).join(",");
       if (typeof window !== "undefined" && navigator?.clipboard) {
         const shareUrl = `${window.location.origin}/compare-universities?unis=${encodeURIComponent(uniIds)}`;
         navigator.clipboard.writeText(shareUrl).catch(() => { });
       }
-      showToast(`Shortlist saved! (${selectedUnis.length} universities saved, link copied)`);
+      showToast(`Shortlist saved! (${selectedUnis.length} universities saved to your profile, link copied)`);
     } catch (e) {
       showToast("Shortlist saved to your browser session.");
     }
@@ -197,7 +228,7 @@ export default function UniversityComparisonFlow({
         const response = await fetch('/api/ai-search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: trimmed, type: 'university' }),
+          body: JSON.stringify({ query: trimmed, type: 'university', includeAi: true, rich: true }),
           signal: controller.signal,
         });
         const data: any = response.ok ? await response.json() : { universities: [] };
@@ -515,38 +546,38 @@ export default function UniversityComparisonFlow({
 
           {/* Quick-Add Popular Grid (loaded from server database) */}
           {dbUnis.length > 0 && (
-          <div className="border-t border-gray-100/60 pt-6">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4">
-              Quick Add Popular Universities
-            </p>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              {dbUnis.slice(0, 5).map((uni, idx) => {
-                const isSelected = selectedUnis.some(u => u.id === uni.id);
-                return (
-                  <button
-                    key={`pop-${uni.id}-${idx}`}
-                    disabled={isSelected || selectedUnis.length >= 5}
-                    onClick={() => handleAddUni(uni)}
-                    className={`p-4 rounded-2xl border text-left transition-all relative ${isSelected
-                      ? "bg-purple-50/50 border-purple-200/50 opacity-60 cursor-default"
-                      : "bg-white/40 border-white/60 hover:bg-white/90 hover:border-purple-300 hover:shadow-md cursor-pointer"
-                      }`}
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-black text-purple-600 uppercase tracking-wider bg-purple-50 px-2 py-0.5 rounded">
-                        QS #{uni.rank}
-                      </span>
-                      {isSelected && (
-                        <span className="material-symbols-outlined text-green-500 text-sm">check_circle</span>
-                      )}
-                    </div>
-                    <p className="font-bold text-gray-900 text-[12px] line-clamp-1">{uni.name}</p>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight mt-0.5">{uni.country}</p>
-                  </button>
-                );
-              })}
+            <div className="border-t border-gray-100/60 pt-6">
+              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4">
+                Quick Add Popular Universities
+              </p>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                {dbUnis.slice(0, 5).map((uni, idx) => {
+                  const isSelected = selectedUnis.some(u => u.id === uni.id);
+                  return (
+                    <button
+                      key={`pop-${uni.id}-${idx}`}
+                      disabled={isSelected || selectedUnis.length >= 5}
+                      onClick={() => handleAddUni(uni)}
+                      className={`p-4 rounded-2xl border text-left transition-all relative ${isSelected
+                        ? "bg-purple-50/50 border-purple-200/50 opacity-60 cursor-default"
+                        : "bg-white/40 border-white/60 hover:bg-white/90 hover:border-purple-300 hover:shadow-md cursor-pointer"
+                        }`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-black text-purple-600 uppercase tracking-wider bg-purple-50 px-2 py-0.5 rounded">
+                          QS #{uni.rank}
+                        </span>
+                        {isSelected && (
+                          <span className="material-symbols-outlined text-green-500 text-sm">check_circle</span>
+                        )}
+                      </div>
+                      <p className="font-bold text-gray-900 text-[12px] line-clamp-1">{uni.name}</p>
+                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight mt-0.5">{uni.country}</p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
           )}
 
           <div className="flex justify-between items-center mt-6 text-[11px] text-gray-400 font-black uppercase tracking-wider">

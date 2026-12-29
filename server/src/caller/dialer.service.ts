@@ -10,6 +10,7 @@ import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { S3Service } from '../document/s3.service';
+import { OpenRouterService } from '../ai/services/openrouter.service';
 
 export interface DialerCallLog {
   id: string;
@@ -25,6 +26,21 @@ export interface DialerCallLog {
   status: string;
   durationSeconds?: number;
   recordingUrl?: string;
+  s3Bucket?: string;
+  s3Key?: string;
+  s3MetadataKey?: string;
+  filename?: string;
+  campaignId?: string;
+  contactId?: string;
+  attemptId?: string;
+  s3Verified?: boolean;
+  transcript?: string;
+  summary?: string;
+  sentiment?: string;
+  actionItems?: string[];
+  transcriptionStatus?: 'pending' | 'processing' | 'completed' | 'failed';
+  transcriptionError?: string;
+  transcribedAt?: string;
   notes?: string;
   optedOut?: boolean;
   mode: 'live' | 'mock';
@@ -67,6 +83,7 @@ export class DialerService {
   constructor(
     private readonly config: ConfigService,
     @Optional() private readonly s3Service?: S3Service,
+    @Optional() private readonly openRouterService?: OpenRouterService,
   ) {}
 
   private get baseUrl(): string {
@@ -500,17 +517,26 @@ export class DialerService {
       return match ? decodeURIComponent(match[1]) : null;
     };
 
+    const localStore = this.readStore();
+    const localByS3Key = new Map<string, DialerCallLog>();
+    for (const c of localStore.calls) {
+      if (c.s3Key) localByS3Key.set(c.s3Key, c);
+      if (c.filename) localByS3Key.set(c.filename, c);
+    }
+
     const usedS3Keys = new Set<string>();
     const enrichedCalls = await Promise.all(
       logsResult.calls.map(async (call) => {
         let recordingUrl = call.recordingUrl;
-        let s3Key = extractS3Key(recordingUrl);
+        let s3Key = call.s3Key || extractS3Key(recordingUrl);
 
         if (!s3Key && s3Objects.length > 0) {
           const callDigits = (call.phoneNumber || '').replace(/\D/g, '').slice(-10);
           const matched = s3Objects.find((o) => {
             const k = o.key.toLowerCase();
             if (call.externalCallId && k.includes(call.externalCallId.toLowerCase())) return true;
+            if (call.attemptId && k.includes(call.attemptId.toLowerCase())) return true;
+            if (call.filename && k.endsWith(call.filename.toLowerCase())) return true;
             if (callDigits && k.includes(callDigits)) return true;
             if (call.leadId && k.includes(call.leadId.toLowerCase())) return true;
             return false;
@@ -529,10 +555,19 @@ export class DialerService {
           }
         }
 
+        const storedMeta = (s3Key && localByS3Key.get(s3Key)) || (call.filename && localByS3Key.get(call.filename));
+
         return {
           ...call,
           s3Key: s3Key || undefined,
           recordingUrl: recordingUrl || undefined,
+          transcript: call.transcript || storedMeta?.transcript,
+          summary: call.summary || storedMeta?.summary,
+          sentiment: call.sentiment || storedMeta?.sentiment,
+          actionItems: call.actionItems || storedMeta?.actionItems,
+          transcriptionStatus: call.transcriptionStatus || storedMeta?.transcriptionStatus,
+          transcriptionError: call.transcriptionError || storedMeta?.transcriptionError,
+          transcribedAt: call.transcribedAt || storedMeta?.transcribedAt,
         };
       }),
     );
@@ -540,9 +575,15 @@ export class DialerService {
     // Include standalone S3 recordings matching this user's phone/leadId
     const matchingS3 = s3Objects.filter((o) => {
       if (usedS3Keys.has(o.key)) return false;
+      const stored = localByS3Key.get(o.key);
       const k = o.key.toLowerCase();
-      if (phoneDigits && k.includes(phoneDigits)) return true;
-      if (leadIdFilter && k.includes(leadIdFilter.toLowerCase())) return true;
+      if (phoneDigits) {
+        const storedDigits = (stored?.phoneNumber || '').replace(/\D/g, '').slice(-10);
+        if (k.includes(phoneDigits) || storedDigits === phoneDigits) return true;
+      }
+      if (leadIdFilter) {
+        if (k.includes(leadIdFilter.toLowerCase()) || stored?.leadId === leadIdFilter) return true;
+      }
       return !phoneDigits && !leadIdFilter;
     });
 
@@ -556,16 +597,33 @@ export class DialerService {
             url = undefined;
           }
         }
+        const stored = localByS3Key.get(o.key);
         return {
-          id: `s3-${o.key}`,
-          phoneNumber: filters?.phoneNumber || '—',
-          leadId: filters?.leadId,
-          status: 'recorded',
+          id: stored?.id || `s3-${o.key}`,
+          externalCallId: stored?.externalCallId,
+          phoneNumber: stored?.phoneNumber || filters?.phoneNumber || '—',
+          leadId: stored?.leadId || filters?.leadId,
+          leadName: stored?.leadName,
+          callerName: stored?.callerName,
+          callerEmail: stored?.callerEmail,
+          status: stored?.status || 'recorded',
+          durationSeconds: stored?.durationSeconds,
           mode: 'live' as const,
-          startedAt: o.lastModified || new Date().toISOString(),
+          startedAt: stored?.startedAt || o.lastModified || new Date().toISOString(),
+          endedAt: stored?.endedAt,
           s3Key: o.key,
+          s3MetadataKey: stored?.s3MetadataKey,
+          filename: stored?.filename,
           fileSizeBytes: o.size,
           recordingUrl: url,
+          transcript: stored?.transcript,
+          summary: stored?.summary,
+          sentiment: stored?.sentiment,
+          actionItems: stored?.actionItems,
+          transcriptionStatus: stored?.transcriptionStatus,
+          transcriptionError: stored?.transcriptionError,
+          transcribedAt: stored?.transcribedAt,
+          notes: stored?.notes,
         };
       }),
     );
@@ -638,15 +696,67 @@ export class DialerService {
 
     const event = String(payload?.event || payload?.type || '');
     const data = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-    const externalId = String(data?.callId || data?.id || payload?.callId || '');
-    const externalRef = data?.externalRef || payload?.externalRef || data?.leadId || payload?.leadId;
+    const rec = data?.record && typeof data.record === 'object' ? data.record : {};
+    const externalId = String(
+      data?.callId || data?.attemptId || data?.id || payload?.callId || payload?.attemptId || '',
+    );
+    const externalRef =
+      data?.externalRef ||
+      payload?.externalRef ||
+      data?.leadId ||
+      payload?.leadId ||
+      data?.contactId ||
+      payload?.contactId;
     const phoneNumber = this.normalizePhone(
-      String(data?.phoneNumber || data?.phone || data?.to || payload?.phoneNumber || ''),
+      String(
+        data?.phoneNumber ||
+          data?.phone ||
+          data?.to ||
+          rec?.recipient ||
+          payload?.phoneNumber ||
+          '',
+      ),
     );
     const now = new Date().toISOString();
 
+    const s3RecordingKey = data?.s3RecordingKey
+      ? String(data.s3RecordingKey).replace(/^\/+/, '')
+      : undefined;
+    const s3MetadataKey = data?.s3MetadataKey
+      ? String(data.s3MetadataKey).replace(/^\/+/, '')
+      : undefined;
+    const s3Bucket = data?.s3Bucket ? String(data.s3Bucket) : undefined;
+    const filename = data?.filename
+      ? String(data.filename)
+      : rec?.filename
+        ? String(rec.filename)
+        : undefined;
+
+    const parseDurationSeconds = (val: any): number | undefined => {
+      if (typeof val === 'number' && Number.isFinite(val)) return val;
+      if (typeof val === 'string' && val.trim()) {
+        const s = val.trim();
+        if (/^\d+:\d{1,2}(:\d{1,2})?$/.test(s)) {
+          const parts = s.split(':').map((n) => parseInt(n, 10));
+          if (parts.length === 2) return parts[0] * 60 + parts[1];
+          if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        }
+        const num = parseFloat(s.replace(/[^\d.]/g, ''));
+        if (Number.isFinite(num)) return Math.round(num);
+      }
+      return undefined;
+    };
+
+    const parsedDuration =
+      parseDurationSeconds(data?.durationSeconds) ??
+      parseDurationSeconds(data?.duration) ??
+      parseDurationSeconds(rec?.duration);
+
+    const isRecordingReady =
+      event === 'call.recording_ready' || Boolean(s3RecordingKey);
+
     const mappedStatus =
-      event === 'call.completed'
+      event === 'call.completed' || isRecordingReady
         ? String(data?.outcome || data?.status || 'completed')
         : event === 'call.interrupted'
           ? 'interrupted'
@@ -657,58 +767,192 @@ export class DialerService {
               : String(data?.status || payload?.status || 'updated');
 
     const store = this.readStore();
-    const existingIdx = externalId
-      ? store.calls.findIndex((c) => c.externalCallId === externalId || c.id === externalId)
-      : -1;
+    const existingIdx = store.calls.findIndex(
+      (c) =>
+        (externalId && (c.externalCallId === externalId || c.id === externalId || c.attemptId === externalId)) ||
+        (s3RecordingKey && c.s3Key === s3RecordingKey) ||
+        (filename && c.filename === filename),
+    );
 
+    const leadName = data?.leadName
+      ? String(data.leadName)
+      : rec?.name
+        ? String(rec.name)
+        : undefined;
+    const callerName = data?.callerName
+      ? String(data.callerName)
+      : rec?.dialer
+        ? String(rec.dialer)
+        : undefined;
+
+    let targetCallId = '';
     if (existingIdx >= 0) {
       const existing = store.calls[existingIdx];
+      targetCallId = existing.id;
       store.calls[existingIdx] = {
         ...existing,
         event: event || existing.event,
         externalRef: externalRef ? String(externalRef) : existing.externalRef,
+        phoneNumber: phoneNumber || existing.phoneNumber,
+        leadName: leadName || existing.leadName,
+        callerName: callerName || existing.callerName,
         status: mappedStatus,
         optedOut: event === 'contact.opted_out' ? true : existing.optedOut,
-        durationSeconds:
-          typeof data?.durationSeconds === 'number'
-            ? data.durationSeconds
-            : typeof data?.duration === 'number'
-              ? data.duration
-              : existing.durationSeconds,
+        durationSeconds: parsedDuration ?? existing.durationSeconds,
         recordingUrl: data?.recordingUrl || data?.recording || existing.recordingUrl,
+        s3Bucket: s3Bucket || existing.s3Bucket,
+        s3Key: s3RecordingKey || existing.s3Key,
+        s3MetadataKey: s3MetadataKey || existing.s3MetadataKey,
+        filename: filename || existing.filename,
+        campaignId: data?.campaignId ? String(data.campaignId) : existing.campaignId,
+        contactId: data?.contactId ? String(data.contactId) : existing.contactId,
+        attemptId: data?.attemptId ? String(data.attemptId) : existing.attemptId,
+        s3Verified: typeof data?.s3Verified === 'boolean' ? data.s3Verified : existing.s3Verified,
+        transcriptionStatus:
+          isRecordingReady && s3RecordingKey && !existing.transcript
+            ? 'pending'
+            : existing.transcriptionStatus,
         endedAt: data?.endedAt ? String(data.endedAt) : existing.endedAt || now,
         notes: data?.notes || existing.notes,
         raw: payload,
       };
     } else {
+      targetCallId = randomUUID();
       store.calls.unshift({
-        id: randomUUID(),
+        id: targetCallId,
         externalCallId: externalId || undefined,
         externalRef: externalRef ? String(externalRef) : undefined,
-        event: event || undefined,
+        event: event || (isRecordingReady ? 'call.recording_ready' : undefined),
         phoneNumber,
         leadId: externalRef ? String(externalRef) : undefined,
-        leadName: data?.leadName ? String(data.leadName) : undefined,
+        leadName,
         callerId: data?.callerId ? String(data.callerId) : undefined,
         callerEmail: data?.callerEmail ? String(data.callerEmail) : undefined,
-        callerName: data?.callerName ? String(data.callerName) : undefined,
+        callerName,
         status: mappedStatus,
         optedOut: event === 'contact.opted_out' ? true : undefined,
-        durationSeconds:
-          typeof data?.durationSeconds === 'number'
-            ? data.durationSeconds
-            : typeof data?.duration === 'number'
-              ? data.duration
-              : undefined,
+        durationSeconds: parsedDuration,
         recordingUrl: data?.recordingUrl || data?.recording || undefined,
+        s3Bucket,
+        s3Key: s3RecordingKey,
+        s3MetadataKey,
+        filename,
+        campaignId: data?.campaignId ? String(data.campaignId) : undefined,
+        contactId: data?.contactId ? String(data.contactId) : undefined,
+        attemptId: data?.attemptId ? String(data.attemptId) : undefined,
+        s3Verified: typeof data?.s3Verified === 'boolean' ? data.s3Verified : undefined,
+        transcriptionStatus: isRecordingReady && s3RecordingKey ? 'pending' : undefined,
         mode: 'live',
         startedAt: String(data?.startedAt || now),
-        endedAt: data?.endedAt ? String(data.endedAt) : undefined,
+        endedAt: data?.endedAt ? String(data.endedAt) : now,
         raw: payload,
       });
     }
 
     this.writeStore(store);
-    return { received: true, event: event || 'unknown' };
+
+    if (isRecordingReady && s3RecordingKey) {
+      void this.processRecordingTranscription(targetCallId, s3RecordingKey, filename, {
+        leadName,
+        phoneNumber,
+        callerName,
+      });
+    }
+
+    return {
+      received: true,
+      event: event || (isRecordingReady ? 'call.recording_ready' : 'unknown'),
+      callId: targetCallId,
+      transcriptionQueued: Boolean(isRecordingReady && s3RecordingKey),
+    };
+  }
+
+  private async processRecordingTranscription(
+    callId: string,
+    s3Key: string,
+    filename?: string,
+    context?: { leadName?: string; phoneNumber?: string; callerName?: string },
+  ) {
+    if (!this.s3Service || !this.openRouterService) {
+      this.logger.warn('Skipping recording transcription: S3Service or OpenRouterService unavailable.');
+      return;
+    }
+
+    const markStatus = (patch: Partial<DialerCallLog>) => {
+      const store = this.readStore();
+      const idx = store.calls.findIndex((c) => c.id === callId || (s3Key && c.s3Key === s3Key));
+      if (idx >= 0) {
+        store.calls[idx] = { ...store.calls[idx], ...patch };
+      } else {
+        store.calls.unshift({
+          id: callId || randomUUID(),
+          phoneNumber: context?.phoneNumber || '—',
+          leadName: context?.leadName,
+          callerName: context?.callerName,
+          status: 'recorded',
+          s3Key,
+          filename: filename || path.basename(s3Key),
+          mode: 'live',
+          startedAt: new Date().toISOString(),
+          ...patch,
+        });
+      }
+      this.writeStore(store);
+    };
+
+    try {
+      markStatus({ transcriptionStatus: 'processing', transcriptionError: undefined });
+      const { buffer } = await this.s3Service.getFileBuffer(s3Key);
+      const result = await this.openRouterService.transcribeAndSummarizeAudio(
+        buffer,
+        filename || path.basename(s3Key),
+        context,
+      );
+      markStatus({
+        transcript: result.transcript,
+        summary: result.summary,
+        sentiment: result.sentiment,
+        actionItems: result.actionItems,
+        transcriptionStatus: 'completed',
+        transcriptionError: undefined,
+        transcribedAt: new Date().toISOString(),
+      });
+      this.logger.log(`Transcribed & summarized recording ${s3Key} (call ${callId})`);
+    } catch (err: any) {
+      const msg = err?.message || 'Transcription failed';
+      this.logger.warn(`Recording transcription failed for ${s3Key}: ${msg}`);
+      markStatus({
+        transcriptionStatus: 'failed',
+        transcriptionError: msg,
+      });
+    }
+  }
+
+  async transcribeRecording(input: {
+    callId?: string;
+    s3Key?: string;
+    filename?: string;
+    phoneNumber?: string;
+    leadName?: string;
+    callerName?: string;
+  }) {
+    if (!input.s3Key) {
+      throw new BadRequestException('s3Key is required to transcribe a recording.');
+    }
+    if (!this.s3Service || !this.openRouterService) {
+      throw new BadRequestException('S3 or AI transcription service is not configured.');
+    }
+    const callId = input.callId || `s3-${input.s3Key}`;
+    await this.processRecordingTranscription(callId, input.s3Key, input.filename, {
+      leadName: input.leadName,
+      phoneNumber: input.phoneNumber,
+      callerName: input.callerName,
+    });
+    const store = this.readStore();
+    const updated = store.calls.find((c) => c.id === callId || c.s3Key === input.s3Key);
+    return {
+      success: updated?.transcriptionStatus === 'completed',
+      call: updated,
+    };
   }
 }

@@ -11,6 +11,11 @@ export interface DiscoveredUniversity {
   rank?: number;
   accept?: number;
   tuition?: number;
+  avgjobSalary?: number;
+  employment?: number;
+  scholarships?: number;
+  topRecruiters?: string[];
+  description?: string;
   loan?: boolean;
   slug?: string;
   website?: string;
@@ -143,7 +148,9 @@ export class AiSearchController {
       course = '',
       type = '',
       query = '',
-      slug = ''
+      slug = '',
+      includeAi = false,
+      rich = false,
     } = body || {};
 
     const normCountry = normalizeCountry(country) || country;
@@ -160,11 +167,22 @@ export class AiSearchController {
     }
 
     // Case 3: University Search & Country Autocomplete
-    return this.handleUniversitySearch(qClean, normCountry);
+    return this.handleUniversitySearch(qClean, normCountry, {
+      includeAi: Boolean(includeAi),
+      rich: Boolean(rich),
+      rawQuery: String(query || '').trim(),
+    });
   }
 
-  private async handleUniversitySearch(query: string, country: string) {
+  private async handleUniversitySearch(
+    query: string,
+    country: string,
+    options?: { includeAi?: boolean; rich?: boolean; rawQuery?: string },
+  ) {
     const isSpecificCountry = Boolean(country && country !== 'Any' && country !== 'Other');
+    const forceAi = Boolean(options?.includeAi && query);
+    const rich = Boolean(options?.rich);
+    const displayQuery = options?.rawQuery || query;
 
     // Step 1: Search in-memory dynamic AI store (0ms instant)
     let existingMatches = this.findFromStore(query, country);
@@ -214,26 +232,44 @@ export class AiSearchController {
       return { success: true, universities: existingMatches.slice(0, 20) };
     }
 
-    // If query is provided and we already have strong matches (>= 4 matches):
-    if (query && existingMatches.length >= 4) {
+    // If query is provided and not forcing live AI discovery, return instant cache if >= 4 matches:
+    if (!forceAi && query && existingMatches.length >= 4) {
       return { success: true, universities: existingMatches.slice(0, 15) };
     }
 
-    // Step 2: Query AI with an ultra-compact, high-speed prompt
+    // Step 2: Query OpenRouter AI
+    const aiDiscoveredList: DiscoveredUniversity[] = [];
     try {
-      const prompt = isSpecificCountry
-        ? `Return a JSON object with a "universities" list of up to 8 real, accredited universities located STRICTLY in ${country}${query ? ` matching "${query}"` : ''}.
+      const prompt = rich
+        ? `You are a global university admissions & education loan advisor. Search for up to 10 real, accredited universities worldwide matching "${displayQuery}"${isSpecificCountry ? ` strictly in ${country}` : ''} (interpret abbreviations like MIT, UCLA, LSE, NUS, ETH, or city/country/course queries).
+Return a JSON object with a "universities" array. Each item MUST have:
+- "name": official university name
+- "loc": "City, Country"
+- "country": country name
+- "rank": QS World Ranking integer (or 0 if unranked)
+- "tuition": estimated annual international tuition in USD (integer, e.g. 42000)
+- "accept": acceptance rate percentage integer (e.g. 18)
+- "avgjobSalary": average graduate starting salary in USD (integer, e.g. 75000)
+- "employment": graduate employment rate percentage integer (e.g. 91)
+- "scholarships": estimated available scholarship programs count integer (e.g. 5)
+- "topRecruiters": array of up to 3 top employer names
+- "description": concise 1-sentence overview
+- "website": official URL`
+        : isSpecificCountry
+          ? `Return a JSON object with a "universities" list of up to 8 real, accredited universities located STRICTLY in ${country}${displayQuery ? ` matching "${displayQuery}"` : ''}.
 Every university MUST be in ${country}.
 Fields per item: "name" (official name), "loc" (city/state), "country": "${country}", "rank" (QS integer or 0).
 Format: {"universities": [{"name": "...", "loc": "...", "country": "${country}", "rank": 1}]}`
-        : `Return a JSON object with a "universities" list of up to 8 real, accredited universities matching "${query}".
+          : `Return a JSON object with a "universities" list of up to 8 real, accredited universities matching "${displayQuery}".
 Fields per item: "name" (official name), "loc" (city/state), "country" (country name), "rank" (QS integer or 0).
 Format: {"universities": [{"name": "...", "loc": "...", "country": "...", "rank": 1}]}`;
 
       const aiResponse: any = await this.openRouterService.getJson<any>(
         prompt,
         undefined,
-        { maxTokens: 550, timeoutMs: 4500, maxModels: 2, temperature: 0.1 },
+        rich
+          ? { maxTokens: 1800, timeoutMs: 12000, maxModels: 3, temperature: 0.1 }
+          : { maxTokens: 700, timeoutMs: 6000, maxModels: 2, temperature: 0.1 },
       );
       const rawList = aiResponse?.universities || aiResponse?.results || (Array.isArray(aiResponse) ? aiResponse : []);
 
@@ -258,6 +294,14 @@ Format: {"universities": [{"name": "...", "loc": "...", "country": "...", "rank"
             loc: uniLoc,
             country: isSpecificCountry ? country : uniCountry,
             rank: rankNum,
+            tuition: typeof item === 'object' && typeof item.tuition === 'number' ? item.tuition : undefined,
+            accept: typeof item === 'object' && typeof item.accept === 'number' ? item.accept : undefined,
+            avgjobSalary: typeof item === 'object' && typeof item.avgjobSalary === 'number' ? item.avgjobSalary : undefined,
+            employment: typeof item === 'object' && typeof item.employment === 'number' ? item.employment : undefined,
+            scholarships: typeof item === 'object' && typeof item.scholarships === 'number' ? item.scholarships : undefined,
+            topRecruiters: typeof item === 'object' && Array.isArray(item.topRecruiters) ? item.topRecruiters.map(String) : undefined,
+            description: typeof item === 'object' && typeof item.description === 'string' ? item.description : undefined,
+            website: typeof item === 'object' && typeof item.website === 'string' ? item.website : undefined,
             loan: true,
             slug: uniName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
             isAiDiscovered: true
@@ -267,7 +311,8 @@ Format: {"universities": [{"name": "...", "loc": "...", "country": "...", "rank"
           if (!dynamicAiStore.has(key)) {
             newlyDiscovered.push(uniObj);
           }
-          dynamicAiStore.set(key, uniObj);
+          dynamicAiStore.set(key, { ...(dynamicAiStore.get(key) || {}), ...uniObj });
+          aiDiscoveredList.push(dynamicAiStore.get(key)!);
         }
 
         saveDiskCache();
@@ -281,11 +326,18 @@ Format: {"universities": [{"name": "...", "loc": "...", "country": "...", "rank"
       console.warn('[AiSearchController] Live AI fetch skipped/timed out, serving available dynamic cache:', err?.message || err);
     }
 
-    // Step 3: Re-evaluate matches from updated dynamic store
-    const finalMatches = this.findFromStore(query, country);
+    // Step 3: Merge OpenRouter AI results with cached/DB matches (deduplicated)
+    const storeMatches = this.findFromStore(query, country);
+    const mergedMap = new Map<string, DiscoveredUniversity>();
+    for (const u of [...aiDiscoveredList, ...storeMatches]) {
+      const k = cleanKey(u.name);
+      if (!mergedMap.has(k)) {
+        mergedMap.set(k, u);
+      }
+    }
     return {
       success: true,
-      universities: finalMatches.slice(0, query ? 15 : 20)
+      universities: Array.from(mergedMap.values()).slice(0, query ? 20 : 20)
     };
   }
 

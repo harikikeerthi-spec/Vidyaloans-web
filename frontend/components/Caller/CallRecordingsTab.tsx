@@ -16,7 +16,15 @@ export interface CallRecordingItem {
     durationSeconds?: number | null;
     recordingUrl?: string | null;
     s3Key?: string | null;
+    filename?: string | null;
     fileSizeBytes?: number | null;
+    transcript?: string | null;
+    summary?: string | null;
+    sentiment?: string | null;
+    actionItems?: string[] | null;
+    transcriptionStatus?: "pending" | "processing" | "completed" | "failed" | null;
+    transcriptionError?: string | null;
+    transcribedAt?: string | null;
     notes?: string | null;
     mode?: string | null;
     startedAt: string;
@@ -101,6 +109,8 @@ export default function CallRecordingsTab({
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
     const [onlyWithAudio, setOnlyWithAudio] = useState(false);
+    const [transcribingId, setTranscribingId] = useState<string | null>(null);
+    const [expandedTranscripts, setExpandedTranscripts] = useState<Record<string, boolean>>({});
 
     const hasTarget = Boolean((phoneNumber && phoneNumber.trim()) || (leadId && leadId.trim()) || (callerEmail && callerEmail.trim()));
 
@@ -132,6 +142,47 @@ export default function CallRecordingsTab({
     useEffect(() => {
         fetchRecordings();
     }, [fetchRecordings]);
+
+    const handleTranscribe = async (call: CallRecordingItem) => {
+        if (!call.s3Key) return;
+        setTranscribingId(call.id);
+        setError(null);
+        try {
+            const res: any = await callerApi.transcribeDialerRecording({
+                callId: call.id,
+                s3Key: call.s3Key,
+                filename: call.filename || undefined,
+                phoneNumber: call.phoneNumber || undefined,
+                leadName: call.leadName || studentName || undefined,
+                callerName: call.callerName || undefined,
+            });
+            const updated = res?.call;
+            if (updated) {
+                setCalls((prev) =>
+                    prev.map((c) =>
+                        c.id === call.id || (c.s3Key && c.s3Key === call.s3Key)
+                            ? {
+                                  ...c,
+                                  transcript: updated.transcript,
+                                  summary: updated.summary,
+                                  sentiment: updated.sentiment,
+                                  actionItems: updated.actionItems,
+                                  transcriptionStatus: updated.transcriptionStatus,
+                                  transcriptionError: updated.transcriptionError,
+                                  transcribedAt: updated.transcribedAt,
+                              }
+                            : c
+                    )
+                );
+            } else {
+                await fetchRecordings();
+            }
+        } catch (err: any) {
+            setError(err?.message || "Failed to transcribe recording");
+        } finally {
+            setTranscribingId(null);
+        }
+    };
 
     const filteredCalls = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -399,6 +450,21 @@ export default function CallRecordingsTab({
                                                 <span className="material-symbols-outlined text-[16px]">download</span>
                                                 Download Recording
                                             </a>
+                                            {call.s3Key && !call.summary && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleTranscribe(call)}
+                                                    disabled={transcribingId === call.id || call.transcriptionStatus === "processing"}
+                                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                                                >
+                                                    <span className={`material-symbols-outlined text-[16px] ${transcribingId === call.id ? "animate-spin" : ""}`}>
+                                                        {transcribingId === call.id ? "progress_activity" : "auto_awesome"}
+                                                    </span>
+                                                    {transcribingId === call.id || call.transcriptionStatus === "processing"
+                                                        ? "Summarizing..."
+                                                        : "Generate AI Summary"}
+                                                </button>
+                                            )}
                                         </>
                                     ) : (
                                         <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-500 text-center">
@@ -407,6 +473,97 @@ export default function CallRecordingsTab({
                                     )}
                                 </div>
                             </div>
+
+                            {/* AI Call Summary & Transcript */}
+                            {(call.summary || call.transcript || call.transcriptionStatus === "processing" || call.transcriptionStatus === "pending" || call.transcriptionStatus === "failed") && (
+                                <div className="mt-3 pt-3 border-t border-slate-100 space-y-2.5">
+                                    {(call.transcriptionStatus === "processing" || call.transcriptionStatus === "pending") && !call.summary && (
+                                        <div className="flex items-center gap-2 text-xs text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2">
+                                            <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
+                                            <span>Transcribing and generating AI call summary...</span>
+                                        </div>
+                                    )}
+
+                                    {call.transcriptionStatus === "failed" && call.transcriptionError && !call.summary && (
+                                        <div className="flex items-center justify-between gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">
+                                            <span>Transcription failed: {call.transcriptionError}</span>
+                                            {call.s3Key && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleTranscribe(call)}
+                                                    className="px-2 py-1 rounded bg-white border border-rose-200 text-[11px] font-semibold hover:bg-rose-100 cursor-pointer"
+                                                >
+                                                    Retry
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {call.summary && (
+                                        <div className="bg-indigo-50/50 border border-indigo-100 rounded-lg p-3 space-y-2">
+                                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                                                    <span className="material-symbols-outlined text-[16px] text-indigo-600">summarize</span>
+                                                    AI Call Summary
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    {call.sentiment && (
+                                                        <span
+                                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                                                call.sentiment === "positive"
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : call.sentiment === "negative"
+                                                                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                      : "bg-slate-100 text-slate-700 border-slate-200"
+                                                            }`}
+                                                        >
+                                                            {call.sentiment}
+                                                        </span>
+                                                    )}
+                                                    {call.transcript && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setExpandedTranscripts((prev) => ({
+                                                                    ...prev,
+                                                                    [call.id]: !prev[call.id],
+                                                                }))
+                                                            }
+                                                            className="text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                                                        >
+                                                            {expandedTranscripts[call.id] ? "Hide Transcript" : "View Transcript"}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <p className="text-xs text-slate-700 leading-relaxed">{call.summary}</p>
+                                            {Array.isArray(call.actionItems) && call.actionItems.length > 0 && (
+                                                <div className="pt-1">
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                                        Action Items
+                                                    </div>
+                                                    <ul className="list-disc list-inside space-y-0.5 text-xs text-slate-700">
+                                                        {call.actionItems.map((item, idx) => (
+                                                            <li key={idx}>{item}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {call.transcript && expandedTranscripts[call.id] && (
+                                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                                                Full Call Transcript
+                                            </div>
+                                            <pre className="text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed">
+                                                {call.transcript}
+                                            </pre>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     ))}
                 </div>

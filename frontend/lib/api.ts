@@ -2738,6 +2738,11 @@ export const callerApi = {
         apiFetch(HttpApiPaths.caller.dialerLogs(params)),
     getDialerRecordings: (params?: { phoneNumber?: string; leadId?: string; callerEmail?: string; limit?: number }) =>
         apiFetch(HttpApiPaths.caller.dialerRecordings(params)),
+    transcribeDialerRecording: (data: { callId?: string; s3Key: string; filename?: string; phoneNumber?: string; leadName?: string; callerName?: string }) =>
+        apiFetch(HttpApiPaths.caller.dialerTranscribe(), {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
 };
 
 /** Shared REST path builders + staff-dashboard catalog (single source for URLs). */

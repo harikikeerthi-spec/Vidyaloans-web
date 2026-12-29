@@ -10,9 +10,10 @@ import { AuthModule } from '../auth/auth.module';
 import { UsersModule } from '../users/users.module';
 import { SupabaseModule } from '../supabase/supabase.module';
 import { DocumentModule } from '../document/document.module';
+import { AiModule } from '../ai/ai.module';
 
 @Module({
-  imports: [AuthModule, UsersModule, SupabaseModule, DocumentModule],
+  imports: [AuthModule, UsersModule, SupabaseModule, DocumentModule, AiModule],
   controllers: [CallerController, DialerWebhookController, UniversalDialerController],
   providers: [CallerService, DialerService],
   exports: [CallerService, DialerService],
