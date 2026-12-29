@@ -213,6 +213,13 @@ export function DialerProvider({
     }
   }, [cleanupSdk, sessionKey]);
 
+  // When mobile APK disconnects after being connected, reset to disconnected so the toggle returns to OFF
+  useEffect(() => {
+    if (!mockMode && status === "connected" && !mobileConnected) {
+      disconnect();
+    }
+  }, [mockMode, status, mobileConnected, disconnect]);
+
   // Countdown timer for 6-digit pairing code
   useEffect(() => {
     if (status !== "awaiting_pair" || !expiresAt) {
@@ -759,13 +766,12 @@ export function DialerProvider({
       {activeCall && (
         <div className="fixed bottom-5 right-5 z-[130] flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 min-w-[270px] max-w-sm">
           <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              activeCall.ended
-                ? "bg-slate-700 text-slate-300"
-                : activeCall.statusLabel === "Speaking"
-                  ? "bg-emerald-500 text-white animate-pulse"
-                  : "bg-indigo-500 text-white animate-pulse"
-            }`}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${activeCall.ended
+              ? "bg-slate-700 text-slate-300"
+              : activeCall.statusLabel === "Speaking"
+                ? "bg-emerald-500 text-white animate-pulse"
+                : "bg-indigo-500 text-white animate-pulse"
+              }`}
           >
             <span className="material-symbols-outlined text-[18px]">
               {activeCall.ended
@@ -778,13 +784,12 @@ export function DialerProvider({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <span
-                className={`text-[11px] font-bold uppercase tracking-wider ${
-                  activeCall.ended
-                    ? "text-slate-300"
-                    : activeCall.statusLabel === "Speaking"
-                      ? "text-emerald-400"
-                      : "text-indigo-300"
-                }`}
+                className={`text-[11px] font-bold uppercase tracking-wider ${activeCall.ended
+                  ? "text-slate-300"
+                  : activeCall.statusLabel === "Speaking"
+                    ? "text-emerald-400"
+                    : "text-indigo-300"
+                  }`}
               >
                 {activeCall.statusLabel}
               </span>
@@ -833,10 +838,10 @@ export function useDialer(): DialerContextValue {
       error: null,
       campaignState: DEFAULT_CAMPAIGN,
       activeCall: null,
-      clearActiveCall: () => {},
-      connect: async () => {},
-      disconnect: () => {},
-      simulateMockPair: () => {},
+      clearActiveCall: () => { },
+      connect: async () => { },
+      disconnect: () => { },
+      simulateMockPair: () => { },
       callSingle: async (input) => {
         const res: any = await callerApi.initiateDialerCall({
           phoneNumber: input.phoneNumber,
@@ -849,9 +854,9 @@ export function useDialer(): DialerContextValue {
           mode: res?.mode === "live" ? "live" : "mock",
         };
       },
-      startCampaign: async () => {},
-      stopCampaign: async () => {},
-      resumeCampaign: async () => {},
+      startCampaign: async () => { },
+      stopCampaign: async () => { },
+      resumeCampaign: async () => { },
     };
   }
   return ctx;

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { useDialer } from "@/contexts/DialerContext";
 import ConnectDialerCard from "./ConnectDialerCard";
 
@@ -35,6 +36,8 @@ export default function DialerHeaderButton({
     setOpen(true);
   };
 
+  const isBothConnected = status === "connected" && webConnected && mobileConnected;
+
   return (
     <>
       <button
@@ -42,10 +45,8 @@ export default function DialerHeaderButton({
         onClick={handleClick}
         disabled={pairingLoading}
         className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer ${
-          status === "connected"
-            ? webConnected && mobileConnected
-              ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200"
-              : "bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200"
+          isBothConnected
+            ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200"
             : status === "awaiting_pair"
               ? "bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200"
               : "bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200"
@@ -54,30 +55,18 @@ export default function DialerHeaderButton({
       >
         <span
           className={`w-2 h-2 rounded-full ${
-            status === "connected"
-              ? webConnected && mobileConnected
-                ? "bg-emerald-500 animate-pulse"
-                : "bg-rose-500"
+            isBothConnected
+              ? "bg-emerald-500 animate-pulse"
               : status === "awaiting_pair"
                 ? "bg-indigo-500 animate-pulse"
                 : "bg-slate-400"
           }`}
         />
         <span className="material-symbols-outlined text-[15px]">
-          {pairingLoading
-            ? "progress_activity"
-            : status === "connected" && !mobileConnected
-              ? "phonelink_off"
-              : "phonelink_ring"}
+          {pairingLoading ? "progress_activity" : "phonelink_ring"}
         </span>
-        {status === "connected" ? (
-          <span>
-            {!mobileConnected
-              ? "Mobile Disconnected"
-              : !webConnected
-                ? "Reconnecting..."
-                : "Dialer Connected"}
-          </span>
+        {isBothConnected ? (
+          <span>Dialer Connected</span>
         ) : status === "awaiting_pair" ? (
           <span className="font-mono">
             Pair: {pairingCode} ({formatCountdown(secondsRemaining)})
@@ -87,13 +76,13 @@ export default function DialerHeaderButton({
         )}
       </button>
 
-      {open && (
+      {open && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-[120] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setOpen(false)}
         >
           <div
-            className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -118,7 +107,8 @@ export default function DialerHeaderButton({
               <ConnectDialerCard dashboardType={dashboardType} />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

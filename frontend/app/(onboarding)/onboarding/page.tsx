@@ -1268,10 +1268,11 @@ export default function OnboardingPage() {
         setIsSearchingAI(true);
         try {
             const context = {
-                country: answers.country?.value,
+                country: type === 'ug_university' ? 'India' : answers.country?.value,
                 bachelors: answers.bachelors_degree?.value,
                 course: answers.course?.value,
-                gpa: answers.gpa?.value
+                gpa: answers.gpa?.value,
+                includeAi: type === 'ug_university' ? true : undefined,
             };
 
             const data: any = await aiApi.aiSearch({ query, type, ...context });

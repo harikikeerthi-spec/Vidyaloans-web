@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useDialer } from "@/contexts/DialerContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { authApi } from "@/lib/api";
@@ -72,9 +73,8 @@ export default function BankDialerToggle({
     };
   }, [user, phoneStorageKey]);
 
-  const isOn = status === "connected" || status === "awaiting_pair";
   const isHealthy = status === "connected" && webConnected && mobileConnected;
-  const isMobileOffline = status === "connected" && !mobileConnected;
+  const isOn = isHealthy || status === "awaiting_pair";
 
   const formatCountdown = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -91,7 +91,7 @@ export default function BankDialerToggle({
 
     let clean = sanitizeTenDigits(
       (typeof window !== "undefined" ? localStorage.getItem(phoneStorageKey) : "") ||
-        registeredPhone
+      registeredPhone
     );
 
     if (clean.length !== 10 && user?.email) {
@@ -120,17 +120,14 @@ export default function BankDialerToggle({
 
   return (
     <>
-      {/* Top Navbar: Toggle Button Only */}
+      {/* Top Navbar: Toggle Button Only (shows connection only when BOTH Web + Mobile APK are connected) */}
       <div
-        className={`hidden md:flex items-center gap-3 px-3.5 py-1.5 rounded-full border transition-all shadow-xs ${
-          isHealthy
-            ? "border-indigo-200 bg-[#EEF2FF]"
-            : isMobileOffline
-              ? "border-rose-200 bg-rose-50"
-              : status === "awaiting_pair"
-                ? "border-indigo-200 bg-indigo-50/70"
-                : "border-[#E2E8F0] bg-white"
-        }`}
+        className={`hidden md:flex items-center gap-3 px-3.5 py-1.5 rounded-full border transition-all shadow-xs ${isHealthy
+          ? "border-indigo-200 bg-[#EEF2FF]"
+          : status === "awaiting_pair"
+            ? "border-indigo-200 bg-indigo-50/70"
+            : "border-[#E2E8F0] bg-white"
+          }`}
       >
         <button
           type="button"
@@ -139,24 +136,19 @@ export default function BankDialerToggle({
           title="Open Universal Dialer settings"
         >
           <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              isHealthy
-                ? "bg-[#4F46E5] animate-pulse"
-                : isMobileOffline
-                  ? "bg-rose-500"
-                  : status === "awaiting_pair"
-                    ? "bg-amber-500 animate-pulse"
-                    : "bg-slate-300"
-            }`}
+            className={`w-2 h-2 rounded-full shrink-0 ${isHealthy
+              ? "bg-[#4F46E5] animate-pulse"
+              : status === "awaiting_pair"
+                ? "bg-amber-500 animate-pulse"
+                : "bg-slate-300"
+              }`}
           />
           <span className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
             {isHealthy
               ? "Dialer ON"
-              : isMobileOffline
-                ? "Mobile Disconnected"
-                : status === "awaiting_pair"
-                  ? `Pair: ${pairingCode || "------"} (${formatCountdown(secondsRemaining)})`
-                  : "Dialer"}
+              : status === "awaiting_pair"
+                ? `Pair: ${pairingCode || "------"} (${formatCountdown(secondsRemaining)})`
+                : "Dialer"}
           </span>
         </button>
 
@@ -168,30 +160,24 @@ export default function BankDialerToggle({
           disabled={pairingLoading}
           onClick={handleToggle}
           title={isOn ? "Turn Dialer OFF" : "Turn Dialer ON"}
-          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
-            isOn
-              ? isMobileOffline
-                ? "bg-rose-500"
-                : "bg-[#4F46E5]"
-              : "bg-slate-300"
-          }`}
+          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${isOn ? "bg-[#4F46E5]" : "bg-slate-300"
+            }`}
         >
           <span
-            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-              isOn ? "translate-x-5" : "translate-x-0"
-            }`}
+            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${isOn ? "translate-x-5" : "translate-x-0"
+              }`}
           />
         </button>
       </div>
 
-      {/* Dialer Popup Modal */}
-      {openModal && (
+      {/* Dialer Popup Modal (rendered in document.body so sticky/blurred headers never clip it) */}
+      {openModal && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-[120] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setOpenModal(false)}
         >
           <div
-            className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -216,7 +202,8 @@ export default function BankDialerToggle({
               <ConnectDialerCard dashboardType={resolvedDashboard} />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

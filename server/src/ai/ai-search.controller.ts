@@ -166,6 +166,11 @@ export class AiSearchController {
       return this.handleCourseSearch(query || course);
     }
 
+    // Case 2b: Indian Undergraduate University / College Search (Onboarding)
+    if (type === 'ug_university') {
+      return this.handleIndianUgUniversitySearch(qClean, String(query || '').trim());
+    }
+
     // Case 3: University Search & Country Autocomplete
     return this.handleUniversitySearch(qClean, normCountry, {
       includeAi: Boolean(includeAi),
@@ -338,6 +343,80 @@ Format: {"universities": [{"name": "...", "loc": "...", "country": "...", "rank"
     return {
       success: true,
       universities: Array.from(mergedMap.values()).slice(0, query ? 20 : 20)
+    };
+  }
+
+  private async handleIndianUgUniversitySearch(query: string, rawQuery: string) {
+    if (!rawQuery) {
+      return { success: true, universities: [] };
+    }
+
+    const storeMatches = this.findFromStore(query, 'India');
+    const aiDiscoveredList: DiscoveredUniversity[] = [];
+
+    try {
+      const prompt = `You are an Indian higher education directory assistant.
+Search for up to 8 real, accredited Indian universities, deemed universities, or degree/engineering colleges matching "${rawQuery}" (including regional/affiliated colleges like "Sir C R Reddy College of Engineering", "JNTU", "Anna University", "Osmania University", etc.).
+Return a JSON object with a "universities" array. Each item MUST have:
+- "name": official college or university name
+- "loc": "City, State"
+- "country": "India"
+- "pincode": 6-digit Indian postal pincode string if known, else ""
+- "rank": NIRF/national rank integer if known, else 0`;
+
+      const aiResponse: any = await this.openRouterService.getJson<any>(
+        prompt,
+        undefined,
+        { maxTokens: 1000, timeoutMs: 10000, maxModels: 3, temperature: 0.1 },
+      );
+      const rawList = aiResponse?.universities || aiResponse?.results || (Array.isArray(aiResponse) ? aiResponse : []);
+
+      if (Array.isArray(rawList) && rawList.length > 0) {
+        const newlyDiscovered: DiscoveredUniversity[] = [];
+        for (const item of rawList) {
+          const rawName = typeof item === 'string' ? item : (item.name || item.university || '');
+          if (!rawName || !rawName.trim()) continue;
+          const uniName = rawName.trim();
+          const uniLoc = (typeof item === 'object' && item.loc ? String(item.loc) : 'India').trim();
+          const rankNum = typeof item === 'object' && typeof item.rank === 'number' && item.rank > 0 ? item.rank : undefined;
+
+          const uniObj: DiscoveredUniversity & { pincode?: string } = {
+            name: uniName,
+            loc: uniLoc,
+            country: 'India',
+            rank: rankNum,
+            loan: true,
+            slug: uniName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            isAiDiscovered: true,
+            ...(typeof item === 'object' && item.pincode ? { pincode: String(item.pincode).replace(/\D/g, '').slice(0, 6) } : {}),
+          };
+
+          const key = cleanKey(uniName);
+          if (!dynamicAiStore.has(key)) {
+            newlyDiscovered.push(uniObj);
+          }
+          dynamicAiStore.set(key, { ...(dynamicAiStore.get(key) || {}), ...uniObj });
+          aiDiscoveredList.push(dynamicAiStore.get(key)!);
+        }
+
+        saveDiskCache();
+        if (this.prisma && newlyDiscovered.length > 0) {
+          void this.persistUniversitiesToDb(newlyDiscovered);
+        }
+      }
+    } catch (err: any) {
+      console.warn('[AiSearchController] Indian UG university AI search failed:', err?.message || err);
+    }
+
+    const mergedMap = new Map<string, DiscoveredUniversity>();
+    for (const u of [...aiDiscoveredList, ...storeMatches]) {
+      const k = cleanKey(u.name);
+      if (!mergedMap.has(k)) mergedMap.set(k, u);
+    }
+
+    return {
+      success: true,
+      universities: Array.from(mergedMap.values()).slice(0, 12),
     };
   }
 
