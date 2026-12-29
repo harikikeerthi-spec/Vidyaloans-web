@@ -13,7 +13,7 @@ import UserProfileView from "@/components/User/UserProfileView";
 import { io } from "socket.io-client";
 import {
     VidyaLoansOfferLetterModal,
-    printVidyaLoansOfferLetter,
+    downloadVidyaLoansOfferLetterPdf,
 } from "@/components/VidyaLoansOfferLetter";
 import { getProfileDocumentRequirements, getDocumentRequirementName } from "@/lib/documentRequirements";
 import DatePicker from "@/components/DatePicker";
@@ -838,10 +838,10 @@ export default function DashboardPage() {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => printVidyaLoansOfferLetter(firstApp)}
+                                    onClick={() => downloadVidyaLoansOfferLetterPdf(firstApp)}
                                     className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-98 shadow-md shadow-emerald-500/15 cursor-pointer text-center"
                                 >
-                                    <span className="material-symbols-outlined text-sm">download</span> Download
+                                    <span className="material-symbols-outlined text-sm">download</span> Download PDF
                                 </button>
                             </div>
                         </div>

@@ -1023,4 +1023,39 @@ export class ApplicationController {
         return this.applicationService.processBankStatementEvv(applicationId, file, adminId, adminName);
     }
 
+    /**
+     * Download VidyaLoans branded Offer / Sanction Letter PDF
+     * POST /applications/:id/offer-letter/pdf
+     */
+    @Post(':id/offer-letter/pdf')
+    @UseGuards(UserGuard)
+    async downloadOfferLetterPdf(
+        @Request() req,
+        @Param('id') applicationId: string,
+        @Body() body: {
+            sanctionedAmount?: number;
+            interestRate?: number | string;
+            roiType?: string;
+            processingFee?: number;
+            feeMode?: string;
+        },
+        @Res() res: Response,
+    ) {
+        const userRole = String(req.user?.role || '').toLowerCase();
+        const isPrivileged = ['admin', 'super_admin', 'staff', 'bank', 'partner_bank'].includes(userRole);
+        if (!isPrivileged) {
+            const app = await this.applicationService.getApplicationById(applicationId);
+            if (!app || (app.userId && app.userId !== req.user?.id)) {
+                throw new ForbiddenException('You are not authorized to download this offer letter.');
+            }
+        }
+        const { buffer, fileName } = await this.bankService.generateOfferLetterPdf(applicationId, body);
+        res.set({
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="${fileName}"`,
+            'Content-Length': buffer.length,
+        });
+        return res.status(HttpStatus.OK).send(buffer);
+    }
+
 }

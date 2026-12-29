@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { initializeCsrf } from "@/lib/api";
 
 export interface OfferLetterOverrides {
   sanctionedAmount?: number;
@@ -140,6 +141,45 @@ function escapeHtml(val: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+export async function downloadVidyaLoansOfferLetterPdf(
+  app: any,
+  overrides?: OfferLetterOverrides
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const appId = String(app?.id || app?._id || "");
+  if (!appId) return;
+
+  const d = resolveOfferLetterData(app, overrides);
+  const csrfToken = await initializeCsrf().catch(() => null);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+
+  const res = await fetch(`/api/applications/${encodeURIComponent(appId)}/offer-letter/pdf`, {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: JSON.stringify(overrides || {}),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to generate PDF (HTTP ${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${d.refNumber}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function printVidyaLoansOfferLetter(
@@ -465,12 +505,17 @@ export function VidyaLoansOfferLetter({
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 text-xs text-slate-700 shadow-xs">
-      {/* Diagonal VidyaLoans Watermark */}
+      {/* Diagonal VidyaLoans Logo + Text Watermark */}
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none absolute inset-0 flex flex-col justify-around items-center opacity-[0.055] overflow-hidden"
+        className="pointer-events-none select-none absolute inset-0 flex flex-col justify-around items-center opacity-[0.06] overflow-hidden"
       >
-        {[0, 1, 2].map((idx) => (
+        <img
+          src="/images/vidyaloans-logo-transparent.png"
+          alt=""
+          className="w-40 h-40 object-contain -rotate-24 opacity-80"
+        />
+        {[0, 1].map((idx) => (
           <div
             key={idx}
             className="whitespace-nowrap text-2xl sm:text-3xl font-black tracking-[0.2em] text-[#5B21B6] -rotate-24"
@@ -484,9 +529,11 @@ export function VidyaLoansOfferLetter({
         {/* Letterhead */}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#5B21B6] pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#6605c7] to-indigo-600 text-white font-black text-base flex items-center justify-center shadow-sm">
-              VL
-            </div>
+            <img
+              src="/images/vidyaloans-logo-transparent.png"
+              alt="VidyaLoans Logo"
+              className="w-11 h-11 rounded-xl object-contain bg-[#FAF5FF] p-1 border border-purple-200 shadow-xs"
+            />
             <div>
               <h5 className="font-black text-base text-[#4C1D95] tracking-wide">
                 VIDYALOANS
@@ -652,9 +699,11 @@ export function VidyaLoansOfferLetterModal({
       >
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-[#F3F0FF] text-[#5B21B6] font-black text-xs flex items-center justify-center">
-              VL
-            </span>
+            <img
+              src="/images/vidyaloans-logo-transparent.png"
+              alt="VidyaLoans Logo"
+              className="w-8 h-8 rounded-lg object-contain bg-[#FAF5FF] p-0.5 border border-purple-200"
+            />
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 VidyaLoans Official Offer / Sanction Letter
@@ -667,11 +716,11 @@ export function VidyaLoansOfferLetterModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => printVidyaLoansOfferLetter(app, overrides)}
+              onClick={() => downloadVidyaLoansOfferLetterPdf(app, overrides)}
               className="px-3.5 py-2 rounded-xl bg-[#5B21B6] hover:bg-[#4C1D95] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[15px]">download</span>
-              Download / Print PDF
+              Download PDF
             </button>
             <button
               type="button"

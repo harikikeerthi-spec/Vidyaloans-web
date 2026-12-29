@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { bankApi } from "@/lib/api";
 import {
     VidyaLoansOfferLetter,
-    printVidyaLoansOfferLetter,
+    downloadVidyaLoansOfferLetterPdf,
 } from "@/components/VidyaLoansOfferLetter";
 import { StatusBadge } from "@/components/bank/SharedUI";
 
@@ -988,7 +988,7 @@ export default function BankDecisionHubPanel({
                                     <button
                                         type="button"
                                         onClick={() =>
-                                            printVidyaLoansOfferLetter(app, {
+                                            downloadVidyaLoansOfferLetterPdf(app, {
                                                 sanctionedAmount: effectiveSanctionedAmount || Number(sanctionAmount) || Number(app?.amount) || 0,
                                                 interestRate: effectiveInterestRate,
                                                 roiType: app?.roiType || roiType,
@@ -998,7 +998,7 @@ export default function BankDecisionHubPanel({
                                         }
                                         className="px-4 py-2 rounded-lg border border-purple-200 bg-[#F3F0FF] hover:bg-[#E9E4FF] text-[#5B21B6] text-xs font-semibold transition cursor-pointer"
                                     >
-                                        Download / Print VidyaLoans Offer Letter
+                                        Download PDF
                                     </button>
                                 </div>
                             </div>

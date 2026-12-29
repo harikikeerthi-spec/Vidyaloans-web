@@ -10,8 +10,9 @@ import { ChatService } from '../chat/chat.service';
 import { EmailService } from '../auth/email.service';
 import { Writable } from 'stream';
 import archiver = require('archiver');
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
+import PDFDocument from 'pdfkit';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -1942,22 +1943,35 @@ export class BankService {
   }
 
   async setProcessingFee(applicationId: string, feeData: any): Promise<any> {
-    const gstAmount = feeData.gstAmount !== undefined ? feeData.gstAmount : parseFloat((feeData.feeAmount * 0.18).toFixed(2));
-    const totalAmount = feeData.totalAmount !== undefined ? feeData.totalAmount : parseFloat((feeData.feeAmount + gstAmount).toFixed(2));
+    const feeAmount = Number(feeData?.feeAmount ?? feeData?.amount ?? 0) || 0;
+    const gstAmount = feeData?.gstAmount !== undefined && !isNaN(Number(feeData.gstAmount))
+      ? Number(feeData.gstAmount)
+      : parseFloat((feeAmount * 0.18).toFixed(2));
+    const totalAmount = feeData?.totalAmount !== undefined && !isNaN(Number(feeData.totalAmount))
+      ? Number(feeData.totalAmount)
+      : parseFloat((feeAmount + gstAmount).toFixed(2));
+    const mode = String(
+      feeData?.mode ||
+      feeData?.paymentMode ||
+      (feeData?.waived ? 'waived' : 'standard')
+    );
+    const status = feeData?.waived ? 'WAIVED' : (feeData?.status || 'PENDING');
+
     const { data, error } = await this.db
       .from('ProcessingFee')
       .upsert({
         applicationId: applicationId,
-        lanNumber: feeData.lanNumber || null,
-        feeAmount: feeData.feeAmount,
-        gstAmount: gstAmount,
-        totalAmount: totalAmount,
-        status: feeData.status || 'PENDING',
-        paymentMode: feeData.paymentMode || null,
-        paymentRef: feeData.paymentRef || null,
-        paidAt: feeData.paidAt || null,
-        waivedBy: feeData.waivedBy || null,
-        waiverReason: feeData.waiverReason || null
+        lanNumber: feeData?.lanNumber || null,
+        feeAmount,
+        gstAmount,
+        totalAmount,
+        mode,
+        status,
+        paymentMode: feeData?.paymentMode || null,
+        paymentRef: feeData?.paymentRef || null,
+        paidAt: feeData?.paidAt || null,
+        waivedBy: feeData?.waivedBy || null,
+        waiverReason: feeData?.waiverReason || null
       }, { onConflict: 'applicationId' })
       .select()
       .single();
@@ -1966,9 +1980,29 @@ export class BankService {
   }
 
   async updateProcessingFee(applicationId: string, updateData: any): Promise<any> {
+    const payload: Record<string, any> = {};
+    if (updateData?.feeAmount !== undefined || updateData?.amount !== undefined) {
+      const feeAmount = Number(updateData?.feeAmount ?? updateData?.amount ?? 0) || 0;
+      const gstAmount = parseFloat((feeAmount * 0.18).toFixed(2));
+      payload.feeAmount = feeAmount;
+      payload.gstAmount = gstAmount;
+      payload.totalAmount = parseFloat((feeAmount + gstAmount).toFixed(2));
+    }
+    if (updateData?.mode || updateData?.paymentMode) {
+      payload.mode = String(updateData.mode || updateData.paymentMode);
+    }
+    if (updateData?.paymentMode !== undefined) payload.paymentMode = updateData.paymentMode;
+    if (updateData?.paymentRef !== undefined) payload.paymentRef = updateData.paymentRef;
+    if (updateData?.paidAt !== undefined) payload.paidAt = updateData.paidAt;
+    if (updateData?.waivedBy !== undefined) payload.waivedBy = updateData.waivedBy;
+    if (updateData?.waiverReason !== undefined) payload.waiverReason = updateData.waiverReason;
+    if (updateData?.waived !== undefined || updateData?.status !== undefined) {
+      payload.status = updateData?.waived ? 'WAIVED' : updateData.status;
+    }
+
     const { data, error } = await this.db
       .from('ProcessingFee')
-      .update(updateData)
+      .update(payload)
       .eq('applicationId', applicationId)
       .select()
       .single();
@@ -2448,5 +2482,305 @@ export class BankService {
       throw new BadRequestException(`Failed to save application note: ${error.message}`);
     }
     return { success: true, data };
+  }
+
+  async generateOfferLetterPdf(
+    applicationId: string,
+    overrides?: {
+      sanctionedAmount?: number;
+      interestRate?: number | string;
+      roiType?: string;
+      processingFee?: number;
+      feeMode?: string;
+    },
+  ): Promise<{ buffer: Buffer; fileName: string }> {
+    const canonicalId = await this.resolveCanonicalApplicationId(applicationId).catch(() => applicationId);
+    const { data: app, error } = await this.db
+      .from('LoanApplication')
+      .select('*')
+      .eq('id', canonicalId)
+      .maybeSingle();
+
+    if (error || !app) {
+      throw new NotFoundException(`Loan application "${applicationId}" not found`);
+    }
+
+    const studentName =
+      [app.firstName, app.lastName].filter(Boolean).join(' ').trim() ||
+      app.email ||
+      'Applicant';
+    const email = app.email || '';
+    const phone = app.phone || app.mobile || '';
+    const coApplicant = app.coApplicantName || app.fatherName || app.motherName || '';
+    const appNumber = String(app.applicationNumber || canonicalId.slice(0, 8).toUpperCase());
+    const refNumber = `VL-SAN-${appNumber}`;
+    const lanNumber = String(app.lanNumber || '');
+    const bankName = String(app.bankName || app.bank || 'VidyaLoans Partner Bank').trim();
+
+    const rawDate = app.sanctionedAt || app.approvedAt || app.updatedAt || app.createdAt || new Date().toISOString();
+    const issueDate = new Date(rawDate).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    const approvedAmount = Number(
+      overrides?.sanctionedAmount ?? app.sanctionedAmount ?? app.sanctionAmount ?? app.amount ?? 0,
+    );
+    const roiVal = overrides?.interestRate ?? app.sanctionedInterestRate ?? app.roiEffective ?? app.interestRate ?? 9.5;
+    const roiTypeLabel = String(overrides?.roiType || app.roiType || 'floating').toLowerCase() === 'fixed' ? 'Fixed' : 'Floating';
+    const feeMode = String(overrides?.feeMode || 'percentage').toLowerCase();
+    const feeAmount = Number(overrides?.processingFee ?? app.processingFee ?? 0);
+    const processingFeeText = feeMode === 'waived' ? 'Rs. 0 (Waived)' : `Rs. ${feeAmount.toLocaleString('en-IN')}`;
+    const tenureMonths = Number(app.tenure || 120);
+    const securityType = app.hasCollateral || app.collateralOffered ? (app.collateralType || 'Secured') : 'Unsecured';
+    const university = String(app.universityName || app.university || '—');
+    const courseAndCountry = [app.courseName || app.course, app.country].filter(Boolean).join(' • ') || 'Higher Education';
+    const statusLabel = String(app.status || 'sanctioned').replace(/_/g, ' ').toUpperCase();
+
+    const logoCandidates = [
+      resolve(process.cwd(), '../frontend/public/images/vidyaloans-logo-transparent.png'),
+      resolve(process.cwd(), 'frontend/public/images/vidyaloans-logo-transparent.png'),
+      resolve(process.cwd(), '../frontend/public/vidyaloan_logo.png'),
+      resolve(process.cwd(), 'frontend/public/vidyaloan_logo.png'),
+    ];
+    let logoBuffer: Buffer | null = null;
+    for (const p of logoCandidates) {
+      if (existsSync(p)) {
+        try {
+          logoBuffer = readFileSync(p);
+          break;
+        } catch {
+          // try next candidate
+        }
+      }
+    }
+
+    const buffer = await new Promise<Buffer>((resolvePdf, rejectPdf) => {
+      const doc = new PDFDocument({ size: 'A4', margin: 42 });
+      const chunks: Buffer[] = [];
+      doc.on('data', (c: Buffer) => chunks.push(c));
+      doc.on('end', () => resolvePdf(Buffer.concat(chunks)));
+      doc.on('error', rejectPdf);
+
+      const pageLeft = 42;
+      const contentWidth = doc.page.width - pageLeft * 2;
+      const primaryColor = '#4F46E5';
+      const deepColor = '#312E81';
+      const slateDark = '#0F172A';
+      const slateMuted = '#64748B';
+      const borderColor = '#E2E8F0';
+
+      // Outer document frame
+      doc
+        .roundedRect(28, 28, doc.page.width - 56, doc.page.height - 56, 10)
+        .lineWidth(1.2)
+        .stroke('#CBD5E1');
+
+      // Diagonal VidyaLoans Logo + Text Watermark
+      doc.save();
+      const cx = doc.page.width / 2;
+      const cy = doc.page.height / 2;
+      doc.translate(cx, cy);
+      doc.rotate(-28);
+      if (logoBuffer) {
+        try {
+          doc.opacity(0.09);
+          doc.image(logoBuffer, -65, -135, { fit: [130, 130], align: 'center', valign: 'center' });
+        } catch {
+          // ignore unsupported image
+        }
+      }
+      doc.opacity(0.08);
+      doc.fillColor(deepColor);
+      doc.font('Helvetica-Bold').fontSize(34);
+      doc.text('VIDYALOANS', -240, logoBuffer ? 8 : -20, { width: 480, align: 'center', lineBreak: false });
+      doc.font('Helvetica-Bold').fontSize(15);
+      doc.text(`OFFICIAL OFFER LETTER  •  ${refNumber}`, -240, logoBuffer ? 48 : 22, { width: 480, align: 'center', lineBreak: false });
+      doc.restore();
+      doc.opacity(1);
+
+      // Header with VidyaLoans Logo
+      let headerTextX = pageLeft;
+      if (logoBuffer) {
+        try {
+          doc.image(logoBuffer, pageLeft, 44, { fit: [42, 42] });
+          headerTextX = pageLeft + 52;
+        } catch {
+          headerTextX = pageLeft;
+        }
+      }
+
+      doc.fillColor(deepColor).font('Helvetica-Bold').fontSize(18).text('VIDYALOANS', headerTextX, 46);
+      doc
+        .fillColor(slateMuted)
+        .font('Helvetica')
+        .fontSize(9.5)
+        .text(`Education Finance & Sanction Desk  •  Partner: ${bankName}`, headerTextX, 68);
+
+      // Right Metadata
+      doc
+        .fillColor(slateDark)
+        .font('Helvetica-Bold')
+        .fontSize(9.5)
+        .text(`Ref: ${refNumber}`, pageLeft, 46, { width: contentWidth, align: 'right' });
+      let metaY = 60;
+      if (lanNumber) {
+        doc
+          .fillColor(slateMuted)
+          .font('Helvetica')
+          .fontSize(9)
+          .text(`LAN: ${lanNumber}`, pageLeft, metaY, { width: contentWidth, align: 'right' });
+        metaY += 13;
+      }
+      doc
+        .fillColor(slateMuted)
+        .font('Helvetica')
+        .fontSize(9)
+        .text(`Date: ${issueDate}  •  ${statusLabel}`, pageLeft, metaY, { width: contentWidth, align: 'right' });
+
+      // Divider
+      doc
+        .moveTo(pageLeft, 100)
+        .lineTo(pageLeft + contentWidth, 100)
+        .lineWidth(2)
+        .stroke(primaryColor);
+
+      // Title
+      doc
+        .fillColor(slateDark)
+        .font('Helvetica-Bold')
+        .fontSize(13.5)
+        .text('OFFICIAL EDUCATION LOAN OFFER / SANCTION LETTER', pageLeft, 118, {
+          width: contentWidth,
+          align: 'center',
+        });
+      doc
+        .fillColor(slateMuted)
+        .font('Helvetica')
+        .fontSize(9.5)
+        .text(`Issued digitally via VidyaLoans Portal in coordination with ${bankName}`, pageLeft, 137, {
+          width: contentWidth,
+          align: 'center',
+        });
+
+      // Addressee & Meta
+      const partyTop = 166;
+      doc.fillColor(slateDark).font('Helvetica-Bold').fontSize(10).text('To,', pageLeft, partyTop);
+      doc.font('Helvetica-Bold').fontSize(11).text(studentName, pageLeft, partyTop + 15);
+      let leftY = partyTop + 31;
+      if (email || phone) {
+        doc.fillColor(slateMuted).font('Helvetica').fontSize(9.5).text([email, phone].filter(Boolean).join('  •  '), pageLeft, leftY);
+        leftY += 14;
+      }
+      if (coApplicant) {
+        doc.fillColor(slateMuted).font('Helvetica').fontSize(9.5).text(`Co-Applicant: ${coApplicant}`, pageLeft, leftY);
+        leftY += 14;
+      }
+
+      doc
+        .fillColor(slateDark)
+        .font('Helvetica')
+        .fontSize(9.5)
+        .text(`Application No: ${appNumber}`, pageLeft, partyTop, { width: contentWidth, align: 'right' })
+        .text(`Lending Partner: ${bankName}`, pageLeft, partyTop + 15, { width: contentWidth, align: 'right' })
+        .text(`Facility Type: ${securityType} Education Loan`, pageLeft, partyTop + 30, { width: contentWidth, align: 'right' });
+
+      const introY = Math.max(leftY + 14, partyTop + 56);
+      doc
+        .fillColor(slateDark)
+        .font('Helvetica')
+        .fontSize(10)
+        .text(
+          `Dear ${studentName}, we are pleased to inform you that your education loan application through VidyaLoans has been approved/sanctioned by ${bankName} under the terms summarized below:`,
+          pageLeft,
+          introY,
+          { width: contentWidth, lineGap: 3 },
+        );
+
+      // Approved Terms Grid (2 rows x 3 cols)
+      const gridTop = introY + 42;
+      const colGap = 10;
+      const colW = (contentWidth - colGap * 2) / 3;
+      const rowH = 54;
+      const cells = [
+        { label: 'APPROVED LOAN AMOUNT', value: `Rs. ${approvedAmount.toLocaleString('en-IN')}` },
+        { label: 'INTEREST RATE (ROI)', value: `${roiVal}% p.a. (${roiTypeLabel})` },
+        { label: 'PROCESSING FEE', value: processingFeeText },
+        { label: 'LOAN TENURE', value: `${tenureMonths} Months` },
+        { label: 'TARGET INSTITUTION', value: university },
+        { label: 'COURSE & DESTINATION', value: courseAndCountry },
+      ];
+
+      cells.forEach((cell, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const x = pageLeft + col * (colW + colGap);
+        const y = gridTop + row * (rowH + 10);
+
+        doc.roundedRect(x, y, colW, rowH, 6).fillAndStroke('#F8FAFC', borderColor);
+        doc
+          .fillColor(slateMuted)
+          .font('Helvetica-Bold')
+          .fontSize(7.5)
+          .text(cell.label, x + 10, y + 10, { width: colW - 20 });
+        doc
+          .fillColor(idx === 0 ? deepColor : slateDark)
+          .font('Helvetica-Bold')
+          .fontSize(10.5)
+          .text(cell.value, x + 10, y + 25, { width: colW - 20, ellipsis: true });
+      });
+
+      // Terms & Conditions
+      const termsTop = gridTop + rowH * 2 + 34;
+      doc.fillColor(slateDark).font('Helvetica-Bold').fontSize(10).text('Standard Terms & Conditions:', pageLeft, termsTop);
+      const bullets = [
+        'Disbursement is subject to completion of KYC verification, academic admission confirmation, and loan covenant execution.',
+        `Interest rate and repayment schedule are governed by ${bankName}'s prevailing terms on the date of disbursement.`,
+        `This is a system-generated digital sanction offer issued via VidyaLoans (${refNumber}) and is valid for verification on the VidyaLoans portal.`,
+      ];
+      let bY = termsTop + 18;
+      bullets.forEach((b) => {
+        doc.fillColor('#334155').font('Helvetica').fontSize(9.5).text(`•  ${b}`, pageLeft + 6, bY, {
+          width: contentWidth - 12,
+          lineGap: 2,
+        });
+        bY += 26;
+      });
+
+      // Footer & Seal
+      const footerY = Math.max(bY + 24, 680);
+      doc
+        .moveTo(pageLeft, footerY)
+        .lineTo(pageLeft + contentWidth, footerY)
+        .lineWidth(1)
+        .stroke(borderColor);
+
+      doc
+        .fillColor(slateDark)
+        .font('Helvetica-Bold')
+        .fontSize(9.5)
+        .text('Issued By:', pageLeft, footerY + 14)
+        .font('Helvetica')
+        .fillColor(slateMuted)
+        .text('VidyaLoans Sanction & Partner Desk', pageLeft, footerY + 28)
+        .text(`On behalf of ${bankName}`, pageLeft, footerY + 41);
+
+      const sealX = pageLeft + contentWidth - 175;
+      const sealY = footerY + 12;
+      doc.roundedRect(sealX, sealY, 175, 48, 8).fillAndStroke('#FAF5FF', '#6D28D9');
+      doc
+        .fillColor('#5B21B6')
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .text('VIDYALOANS VERIFIED', sealX, sealY + 10, { width: 175, align: 'center' })
+        .font('Helvetica')
+        .fontSize(8)
+        .text(`DIGITAL SANCTION SEAL • ${issueDate}`, sealX, sealY + 25, { width: 175, align: 'center' });
+
+      doc.end();
+    });
+
+    return { buffer, fileName: `${refNumber}.pdf` };
   }
 }

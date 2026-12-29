@@ -1128,13 +1128,48 @@ export default function ApplicationManagement() {
                                 <button
                                     key={tab.key}
                                     onClick={() => setActiveTab(tab.key as any)}
-                                    className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2.5 cursor-pointer font-sans ${isIncoming ? "animate-blink" : ""} ${isActive
-                                        ? "bg-[#6B21A8] text-white shadow-md shadow-purple-900/20"
-                                        : "bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 border border-[#E2E8F0]"
-                                        }`}
+                                    className={`relative overflow-hidden px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2.5 cursor-pointer font-sans ${
+                                        isActive
+                                            ? "bg-[#6B21A8] text-white shadow-md shadow-purple-900/20"
+                                            : isIncoming && tab.count > 0
+                                            ? "bg-[#EEF2FF] text-[#312E81] border border-[#C7D2FE] hover:bg-indigo-100/70"
+                                            : "bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 border border-[#E2E8F0]"
+                                    }`}
                                 >
-                                    <span>{tab.label}</span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isActive ? "bg-white/20 text-white" : "bg-slate-200/80 text-[#64748B]"
+                                    {isIncoming && (
+                                        <motion.span
+                                            aria-hidden="true"
+                                            initial={{ x: "-120%" }}
+                                            animate={{ x: "220%" }}
+                                            transition={{
+                                                repeat: Infinity,
+                                                duration: 1.6,
+                                                ease: "easeInOut",
+                                                repeatDelay: 0.5,
+                                            }}
+                                            className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 skew-x-[-20deg] ${
+                                                isActive
+                                                    ? "bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                                                    : "bg-gradient-to-r from-transparent via-indigo-400/25 to-transparent"
+                                            }`}
+                                        />
+                                    )}
+                                    {isIncoming && tab.count > 0 && (
+                                        <span className="relative flex h-2 w-2 shrink-0">
+                                            <span
+                                                className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                                                    isActive ? "bg-white" : "bg-[#4F46E5]"
+                                                }`}
+                                            />
+                                            <span
+                                                className={`relative inline-flex rounded-full h-2 w-2 ${
+                                                    isActive ? "bg-white" : "bg-[#4F46E5]"
+                                                }`}
+                                            />
+                                        </span>
+                                    )}
+                                    <span className="relative z-10">{tab.label}</span>
+                                    <span className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-bold ${isActive ? "bg-white/20 text-white" : isIncoming && tab.count > 0 ? "bg-[#4F46E5] text-white" : "bg-slate-200/80 text-[#64748B]"
                                         }`}>
                                         {tab.count}
                                     </span>
