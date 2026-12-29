@@ -206,12 +206,13 @@ export function DialerProvider({
     setMobileConnected(false);
     setCampaignState(DEFAULT_CAMPAIGN);
     setError(null);
+    clearActiveCall();
     try {
       sessionStorage.removeItem(sessionKey);
     } catch {
       // ignore
     }
-  }, [cleanupSdk, sessionKey]);
+  }, [cleanupSdk, sessionKey, clearActiveCall]);
 
   // When mobile APK disconnects after being connected, reset to disconnected so the toggle returns to OFF
   useEffect(() => {
@@ -302,19 +303,27 @@ export function DialerProvider({
               stopped: false,
               statusText: "Calling...",
             }));
-          } else if (st === "stopped") {
+          } else if (st === "stopped" || st === "completed") {
+            setActiveCall((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: "ended",
+                    statusLabel: st === "stopped" ? (data?.stopReason || "Call Ended") : "Call Ended",
+                    ended: true,
+                  }
+                : null
+            );
+            if (clearCallTimerRef.current) clearTimeout(clearCallTimerRef.current);
+            clearCallTimerRef.current = setTimeout(() => {
+              setActiveCall(null);
+            }, 3000);
+
             setCampaignState((prev) => ({
               ...prev,
               active: false,
-              stopped: true,
-              statusText: data?.stopReason || "Campaign stopped",
-            }));
-          } else if (st === "completed") {
-            setCampaignState((prev) => ({
-              ...prev,
-              active: false,
-              stopped: false,
-              statusText: "Campaign completed",
+              stopped: st === "stopped",
+              statusText: st === "stopped" ? (data?.stopReason || "Campaign stopped") : "Campaign completed",
             }));
           }
         });
@@ -329,21 +338,44 @@ export function DialerProvider({
             "failed",
             "ended",
             "interrupted",
+            "disconnected",
+            "hangup",
+            "rejected",
+            "cancelled",
+            "canceled",
+            "timeout",
+            "unreachable",
+            "dropped",
           ].includes(lower);
-          const isTerminal = [
-            "completed",
-            "no_answer",
-            "busy",
-            "failed",
-            "ended",
-            "interrupted",
-          ].includes(lower);
+          const isTerminal =
+            [
+              "completed",
+              "no_answer",
+              "busy",
+              "failed",
+              "ended",
+              "interrupted",
+              "disconnected",
+              "hangup",
+              "rejected",
+              "cancelled",
+              "canceled",
+              "timeout",
+              "unreachable",
+              "dropped",
+            ].includes(lower) ||
+            Boolean(
+              data?.ended ||
+                data?.endedAt ||
+                (lower === "answered" &&
+                  (typeof data?.duration === "number" || typeof data?.durationSeconds === "number"))
+            );
           const labelMap: Record<string, string> = {
             initiated: "Dialing...",
             queued: "Dialing...",
             dialing: "Dialing...",
             ringing: "Ringing...",
-            answered: "Speaking",
+            answered: isTerminal ? "Call Ended" : "Speaking",
             in_progress: "Speaking",
             "in-progress": "Speaking",
             connected: "Speaking",
@@ -351,12 +383,25 @@ export function DialerProvider({
             active: "Speaking",
             completed: "Call Ended",
             ended: "Call Ended",
+            disconnected: "Call Ended",
+            hangup: "Call Ended",
+            dropped: "Call Ended",
             no_answer: "No Answer",
             busy: "Line Busy",
             failed: "Call Failed",
+            rejected: "Rejected",
+            cancelled: "Cancelled",
+            canceled: "Cancelled",
+            timeout: "No Answer",
+            unreachable: "Unreachable",
             interrupted: "Interrupted",
           };
           const statusLabel = labelMap[lower] || (st ? st : "Calling...");
+
+          if (!isTerminal && clearCallTimerRef.current) {
+            clearTimeout(clearCallTimerRef.current);
+            clearCallTimerRef.current = null;
+          }
 
           setActiveCall((prev) => {
             const next: ActiveCallState = {
@@ -365,7 +410,8 @@ export function DialerProvider({
               status: lower || "calling",
               statusLabel,
               startedAt:
-                lower === "answered" || lower === "in_progress" || lower === "speaking" || lower === "connected"
+                !isTerminal &&
+                (lower === "answered" || lower === "in_progress" || lower === "speaking" || lower === "connected")
                   ? Date.now()
                   : prev?.startedAt || Date.now(),
               ended: isTerminal,
@@ -377,7 +423,7 @@ export function DialerProvider({
             if (clearCallTimerRef.current) clearTimeout(clearCallTimerRef.current);
             clearCallTimerRef.current = setTimeout(() => {
               setActiveCall(null);
-            }, 4000);
+            }, 3000);
           }
 
           setCampaignState((prev) => ({
