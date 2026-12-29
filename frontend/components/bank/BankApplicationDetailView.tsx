@@ -7,6 +7,7 @@ import Link from "next/link";
 import { getToken, adminApi, bankApi } from "@/lib/api";
 import BankDecisionHubPanel from "@/components/bank/BankDecisionHubPanel";
 import DialerCallButton from "@/components/Caller/DialerCallButton";
+import CallRecordingsTab from "@/components/Caller/CallRecordingsTab";
 import {
     ArrowLeft,
     Copy,
@@ -33,7 +34,7 @@ interface BankApplicationDetailViewProps {
     app: any;
     loading?: boolean;
     mode?: "profile" | "review";
-    initialTab?: "personal" | "academic" | "financial" | "documents" | "decisions" | "remarks";
+    initialTab?: "personal" | "academic" | "financial" | "documents" | "decisions" | "remarks" | "call_recordings";
     onBack: () => void;
     onRefresh: () => void;
     onOpenLanModal: () => void;
@@ -57,7 +58,7 @@ export default function BankApplicationDetailView({
     onAddRemark,
 }: BankApplicationDetailViewProps) {
     const defaultTab = initialTab || (mode === "review" ? "remarks" : "personal");
-    const [activeTab, setActiveTab] = useState<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks">(defaultTab);
+    const [activeTab, setActiveTab] = useState<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks" | "call_recordings">(defaultTab);
     const [newRemarkText, setNewRemarkText] = useState("");
     const [submittingRemark, setSubmittingRemark] = useState(false);
     const [copiedLan, setCopiedLan] = useState(false);
@@ -97,9 +98,9 @@ export default function BankApplicationDetailView({
             if (e.metaKey || e.ctrlKey || e.altKey) return;
 
             const hasLan = Boolean(app?.lanNumber);
-            const order: Array<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks"> = hasLan
-                ? ["personal", "academic", "financial", "documents", "decisions", "remarks"]
-                : ["personal", "academic", "financial", "documents", "remarks"];
+            const order: Array<"personal" | "academic" | "financial" | "documents" | "decisions" | "remarks" | "call_recordings"> = hasLan
+                ? ["personal", "academic", "financial", "documents", "decisions", "remarks", "call_recordings"]
+                : ["personal", "academic", "financial", "documents", "remarks", "call_recordings"];
             const num = parseInt(e.key, 10);
             if (num >= 1 && num <= order.length && order[num - 1]) {
                 setActiveTab(order[num - 1]);
@@ -1007,6 +1008,7 @@ export default function BankApplicationDetailView({
                         { id: "documents", label: "Documents", count: uploadedDocs.length, icon: "folder_open" },
                         ...(app.lanNumber ? [{ id: "decisions", label: "Decision Hub", icon: "gavel" }] : []),
                         { id: "remarks", label: "Audit & Notes", count: remarks.length, icon: "chat" },
+                        { id: "call_recordings", label: "Call Recordings", icon: "record_voice_over" },
                     ].map((tab: any) => {
                         const isActive = activeTab === tab.id;
                         return (
@@ -2243,6 +2245,14 @@ export default function BankApplicationDetailView({
                             </form>
                         </div>
                     </div>
+                )}
+
+                {activeTab === "call_recordings" && (
+                    <CallRecordingsTab
+                        phoneNumber={app.phone || app.mobile || app.user?.phoneNumber}
+                        leadId={app.userId || app.user?.id}
+                        studentName={studentFullName}
+                    />
                 )}
             </div>
             </div>

@@ -105,6 +105,8 @@ function DossierLayoutInner({ children }: { children: React.ReactNode }) {
         activeTab = "follow-ups";
     } else if (pathname.endsWith("/notes")) {
         activeTab = "notes";
+    } else if (pathname.endsWith("/call-recordings")) {
+        activeTab = "call-recordings";
     }
 
     if (loading) {
@@ -178,7 +180,8 @@ function DossierLayoutInner({ children }: { children: React.ReactNode }) {
         { id: "credit-report", label: "Credit Analysis Report", path: `/staff/users/${userId}/credit-report` },
         { id: "applications", label: "Bank Applications", path: `/staff/users/${userId}/applications`, badge: activeBankAppsCount > 0 ? activeBankAppsCount : undefined },
         { id: "follow-ups", label: "Follow-Ups", path: `/staff/users/${userId}/follow-ups` },
-        { id: "notes", label: "Internal Notes", path: `/staff/users/${userId}/notes` }
+        { id: "notes", label: "Internal Notes", path: `/staff/users/${userId}/notes` },
+        { id: "call-recordings", label: "Call Recordings", path: `/staff/users/${userId}/call-recordings` }
     ];
 
     return (

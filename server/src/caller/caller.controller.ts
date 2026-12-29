@@ -146,6 +146,21 @@ export class CallerController {
       limit: limit ? Number(limit) : undefined,
     });
   }
+
+  @Get('dialer/recordings')
+  async getDialerRecordings(
+    @Query('phoneNumber') phoneNumber?: string,
+    @Query('leadId') leadId?: string,
+    @Query('callerEmail') callerEmail?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.dialerService.getCallRecordings({
+      phoneNumber,
+      leadId,
+      callerEmail,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
 }
 
 @Controller('caller/dialer')
@@ -248,6 +263,22 @@ export class UniversalDialerController {
     @Query('limit') limit?: string,
   ) {
     return this.dialerService.getCallLogs({
+      phoneNumber,
+      leadId,
+      callerEmail,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Get('recordings')
+  @UseGuards(StaffGuard)
+  async recordings(
+    @Query('phoneNumber') phoneNumber?: string,
+    @Query('leadId') leadId?: string,
+    @Query('callerEmail') callerEmail?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.dialerService.getCallRecordings({
       phoneNumber,
       leadId,
       callerEmail,

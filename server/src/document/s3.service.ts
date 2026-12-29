@@ -4,6 +4,7 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -157,5 +158,34 @@ export class S3Service {
   buildKey(userId: string, docType: string, originalname: string): string {
     const sanitizedName = originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
     return `documents/${userId}/${docType}/${Date.now()}-${sanitizedName}`;
+  }
+
+  /**
+   * List objects in S3 matching an optional key prefix.
+   */
+  async listObjects(
+    prefix = '',
+    maxKeys = 200,
+  ): Promise<Array<{ key: string; size?: number; lastModified?: string }>> {
+    if (!this.bucket) return [];
+    try {
+      const res = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix || undefined,
+          MaxKeys: Math.min(Math.max(maxKeys, 1), 1000),
+        }),
+      );
+      return (res.Contents || [])
+        .filter((obj) => Boolean(obj.Key))
+        .map((obj) => ({
+          key: String(obj.Key),
+          size: obj.Size,
+          lastModified: obj.LastModified ? obj.LastModified.toISOString() : undefined,
+        }));
+    } catch (err: any) {
+      this.logger.warn(`[S3Service] listObjects("${prefix}") failed: ${err?.message || err}`);
+      return [];
+    }
   }
 }

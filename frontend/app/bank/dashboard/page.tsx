@@ -109,6 +109,7 @@ export default function BankDashboard() {
     const [stats, setStats] = useState<any>(null);
     const [portfolio, setPortfolio] = useState<any>(null);
     const [applications, setApplications] = useState<any[]>([]);
+    const [pulseMode, setPulseMode] = useState<'Real-time' | 'Quarterly'>('Real-time');
     const [activeTab, setActiveTab] = useState<"urgent" | "new" | "queries" | "disbursements" | "pending">("urgent");
     const [loading, setLoading] = useState(true);
     const [mounted, setMounted] = useState(false);
@@ -362,19 +363,74 @@ export default function BankDashboard() {
         };
     }, [stats]);
 
+    const quarterlyDisbursement = useMemo(() => {
+        const now = new Date();
+        const buckets: Array<{ key: string; label: string; amountCr: number }> = [];
+        const currentQ = Math.floor(now.getMonth() / 3);
+        const currentYear = now.getFullYear();
+
+        for (let i = 3; i >= 0; i--) {
+            let q = currentQ - i;
+            let y = currentYear;
+            while (q < 0) {
+                q += 4;
+                y -= 1;
+            }
+            buckets.push({
+                key: `${y}-Q${q + 1}`,
+                label: `Q${q + 1} ${y}`,
+                amountCr: 0,
+            });
+        }
+
+        disbursementQueue.forEach((app: any) => {
+            const rawDate = app.disbursedAt || app.sanctionedAt || app.approvedAt || app.updatedAt || app.createdAt;
+            if (!rawDate) return;
+            const d = new Date(rawDate);
+            if (isNaN(d.getTime())) return;
+            const key = `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`;
+            const target = buckets.find((b) => b.key === key);
+            if (target) {
+                const amt = Number(app.disbursedAmount || app.sanctionAmount || app.amount || 0);
+                target.amountCr += amt / 10000000;
+            }
+        });
+
+        const totalFromApps = buckets.reduce((s, b) => s + b.amountCr, 0);
+        if (totalFromApps === 0 && Array.isArray(portfolio?.disbursementTrend)) {
+            portfolio.disbursementTrend.forEach((t: any, idx: number) => {
+                const bIdx = Math.min(3, Math.floor((idx / Math.max(1, portfolio.disbursementTrend.length)) * 4));
+                buckets[bIdx].amountCr += Number(t.amount || 0);
+            });
+        }
+
+        return buckets.map((b) => ({
+            label: b.label,
+            amount: Number(b.amountCr.toFixed(2)),
+        }));
+    }, [disbursementQueue, portfolio]);
+
     const disbursementTrendRange = useMemo(() => {
+        if (pulseMode === 'Quarterly') {
+            return `${quarterlyDisbursement[0]?.label} to ${quarterlyDisbursement[quarterlyDisbursement.length - 1]?.label}`;
+        }
         const labels = portfolio?.disbursementTrend?.length
             ? portfolio.disbursementTrend.map((t: any) => t.month)
             : ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         return `${labels[0]} to ${labels[labels.length - 1]}`;
-    }, [portfolio]);
+    }, [portfolio, pulseMode, quarterlyDisbursement]);
 
     const disbursementData = useMemo(() => {
+        const isQuarterly = pulseMode === 'Quarterly';
         const hasData = portfolio?.disbursementTrend?.some((t: any) => t.amount > 0);
-        const chartDataValues = hasData
+        const chartDataValues = isQuarterly
+            ? quarterlyDisbursement.map((q) => q.amount)
+            : hasData
             ? portfolio.disbursementTrend.map((t: any) => t.amount)
             : [0, 0, 0, 0, 0, 0];
-        const chartLabels = portfolio?.disbursementTrend?.length
+        const chartLabels = isQuarterly
+            ? quarterlyDisbursement.map((q) => q.label)
+            : portfolio?.disbursementTrend?.length
             ? portfolio.disbursementTrend.map((t: any) => t.month)
             : ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -406,7 +462,7 @@ export default function BankDashboard() {
                 borderWidth: 2.5,
             }]
         };
-    }, [portfolio]);
+    }, [portfolio, pulseMode, quarterlyDisbursement]);
 
     const statusColors: Record<string, string> = {
         pending: "bg-amber-50 text-amber-600 border-amber-100 shadow-[0_0_8px_rgba(245,158,11,0.1)]",
@@ -571,13 +627,20 @@ export default function BankDashboard() {
                                 <span className="material-symbols-outlined text-lg">monitoring</span>
                             </div>
                             <div>
-                                <h3 className="text-base font-semibold text-[#0F172A] tracking-tight">Disbursement Pulse</h3>
-                                <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">Capital flow — {disbursementTrendRange}</p>
+                                <h3 className="text-base font-semibold text-[#0F172A] tracking-tight">Disbursement Capital Flow</h3>
+                                <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+                                    {pulseMode === 'Quarterly' ? 'Quarterly Summary' : 'Monthly Trend'} — {disbursementTrendRange}
+                                </p>
                             </div>
                         </div>
                         <div className="flex gap-1 p-1 bg-slate-100 rounded-lg border border-[#E2E8F0]">
-                            {['Real-time', 'Quarterly'].map((mode) => (
-                                <button key={mode} className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${mode === 'Real-time' ? 'bg-[#9D1D27] text-white shadow-2xs' : 'text-[#64748B] hover:text-[#0F172A]'}`}>
+                            {(['Real-time', 'Quarterly'] as const).map((mode) => (
+                                <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() => setPulseMode(mode)}
+                                    className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${pulseMode === mode ? 'bg-[#9D1D27] text-white shadow-2xs' : 'text-[#64748B] hover:text-[#0F172A]'}`}
+                                >
                                     {mode}
                                 </button>
                             ))}

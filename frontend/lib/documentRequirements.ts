@@ -44,7 +44,6 @@ export function getStudentDocumentRequirements(student: any = {}): DocumentRequi
     requirement("Passport (Front & Back)", "passport", true, "identity"),
     requirement("Aadhaar Card", "national_id", true, "identity"),
     requirement("PAN Card", "pan", true, "identity"),
-    requirement("Admission / Offer Letter", "admission_letter", true, "academic"),
     requirement("10th Marksheet", "marksheet_10", true, "academic"),
     requirement("12th / Diploma Marksheet", "marksheet_12", highestLevel !== "Grade 10", "academic"),
     requirement("Degree Certificate / CMM", "degree_certificate", true, "academic"),

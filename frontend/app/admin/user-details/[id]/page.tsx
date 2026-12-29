@@ -8,6 +8,7 @@ import { adminApi, documentApi, referenceApi, mailApi, staffProfileApi } from "@
 import { format } from "date-fns";
 import { formatIST, parseUTCDate } from "@/lib/utils";
 import DialerCallButton from "@/components/Caller/DialerCallButton";
+import CallRecordingsTab from "@/components/Caller/CallRecordingsTab";
 
 function parseActivityDescription(ev: any): { summary: string; chips: { label: string; value: string }[] } {
     const desc = (ev?.description || "").trim();
@@ -116,7 +117,7 @@ export default function AdminUserDetailPage() {
     const [userData, setUserData] = useState<any>(null);
     const [userApplications, setUserApplications] = useState<any[]>([]);
     const [userDocuments, setUserDocuments] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<"activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch" | "leave_requests">(requestedTab || "activity");
+    const [activeTab, setActiveTab] = useState<"activity" | "profile" | "applications" | "documents" | "bank_compare" | "branch" | "leave_requests" | "call_recordings">(requestedTab || "activity");
     const [selectedApplication, setSelectedApplication] = useState<any>(null);
     const [activityData, setActivityData] = useState<any>(null);
     const [activityLoading, setActivityLoading] = useState(false);
@@ -927,11 +928,13 @@ export default function AdminUserDetailPage() {
         { id: "leave_requests", label: "Leave & Resignations", icon: "event_available", count: (activityData?.sections?.hrRequests || []).length },
         { id: "applications", label: "Assigned Applications", icon: "assignment_ind", count: userApplications.length },
         { id: "branch", label: "Branch & Station", icon: "apartment" },
+        { id: "call_recordings", label: "Call Recordings", icon: "record_voice_over" },
     ] : [
         ...(!isBankUser ? [{ id: "activity", label: "Account Activity", icon: "history", count: activityData?.counts?.timeline }] : []),
         { id: "profile", label: "Profile Information", icon: "badge" },
         { id: "applications", label: "Applications", icon: "description", count: userApplications.length },
         { id: "documents", label: "Documents", icon: "folder", count: userDocuments.length },
+        { id: "call_recordings", label: "Call Recordings", icon: "record_voice_over" },
         ...(isBankUser ? [{ id: "bank_compare", label: "Bank Profile & Compare", icon: "account_balance" }] : []),
     ];
 
@@ -4001,6 +4004,15 @@ export default function AdminUserDetailPage() {
                             </div>
                         </div>
                     </div>
+                )}
+
+                {activeTab === "call_recordings" && (
+                    <CallRecordingsTab
+                        phoneNumber={userData.phoneNumber || userData.mobile}
+                        leadId={!isStaffUser ? userData.id : undefined}
+                        callerEmail={isStaffUser ? userData.email : undefined}
+                        studentName={[userData.firstName, userData.lastName].filter(Boolean).join(" ") || userData.email}
+                    />
                 )}
             </div>
 

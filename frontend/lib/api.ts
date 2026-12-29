@@ -2736,6 +2736,8 @@ export const callerApi = {
         }),
     getDialerLogs: (params?: { phoneNumber?: string; leadId?: string; callerEmail?: string; limit?: number }) =>
         apiFetch(HttpApiPaths.caller.dialerLogs(params)),
+    getDialerRecordings: (params?: { phoneNumber?: string; leadId?: string; callerEmail?: string; limit?: number }) =>
+        apiFetch(HttpApiPaths.caller.dialerRecordings(params)),
 };
 
 /** Shared REST path builders + staff-dashboard catalog (single source for URLs). */

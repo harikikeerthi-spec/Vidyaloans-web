@@ -979,7 +979,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                         const csrfRes = await fetch('/api/csrf-token');
                         const csrfData = await csrfRes.json();
                         if (csrfData?.csrfToken) headers['X-CSRF-Token'] = csrfData.csrfToken;
-                    } catch {}
+                    } catch { }
                     const res = await fetch('/api/chat/send', {
                         method: 'POST',
                         headers,
@@ -1031,7 +1031,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                 const csrfRes = await fetch('/api/csrf-token');
                 const csrfData = await csrfRes.json();
                 if (csrfData?.csrfToken) headers['X-CSRF-Token'] = csrfData.csrfToken;
-            } catch {}
+            } catch { }
 
             const res = await fetch(HttpApiPaths.chat.staffStart(), {
                 method: 'POST',
@@ -1096,7 +1096,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                 const csrfRes = await fetch('/api/csrf-token');
                 const csrfData = await csrfRes.json();
                 if (csrfData?.csrfToken) headers['X-CSRF-Token'] = csrfData.csrfToken;
-            } catch {}
+            } catch { }
 
             const res = await fetch(HttpApiPaths.chat.bankStart(), {
                 method: 'POST',
@@ -1480,11 +1480,10 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                 <button
                                     type="button"
                                     onClick={() => setStaffScopeFilter('my')}
-                                    className={`flex-1 py-1 px-2.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-                                        staffScopeFilter === 'my'
+                                    className={`flex-1 py-1 px-2.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${staffScopeFilter === 'my'
                                             ? 'bg-white text-indigo-700 shadow-xs font-semibold'
                                             : 'text-slate-600 hover:text-indigo-600 hover:bg-white/50'
-                                    }`}
+                                        }`}
                                 >
                                     <span className="material-symbols-outlined text-[14px]">person</span>
                                     My Assigned
@@ -1492,11 +1491,10 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                 <button
                                     type="button"
                                     onClick={() => setStaffScopeFilter('all')}
-                                    className={`flex-1 py-1 px-2.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-                                        staffScopeFilter === 'all'
+                                    className={`flex-1 py-1 px-2.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${staffScopeFilter === 'all'
                                             ? 'bg-white text-indigo-700 shadow-xs font-semibold'
                                             : 'text-slate-600 hover:text-indigo-600 hover:bg-white/50'
-                                    }`}
+                                        }`}
                                 >
                                     <span className="material-symbols-outlined text-[14px]">group</span>
                                     All Inquiries
@@ -1553,6 +1551,33 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                     const unreadCountVal = conv.unreadCount || 0;
                                     const isUnread = unreadCountVal > 0;
                                     const displayName = getConversationDisplayName(conv);
+                                    const meta = conv.metadata || {};
+                                    const studentName = meta.studentName || meta.applicantName || (conv.customerName && !conv.customerName.startsWith('BNK_') && !conv.customerName.startsWith('STF_') ? conv.customerName : '');
+                                    const appNum = meta.applicationNumber || (meta.applicationId ? meta.applicationId.slice(0, 8) : '');
+                                    const staffName = meta.assignedStaffName || meta.staffName || '';
+                                    const bankerName = meta.bankerName || '';
+                                    const bankName = meta.bank || meta.bankName || '';
+
+                                    const sidebarTitle =
+                                        role === 'bank'
+                                            ? (staffName || 'VidyaLoans Staff')
+                                            : isBank && role === 'staff'
+                                                ? (bankerName ? (bankName ? `${bankerName} (${bankName})` : bankerName) : (bankName || displayName))
+                                                : (studentName || displayName);
+
+                                    const sidebarSubtitle =
+                                        studentName && appNum
+                                            ? `${studentName} :- ${appNum}`
+                                            : studentName
+                                                ? studentName
+                                                : appNum
+                                                    ? `App #${appNum}`
+                                                    : isBank
+                                                        ? (bankName ? `${bankName} Channel` : 'Bank Channel')
+                                                        : 'Active Session';
+
+                                    const avatarChar = (sidebarTitle || displayName || 'C').charAt(0).toUpperCase();
+
                                     return (
                                         <div
                                             key={conv.id}
@@ -1567,22 +1592,22 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                                             ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                                             : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
                                                         }`}>
-                                                        {role === 'bank' && conv.metadata?.applicationId
-                                                            ? 'A'
+                                                        {role === 'bank'
+                                                            ? avatarChar
                                                             : (isBank
                                                                 ? <span className="material-symbols-outlined text-[15px]">account_balance</span>
-                                                                : displayName.charAt(0).toUpperCase()
+                                                                : avatarChar
                                                             )
                                                         }
                                                     </div>
                                                     <div className="min-w-0">
                                                         <span className={`text-[13px] leading-snug tracking-[-0.01em] truncate block ${isUnread ? 'font-semibold text-slate-900' : 'font-medium text-slate-700'}`}>
-                                                            {displayName}
+                                                            {sidebarTitle}
                                                         </span>
-                                                        <div className="flex items-center gap-1 mt-0.5">
-                                                            <span className={`w-1.5 h-1.5 rounded-full ${isBank ? 'bg-amber-500' : 'bg-emerald-500'}`}></span>
-                                                            <span className="text-[11px] font-normal text-slate-400 block truncate">
-                                                                {isBank ? (conv.metadata?.bank ? `${conv.metadata.bank} Channel` : 'Bank Channel') : 'Active Session'}
+                                                        <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isBank ? 'bg-amber-500' : 'bg-emerald-500'}`}></span>
+                                                            <span className="text-[11px] font-medium text-slate-500 block truncate">
+                                                                {sidebarSubtitle}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -1623,22 +1648,16 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                                     )}
 
                                                     {role === 'staff' && conv.metadata?.assignedStaffId && (
-                                                        <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded shrink-0 ${
-                                                            (conv.metadata.assignedStaffId === user?.id || conv.metadata.assignedStaffId === (user as any)?.uid)
+                                                        <span className={`px-1.5 py-0.5 text-[10px] font-medium rounded shrink-0 ${(conv.metadata.assignedStaffId === user?.id || conv.metadata.assignedStaffId === (user as any)?.uid)
                                                                 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                                                                 : 'bg-slate-100 text-slate-500 border border-slate-200'
-                                                        }`}>
+                                                            }`}>
                                                             {(conv.metadata.assignedStaffId === user?.id || conv.metadata.assignedStaffId === (user as any)?.uid)
                                                                 ? 'Mine'
                                                                 : (conv.metadata.assignedStaffName?.split(' ')[0] || 'Staff')}
                                                         </span>
                                                     )}
 
-                                                    {conv.metadata?.applicationNumber && (
-                                                        <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-mono font-medium rounded border border-slate-200 whitespace-nowrap shrink-0">
-                                                            #{conv.metadata.applicationNumber}
-                                                        </span>
-                                                    )}
                                                 </div>
                                             </div>
 
@@ -1704,11 +1723,10 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                 <div className="px-5 py-2.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 min-h-[58px] relative">
                                     <div className="flex items-center gap-3 min-w-0">
                                         <div className="relative shrink-0">
-                                            <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-semibold text-sm ${
-                                                activeConv?.metadata?.type === 'bank' || activeConv?.customerPhone?.startsWith('BNK_')
+                                            <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-semibold text-sm ${activeConv?.metadata?.type === 'bank' || activeConv?.customerPhone?.startsWith('BNK_')
                                                     ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                                     : 'bg-indigo-600 text-white shadow-xs'
-                                            }`}>
+                                                }`}>
                                                 {activeConv?.metadata?.type === 'bank' || activeConv?.customerPhone?.startsWith('BNK_') ? (
                                                     <span className="material-symbols-outlined text-[17px]">account_balance</span>
                                                 ) : displayName ? displayName.substring(0, 1).toUpperCase() : 'C'}
@@ -1729,8 +1747,8 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                                     role === 'bank'
                                                         ? (staffName || 'VidyaLoans Staff')
                                                         : isBankChannel && role === 'staff'
-                                                        ? (bankerName ? (bankName ? `${bankerName} (${bankName})` : bankerName) : (bankName || displayName))
-                                                        : displayName;
+                                                            ? (bankerName ? (bankName ? `${bankerName} (${bankName})` : bankerName) : (bankName || displayName))
+                                                            : displayName;
 
                                                 return (
                                                     <>
@@ -1800,7 +1818,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                             </a>
                                         )}
 
-                                        <button
+                                        {/* <button
                                             onClick={openStudentDocuments}
                                             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 shadow-none cursor-pointer ${showDocPanel
                                                 ? 'bg-indigo-600 text-white border border-indigo-600'
@@ -1814,7 +1832,7 @@ export default function ChatInterface({ role, initialUser, initialBank, initialC
                                                     {studentDocs.length}
                                                 </span>
                                             )}
-                                        </button>
+                                        </button> */}
 
                                         {/* Options Menu Button (Three Dots) */}
                                         <button

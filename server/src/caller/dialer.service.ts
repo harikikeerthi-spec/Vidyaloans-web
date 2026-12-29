@@ -2,12 +2,14 @@ import {
   Injectable,
   BadRequestException,
   UnauthorizedException,
+  Optional,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { S3Service } from '../document/s3.service';
 
 export interface DialerCallLog {
   id: string;
@@ -62,7 +64,10 @@ export interface CreatePairingInput {
 export class DialerService {
   private readonly logger = new Logger(DialerService.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly s3Service?: S3Service,
+  ) {}
 
   private get baseUrl(): string {
     const url =
@@ -459,6 +464,122 @@ export class DialerService {
       mockMode: this.isMockMode,
       remoteError,
       calls: filtered.slice(0, limit),
+    };
+  }
+
+  async getCallRecordings(filters?: {
+    phoneNumber?: string;
+    leadId?: string;
+    callerEmail?: string;
+    limit?: number;
+  }) {
+    const logsResult = await this.getCallLogs(filters);
+    const phoneDigits = (filters?.phoneNumber || '').replace(/\D/g, '').slice(-10);
+    const leadIdFilter = (filters?.leadId || '').trim();
+    const audioExtRegex = /\.(mp3|wav|m4a|aac|ogg|webm|amr|3gp)(\?|$)/i;
+
+    let s3Objects: Array<{ key: string; size?: number; lastModified?: string }> = [];
+    if (this.s3Service) {
+      const prefixes = ['recordings/', 'call-recordings/', 'calls/'];
+      const lists = await Promise.all(prefixes.map((p) => this.s3Service!.listObjects(p, 200)));
+      const mergedMap = new Map<string, { key: string; size?: number; lastModified?: string }>();
+      lists.flat().forEach((o) => mergedMap.set(o.key, o));
+      if (mergedMap.size === 0) {
+        const rootAudio = await this.s3Service.listObjects('', 200);
+        rootAudio
+          .filter((o) => audioExtRegex.test(o.key))
+          .forEach((o) => mergedMap.set(o.key, o));
+      }
+      s3Objects = Array.from(mergedMap.values()).filter((o) => audioExtRegex.test(o.key));
+    }
+
+    const extractS3Key = (url?: string): string | null => {
+      if (!url) return null;
+      if (!/^https?:\/\//i.test(url)) return url.replace(/^\/+/, '');
+      const match = url.match(/amazonaws\.com\/([^?]+)/i);
+      return match ? decodeURIComponent(match[1]) : null;
+    };
+
+    const usedS3Keys = new Set<string>();
+    const enrichedCalls = await Promise.all(
+      logsResult.calls.map(async (call) => {
+        let recordingUrl = call.recordingUrl;
+        let s3Key = extractS3Key(recordingUrl);
+
+        if (!s3Key && s3Objects.length > 0) {
+          const callDigits = (call.phoneNumber || '').replace(/\D/g, '').slice(-10);
+          const matched = s3Objects.find((o) => {
+            const k = o.key.toLowerCase();
+            if (call.externalCallId && k.includes(call.externalCallId.toLowerCase())) return true;
+            if (callDigits && k.includes(callDigits)) return true;
+            if (call.leadId && k.includes(call.leadId.toLowerCase())) return true;
+            return false;
+          });
+          if (matched) {
+            s3Key = matched.key;
+          }
+        }
+
+        if (s3Key && this.s3Service) {
+          usedS3Keys.add(s3Key);
+          try {
+            recordingUrl = await this.s3Service.getPresignedUrl(s3Key, 3600);
+          } catch {
+            // keep original recordingUrl
+          }
+        }
+
+        return {
+          ...call,
+          s3Key: s3Key || undefined,
+          recordingUrl: recordingUrl || undefined,
+        };
+      }),
+    );
+
+    // Include standalone S3 recordings matching this user's phone/leadId
+    const matchingS3 = s3Objects.filter((o) => {
+      if (usedS3Keys.has(o.key)) return false;
+      const k = o.key.toLowerCase();
+      if (phoneDigits && k.includes(phoneDigits)) return true;
+      if (leadIdFilter && k.includes(leadIdFilter.toLowerCase())) return true;
+      return !phoneDigits && !leadIdFilter;
+    });
+
+    const s3OnlyEntries = await Promise.all(
+      matchingS3.map(async (o) => {
+        let url: string | undefined;
+        if (this.s3Service) {
+          try {
+            url = await this.s3Service.getPresignedUrl(o.key, 3600);
+          } catch {
+            url = undefined;
+          }
+        }
+        return {
+          id: `s3-${o.key}`,
+          phoneNumber: filters?.phoneNumber || '—',
+          leadId: filters?.leadId,
+          status: 'recorded',
+          mode: 'live' as const,
+          startedAt: o.lastModified || new Date().toISOString(),
+          s3Key: o.key,
+          fileSizeBytes: o.size,
+          recordingUrl: url,
+        };
+      }),
+    );
+
+    const combined = [...enrichedCalls, ...s3OnlyEntries].sort(
+      (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
+    );
+
+    const limit = Math.min(Math.max(Number(filters?.limit) || 50, 1), 200);
+    return {
+      ...logsResult,
+      s3Configured: Boolean(process.env.AWS_S3_BUCKET_NAME),
+      recordingsCount: combined.filter((c) => Boolean(c.recordingUrl)).length,
+      calls: combined.slice(0, limit),
     };
   }
 

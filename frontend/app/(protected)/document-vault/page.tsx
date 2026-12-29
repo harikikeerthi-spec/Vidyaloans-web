@@ -1503,13 +1503,20 @@ export default function DocumentVaultPage() {
             !req.type.startsWith('coapplicant_') &&
             !req.type.startsWith('father_') &&
             !req.type.startsWith('mother_') &&
-            !req.type.startsWith('parent_')
+            !req.type.startsWith('parent_') &&
+            req.type !== 'admission_letter'
         ).map(req => ({
             type: req.type,
             label: req.label,
             required: req.required !== false,
             icon: getDocIcon(req.type)
         })),
+        {
+            type: "admission_letter",
+            label: "Offer Letter (If Present)",
+            required: false,
+            icon: getDocIcon("admission_letter"),
+        },
         ...docs.filter(doc => doc?.docType && (doc.docType.startsWith('student_other_') || doc.docType.startsWith('other_student_')) && !allRequiredDocs.some(req => req.type === doc.docType))
             .map(doc => ({
                 type: doc.docType,
@@ -1558,6 +1565,7 @@ export default function DocumentVaultPage() {
         .filter((doc) =>
             doc?.docType &&
             !allRequiredDocs.some((req) => isDocTypeMatchingRequirement(doc.docType, req.type, doc.docName || doc.verificationMetadata?.docName)) &&
+            !isDocTypeMatchingRequirement(doc.docType, "admission_letter", doc.docName || doc.verificationMetadata?.docName) &&
             !doc.docType.startsWith('student_other_') && !doc.docType.startsWith('other_student_') &&
             !doc.docType.startsWith('coapplicant_other_') && !doc.docType.startsWith('other_coapplicant_') &&
             !doc.docType.startsWith('parent_other_') && !doc.docType.startsWith('other_parent_')

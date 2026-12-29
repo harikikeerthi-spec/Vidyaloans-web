@@ -291,6 +291,8 @@ export const HttpApiPaths = {
         dialerCall: () => `${HTTP_API_PREFIX}/dialer/call`,
         dialerLogs: (params?: { phoneNumber?: string; leadId?: string; callerEmail?: string; limit?: number }) =>
             `${HTTP_API_PREFIX}/dialer/logs${httpApiQuery(params || {})}`,
+        dialerRecordings: (params?: { phoneNumber?: string; leadId?: string; callerEmail?: string; limit?: number }) =>
+            `${HTTP_API_PREFIX}/dialer/recordings${httpApiQuery(params || {})}`,
     },
 
     support: {

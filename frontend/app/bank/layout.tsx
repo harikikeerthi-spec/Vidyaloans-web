@@ -278,7 +278,7 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
         {
             category: "Collaboration & Operations",
             items: [
-                { icon: "forum", label: "Secure Chat Stream", path: "/bank/chat", badge: chatCount },
+                { icon: "forum", label: "Support Chat", path: "/bank/chat", badge: chatCount },
                 { icon: "confirmation_number", label: "Support Tickets", path: "/bank/support-tickets" },
                 { icon: "receipt_long", label: "Processing Fees", path: "/bank/fees" },
             ]
@@ -424,116 +424,116 @@ export default function BankLayout({ children }: { children: React.ReactNode }) 
 
             {/* Main Content */}
             <DialerProvider dashboardType="Bank">
-            <main
-                id="main-content"
-                tabIndex={-1}
-                className="flex-1 min-h-screen relative transition-all duration-300 flex flex-col focus:outline-none"
-                style={{ paddingLeft: contentShiftWidth }}
-            >
-                {/* Persistent Top Header (F16 Notification Center & F30 Global Search) */}
-                <header
-                    className="h-[72px] bg-white border-b border-slate-200/80 px-8 flex items-center justify-between sticky top-0 z-30 flex-shrink-0 shadow-sm"
+                <main
+                    id="main-content"
+                    tabIndex={-1}
+                    className="flex-1 min-h-screen relative transition-all duration-300 flex flex-col focus:outline-none"
+                    style={{ paddingLeft: contentShiftWidth }}
                 >
-                    {/* F30 Global Search Bar */}
-                    <div className="relative flex-1 max-w-xl mr-4">
-                        <input
-                            type="text"
-                            placeholder="Global Search: Student name, LAN, university..."
-                            value={globalSearch}
-                            onChange={(e) => {
-                                setGlobalSearch(e.target.value);
-                                setShowSearchPop(true);
-                            }}
-                            onFocus={() => setShowSearchPop(true)}
-                            className="w-full pl-9 pr-4 py-2 bg-[#F1F5F9] border-0 rounded-full text-xs font-semibold focus:outline-none focus:bg-white focus:ring-4 focus:ring-blue-500/15 focus:border-[#3B82F6] transition-all text-slate-800 placeholder-slate-400"
-                        />
-                        <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-base">search</span>
+                    {/* Persistent Top Header (F16 Notification Center & F30 Global Search) */}
+                    <header
+                        className="h-[72px] bg-white border-b border-slate-200/80 px-8 flex items-center justify-between sticky top-0 z-30 flex-shrink-0 shadow-sm"
+                    >
+                        {/* F30 Global Search Bar */}
+                        <div className="relative flex-1 max-w-xl mr-4">
+                            <input
+                                type="text"
+                                placeholder="Global Search: Student name, LAN, university..."
+                                value={globalSearch}
+                                onChange={(e) => {
+                                    setGlobalSearch(e.target.value);
+                                    setShowSearchPop(true);
+                                }}
+                                onFocus={() => setShowSearchPop(true)}
+                                className="w-full pl-9 pr-4 py-2 bg-[#F1F5F9] border-0 rounded-full text-xs font-semibold focus:outline-none focus:bg-white focus:ring-4 focus:ring-blue-500/15 focus:border-[#3B82F6] transition-all text-slate-800 placeholder-slate-400"
+                            />
+                            <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-base">search</span>
 
-                        {/* Search Results Popover */}
-                        <AnimatePresence>
-                            {showSearchPop && globalSearch.trim() && (
-                                <>
-                                    <div className="fixed inset-0 z-40" onClick={() => setShowSearchPop(false)} />
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 10 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        exit={{ opacity: 0, y: 10 }}
-                                        className="absolute top-12 left-0 right-0 z-50 bg-white border border-purple-50 rounded-2xl shadow-xl p-4 max-h-80 overflow-y-auto space-y-2.5"
-                                    >
-                                        <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-1.5">
-                                            Search Results ({searchResults.length})
-                                        </p>
-                                        {searchResults.length === 0 ? (
-                                            <p className="text-[10px] text-gray-400 py-2 text-center">No concurrent application records match.</p>
-                                        ) : (
-                                            searchResults.map(res => (
-                                                <div
-                                                    key={res.id}
-                                                    onClick={() => {
-                                                        setShowSearchPop(false);
-                                                        setGlobalSearch("");
-                                                        router.push(`/bank/applications?id=${res.id}`);
-                                                    }}
-                                                    className="flex justify-between items-center p-2.5 rounded-xl hover:bg-purple-50/50 cursor-pointer border border-transparent hover:border-purple-100 transition-all"
-                                                >
-                                                    <div className="min-w-0 flex-1">
-                                                        <span className="text-[11.5px] font-black text-gray-800 block uppercase truncate">
-                                                            {highlightMatch(`${res.firstName || ""} ${res.lastName || ""}`, globalSearch)}
-                                                        </span>
-                                                        <span className="text-[9px] text-gray-400 font-bold block mt-0.5 truncate">
-                                                            {highlightMatch(res.universityName || "Global University", globalSearch)}
-                                                        </span>
+                            {/* Search Results Popover */}
+                            <AnimatePresence>
+                                {showSearchPop && globalSearch.trim() && (
+                                    <>
+                                        <div className="fixed inset-0 z-40" onClick={() => setShowSearchPop(false)} />
+                                        <motion.div
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            exit={{ opacity: 0, y: 10 }}
+                                            className="absolute top-12 left-0 right-0 z-50 bg-white border border-purple-50 rounded-2xl shadow-xl p-4 max-h-80 overflow-y-auto space-y-2.5"
+                                        >
+                                            <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 pb-1.5">
+                                                Search Results ({searchResults.length})
+                                            </p>
+                                            {searchResults.length === 0 ? (
+                                                <p className="text-[10px] text-gray-400 py-2 text-center">No concurrent application records match.</p>
+                                            ) : (
+                                                searchResults.map(res => (
+                                                    <div
+                                                        key={res.id}
+                                                        onClick={() => {
+                                                            setShowSearchPop(false);
+                                                            setGlobalSearch("");
+                                                            router.push(`/bank/applications?id=${res.id}`);
+                                                        }}
+                                                        className="flex justify-between items-center p-2.5 rounded-xl hover:bg-purple-50/50 cursor-pointer border border-transparent hover:border-purple-100 transition-all"
+                                                    >
+                                                        <div className="min-w-0 flex-1">
+                                                            <span className="text-[11.5px] font-black text-gray-800 block uppercase truncate">
+                                                                {highlightMatch(`${res.firstName || ""} ${res.lastName || ""}`, globalSearch)}
+                                                            </span>
+                                                            <span className="text-[9px] text-gray-400 font-bold block mt-0.5 truncate">
+                                                                {highlightMatch(res.universityName || "Global University", globalSearch)}
+                                                            </span>
+                                                        </div>
+                                                        <div className="text-right shrink-0 ml-4">
+                                                            <span className="text-[10px] font-black text-[#6605c7] block font-mono">
+                                                                ₹{res.amount?.toLocaleString()}
+                                                            </span>
+                                                            <span className="text-[8px] font-bold text-gray-400 uppercase font-mono block mt-0.5">
+                                                                {highlightMatch(res.lanNumber || res.applicationNumber || "", globalSearch)}
+                                                            </span>
+                                                        </div>
                                                     </div>
-                                                    <div className="text-right shrink-0 ml-4">
-                                                        <span className="text-[10px] font-black text-[#6605c7] block font-mono">
-                                                            ₹{res.amount?.toLocaleString()}
-                                                        </span>
-                                                        <span className="text-[8px] font-bold text-gray-400 uppercase font-mono block mt-0.5">
-                                                            {highlightMatch(res.lanNumber || res.applicationNumber || "", globalSearch)}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            ))
-                                        )}
-                                    </motion.div>
-                                </>
-                            )}
-                        </AnimatePresence>
-                    </div>
+                                                ))
+                                            )}
+                                        </motion.div>
+                                    </>
+                                )}
+                            </AnimatePresence>
+                        </div>
 
-                    {/* F16 Notification Center & Dialer Toggle */}
-                    <div className="flex items-center gap-6">
-                        <BankDialerToggle />
+                        {/* F16 Notification Center & Dialer Toggle */}
+                        <div className="flex items-center gap-6">
+                            <BankDialerToggle />
 
-                        {/* Live Protocol tag & Real-time Sync Timer */}
-                        <div className="hidden sm:flex items-center gap-4 border-r border-gray-100 pr-4">
+                            {/* Live Protocol tag & Real-time Sync Timer */}
+                            <div className="hidden sm:flex items-center gap-4 border-r border-gray-100 pr-4">
 
-                            {/* <div className="flex items-center gap-2">
+                                {/* <div className="flex items-center gap-2">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                 <span className="text-[9.5px] font-black text-emerald-600 uppercase tracking-widest">Active Node</span>
                             </div> */}
-                            <div className="flex items-center gap-1.5 text-[9.5px] text-black-400 font-bold uppercase tracking-widest font-mono">
-                                {/* <span className="material-symbols-outlined text-[13px]">sync</span> */}
-                                <span>{syncTime || '--:--:--'}</span>
+                                <div className="flex items-center gap-1.5 text-[9.5px] text-black-400 font-bold uppercase tracking-widest font-mono">
+                                    {/* <span className="material-symbols-outlined text-[13px]">sync</span> */}
+                                    <span>{syncTime || '--:--:--'}</span>
+                                </div>
                             </div>
+
+                            {/* Real-time Notification Bell (Socket.io live) */}
+                            <BankNotificationsPanel showUnreadBadge={true} />
                         </div>
+                    </header>
 
-                        {/* Real-time Notification Bell (Socket.io live) */}
-                        <BankNotificationsPanel showUnreadBadge={true} />
-                    </div>
-                </header>
-
-                <style dangerouslySetInnerHTML={{
-                    __html: `
+                    <style dangerouslySetInnerHTML={{
+                        __html: `
                     .bank-portal main > div > div {
                         padding: 0 !important;
                     }
                 `}} />
 
-                <div className="relative p-4 lg:px-5 lg:py-3 w-full">
-                    {children}
-                </div>
-            </main>
+                    <div className="relative p-4 lg:px-5 lg:py-3 w-full">
+                        {children}
+                    </div>
+                </main>
             </DialerProvider>
 
             {/* Decorative floating orbs */}
