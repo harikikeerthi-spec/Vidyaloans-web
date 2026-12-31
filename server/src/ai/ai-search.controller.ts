@@ -355,19 +355,42 @@ Format: {"universities": [{"name": "...", "loc": "...", "country": "...", "rank"
     const aiDiscoveredList: DiscoveredUniversity[] = [];
 
     try {
-      const prompt = `You are an Indian higher education directory assistant.
-Search for up to 8 real, accredited Indian universities, deemed universities, or degree/engineering colleges matching "${rawQuery}" (including regional/affiliated colleges like "Sir C R Reddy College of Engineering", "JNTU", "Anna University", "Osmania University", etc.).
-Return a JSON object with a "universities" array. Each item MUST have:
-- "name": official college or university name
-- "loc": "City, State"
-- "country": "India"
-- "pincode": 6-digit Indian postal pincode string if known, else ""
-- "rank": NIRF/national rank integer if known, else 0`;
+      const prompt = `You are an expert Indian higher-education directory assistant trained to resolve Indian university, autonomous college, and affiliated degree/engineering institute names from partial queries, abbreviations, or spacing variations.
+
+User search query: "${rawQuery}"
+
+Instructions:
+1. Return up to 8 REAL Indian universities, deemed universities, IITs/NITs/IIITs, or autonomous/affiliated colleges matching "${rawQuery}".
+2. Resolve abbreviations, initials, and partial names accurately.
+3. Every item MUST be in India and include:
+   - "name": full official institution name
+   - "loc": "City, State"
+   - "country": "India"
+   - "pincode": 6-digit Indian postal pincode string if known, else ""
+   - "rank": NIRF/national rank integer if known, else 0
+
+Examples:
+Query: "Sir CR Reddy" ->
+{"universities": [{"name": "Sir C. R. Reddy College of Engineering", "loc": "Eluru, Andhra Pradesh", "country": "India", "pincode": "534007", "rank": 0}, {"name": "Sir C. R. Reddy Autonomous College", "loc": "Eluru, Andhra Pradesh", "country": "India", "pincode": "534007", "rank": 0}]}
+
+Query: "RVCE" ->
+{"universities": [{"name": "R. V. College of Engineering", "loc": "Bengaluru, Karnataka", "country": "India", "pincode": "560059", "rank": 96}]}
+
+Query: "JNTUK" ->
+{"universities": [{"name": "Jawaharlal Nehru Technological University Kakinada", "loc": "Kakinada, Andhra Pradesh", "country": "India", "pincode": "533003", "rank": 100}]}
+
+Now return ONLY a valid JSON object {"universities": [...]} for "${rawQuery}".`;
 
       const aiResponse: any = await this.openRouterService.getJson<any>(
         prompt,
-        undefined,
-        { maxTokens: 1000, timeoutMs: 10000, maxModels: 3, temperature: 0.1 },
+        'google/gemini-2.5-flash',
+        {
+          maxTokens: 1000,
+          timeoutMs: 12000,
+          maxModels: 3,
+          temperature: 0.1,
+          preferredModels: ['google/gemini-2.5-flash', 'openai/gpt-4o-mini', 'google/gemini-2.0-flash-001'],
+        },
       );
       const rawList = aiResponse?.universities || aiResponse?.results || (Array.isArray(aiResponse) ? aiResponse : []);
 

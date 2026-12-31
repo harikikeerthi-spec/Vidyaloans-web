@@ -39,20 +39,12 @@ const GRADRIGHT_ONBOARDING =
 
 export default function OnboardingLayout({ children }: { children: React.ReactNode }) {
     return (
-        <div className="min-h-screen text-gray-900 bg-transparent relative overflow-x-hidden">
+        <div className="min-h-screen text-gray-900 bg-white relative overflow-x-hidden">
             <Navbar />
 
             <ProfileGate>
                 <LoginWall>
-                    {/* Small reference/banner for onboarding resources (static and external) */}
-                    <div className="w-full bg-white/60 backdrop-blur-sm py-4">
-                        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                            </div>
-                        </div>
-                    </div>
-
-                    <main id="main-content" tabIndex={-1} className="relative z-10 focus:outline-none">{children}</main>
+                    <main id="main-content" tabIndex={-1} className="relative z-10 pt-20 focus:outline-none">{children}</main>
                 </LoginWall>
             </ProfileGate>
         </div>

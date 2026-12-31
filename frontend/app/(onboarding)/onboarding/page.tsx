@@ -2904,23 +2904,64 @@ export default function OnboardingPage() {
         if (step.type === 'exam_score') {
             const test = answers.entrance_test?.value || 'gre';
             const meta: any = {
-                gre: { label: 'GRE', min: 260, max: 340, step: 1, placeholder: 'e.g. 320', hint: 'Total GRE score' },
-                gmat: { label: 'GMAT', min: 200, max: 800, step: 1, placeholder: 'e.g. 700', hint: 'Total GMAT score' },
+                gre: { label: 'GRE', min: 260, max: 340, step: 1, placeholder: 'e.g. 320', hint: 'GRE score (260–340)' },
+                gmat: { label: 'GMAT', min: 200, max: 805, step: 1, placeholder: 'e.g. 700', hint: 'GMAT score (200–805)' },
+                sat: { label: 'SAT', min: 400, max: 1600, step: 10, placeholder: 'e.g. 1400', hint: 'SAT score (400–1600)' },
                 toefl: { label: 'TOEFL', min: 0, max: 120, step: 1, placeholder: 'e.g. 100', hint: 'Score out of 120' },
                 ielts: { label: 'IELTS', min: 0, max: 9, step: 0.5, placeholder: 'e.g. 7.0', hint: 'Band score (0–9)' },
-            }[test] || { label: 'Score', min: 0, max: 120, step: 1, placeholder: 'Score', hint: '' };
+            }[test] || { label: 'Score', min: 0, max: 805, step: 1, placeholder: 'Score', hint: '' };
+
+            const trimmedVal = inputValue.trim();
+            const parsedVal = parseFloat(trimmedVal);
+            const hasVal = trimmedVal.length > 0;
+            const isValid = hasVal && !isNaN(parsedVal) && parsedVal >= meta.min && parsedVal <= meta.max;
+            const isInvalid = hasVal && !isValid;
+
+            const handleExamScoreChange = (raw: string) => {
+                if (raw === '') {
+                    setInputValue('');
+                    return;
+                }
+                const allowDecimal = meta.step < 1;
+                const pattern = allowDecimal ? /^\d*(\.\d{0,1})?$/ : /^\d*$/;
+                if (!pattern.test(raw)) return;
+                const num = parseFloat(raw);
+                if (!isNaN(num) && num > meta.max) return;
+                setInputValue(raw);
+            };
 
             return (
                 <div>
                     <div className="q-row" style={{ marginBottom: 4 }}><p className="q-text">What is your {meta.label} score?</p></div>
                     <div className="input-group">
-                        <input className="chat-input" type="number" step={meta.step} min={meta.min} max={meta.max} placeholder={meta.placeholder} value={inputValue} onChange={e => setInputValue(e.target.value)} />
+                        <input
+                            className="chat-input"
+                            type="text"
+                            inputMode={meta.step < 1 ? 'decimal' : 'numeric'}
+                            placeholder={meta.placeholder}
+                            value={inputValue}
+                            onChange={e => handleExamScoreChange(e.target.value)}
+                        />
                     </div>
-                    <p style={{ fontSize: 11, color: '#aaa', marginTop: 6 }}>{meta.hint}</p>
-                    <button className="chat-submit" style={{ marginTop: 12 }} onClick={() => {
-                        if (!inputValue) return;
-                        submitAnswer(step.id, inputValue, `${answers.entrance_test?.label || meta.label} ${inputValue}`);
-                    }}>Continue</button>
+                    {isInvalid ? (
+                        <p style={{ fontSize: 11, color: '#ef4444', marginTop: 6, fontWeight: 600 }}>
+                            {meta.label} score must be between {meta.min} and {meta.max}.
+                        </p>
+                    ) : (
+                        <p style={{ fontSize: 11, color: '#6b7280', marginTop: 6 }}>{meta.hint}</p>
+                    )}
+                    <button
+                        type="button"
+                        className="chat-submit"
+                        disabled={!isValid}
+                        style={{ marginTop: 12, opacity: isValid ? 1 : 0.5, cursor: isValid ? 'pointer' : 'not-allowed' }}
+                        onClick={() => {
+                            if (!isValid) return;
+                            submitAnswer(step.id, String(parsedVal), `${answers.entrance_test?.label || meta.label} ${parsedVal}`);
+                        }}
+                    >
+                        Continue
+                    </button>
                 </div>
             );
         }
@@ -2950,25 +2991,86 @@ export default function OnboardingPage() {
         }
 
         if (step.type === 'gpa_input') {
+            const maxAllowed = gpaMode === 'cgpa' ? 10 : 100;
+            const trimmedGpa = gpaValue.trim();
+            const parsedGpa = parseFloat(trimmedGpa);
+            const hasValue = trimmedGpa.length > 0;
+            const isOutOfRange = hasValue && (isNaN(parsedGpa) || parsedGpa < 0 || parsedGpa > maxAllowed);
+            const isValidGpa = hasValue && !isNaN(parsedGpa) && parsedGpa >= 0 && parsedGpa <= maxAllowed;
+
+            const handleGpaChange = (raw: string) => {
+                if (raw === '') {
+                    setGpaValue('');
+                    return;
+                }
+                // Allow only digits and at most one decimal point with up to 2 decimal places
+                if (!/^\d*(\.\d{0,2})?$/.test(raw)) return;
+                const num = parseFloat(raw);
+                if (!isNaN(num) && num > maxAllowed) {
+                    return;
+                }
+                setGpaValue(raw);
+            };
+
+            const switchGpaMode = (nextMode: 'cgpa' | 'pct') => {
+                if (nextMode === gpaMode) return;
+                const curr = parseFloat(gpaValue);
+                if (!isNaN(curr) && curr >= 0) {
+                    if (nextMode === 'cgpa' && curr > 10) {
+                        setGpaValue(String(parseFloat((curr / 10).toFixed(2))));
+                    } else if (nextMode === 'pct' && curr <= 10) {
+                        setGpaValue(String(parseFloat((curr * 10).toFixed(1))));
+                    }
+                }
+                setGpaMode(nextMode);
+            };
+
             return (
                 <div style={{ marginTop: 10 }}>
                     <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-                        <button className={`gpa-mode-btn ${gpaMode === 'cgpa' ? 'active' : ''}`} onClick={() => setGpaMode('cgpa')}>CGPA (10)</button>
-                        <button className={`gpa-mode-btn ${gpaMode === 'pct' ? 'active' : ''}`} onClick={() => setGpaMode('pct')}>Percentage (%)</button>
+                        <button type="button" className={`gpa-mode-btn ${gpaMode === 'cgpa' ? 'active' : ''}`} onClick={() => switchGpaMode('cgpa')}>CGPA (0–10)</button>
+                        <button type="button" className={`gpa-mode-btn ${gpaMode === 'pct' ? 'active' : ''}`} onClick={() => switchGpaMode('pct')}>Percentage (0–100%)</button>
                     </div>
                     <div className="input-group">
-                        <input className="chat-input" type="number" step="0.1" min="0" max={gpaMode === 'cgpa' ? 10 : 100} placeholder={gpaMode === 'cgpa' ? 'e.g. 8.5' : 'e.g. 78'} value={gpaValue} onChange={e => setGpaValue(e.target.value)} />
-                        <span className="input-prefix" style={{ left: 'auto', right: 14, fontSize: 12, color: '#aaa' }}>{gpaMode === 'cgpa' ? '/10' : '%'}</span>
+                        <input
+                            className="chat-input"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder={gpaMode === 'cgpa' ? 'e.g. 8.5' : 'e.g. 78'}
+                            value={gpaValue}
+                            onChange={e => handleGpaChange(e.target.value)}
+                        />
+                        <span className="input-prefix" style={{ left: 'auto', right: 14, fontSize: 12, color: '#aaa' }}>{gpaMode === 'cgpa' ? '/ 10' : '%'}</span>
                     </div>
-                    <p style={{ fontSize: 11, color: '#aaa', marginTop: 6 }}>{gpaMode === 'cgpa' ? 'Enter your CGPA out of 10' : 'Enter your percentage (0–100)'}</p>
-                    <button className="chat-submit" style={{ marginTop: 12 }} onClick={() => {
-                        const v = parseFloat(gpaValue);
-                        if (isNaN(v) || v < 0) return;
-                        let out10 = v;
-                        if (gpaMode === 'pct') out10 = parseFloat((v / 10).toFixed(2));
-                        const lbl = gpaMode === 'cgpa' ? `${v} / 10` : `${v}%`;
-                        submitAnswer(step.id, String(out10), lbl);
-                    }}>Continue</button>
+                    {isOutOfRange ? (
+                        <p style={{ fontSize: 11, color: '#ef4444', marginTop: 6, fontWeight: 600 }}>
+                            {gpaMode === 'cgpa' ? 'CGPA must be between 0 and 10.' : 'Percentage must be between 0 and 100.'}
+                        </p>
+                    ) : (
+                        <p style={{ fontSize: 11, color: '#6b7280', marginTop: 6 }}>
+                            {isValidGpa
+                                ? gpaMode === 'cgpa'
+                                    ? `Valid CGPA: ${parsedGpa} / 10 (≈ ${parseFloat((parsedGpa * 10).toFixed(1))}%)`
+                                    : `Valid Percentage: ${parsedGpa}% (≈ ${parseFloat((parsedGpa / 10).toFixed(2))} / 10 CGPA)`
+                                : gpaMode === 'cgpa'
+                                    ? 'Enter your CGPA between 0 and 10'
+                                    : 'Enter your percentage between 0 and 100'}
+                        </p>
+                    )}
+                    <button
+                        type="button"
+                        className="chat-submit"
+                        disabled={!isValidGpa}
+                        style={{ marginTop: 12, opacity: isValidGpa ? 1 : 0.5, cursor: isValidGpa ? 'pointer' : 'not-allowed' }}
+                        onClick={() => {
+                            if (!isValidGpa) return;
+                            const out10 = gpaMode === 'pct' ? parseFloat((parsedGpa / 10).toFixed(2)) : parsedGpa;
+                            const lbl = gpaMode === 'cgpa' ? `${parsedGpa} / 10` : `${parsedGpa}%`;
+                            submitAnswer(step.id, String(out10), lbl);
+                        }}
+                    >
+                        Continue
+                    </button>
                 </div>
             );
         }
@@ -2977,41 +3079,99 @@ export default function OnboardingPage() {
             const test = answers.english_test?.value || 'ielts';
             const meta: any = {
                 ielts: { label: 'IELTS', min: 0, max: 9, step: 0.5, placeholder: 'e.g. 7.0', hint: 'Band score (0–9)' },
-                toefl: { label: 'TOEFL', min: 0, max: 120, step: 1, placeholder: 'e.g. 100', hint: 'Score out of 120' },
-                pte: { label: 'PTE', min: 10, max: 90, step: 1, placeholder: 'e.g. 65', hint: 'Score out of 90' },
-                duolingo: { label: 'Duolingo', min: 10, max: 160, step: 1, placeholder: 'e.g. 120', hint: 'Score out of 160' },
+                toefl: { label: 'TOEFL', min: 0, max: 120, step: 1, placeholder: 'e.g. 100', hint: 'Score out of 120 (0–120)' },
+                pte: { label: 'PTE', min: 10, max: 90, step: 1, placeholder: 'e.g. 65', hint: 'PTE score (10–90)' },
+                duolingo: { label: 'Duolingo', min: 10, max: 160, step: 1, placeholder: 'e.g. 120', hint: 'Duolingo score (10–160)' },
             }[test] || { label: 'Test', min: 0, max: 120, step: 1, placeholder: 'Score', hint: '' };
+
+            const trimmedVal = inputValue.trim();
+            const parsedVal = parseFloat(trimmedVal);
+            const hasVal = trimmedVal.length > 0;
+            const isValid = hasVal && !isNaN(parsedVal) && parsedVal >= meta.min && parsedVal <= meta.max;
+            const isInvalid = hasVal && !isValid;
+
+            const handleEnglishScoreChange = (raw: string) => {
+                if (raw === '') {
+                    setInputValue('');
+                    return;
+                }
+                const allowDecimal = meta.step < 1;
+                const pattern = allowDecimal ? /^\d*(\.\d{0,1})?$/ : /^\d*$/;
+                if (!pattern.test(raw)) return;
+                const num = parseFloat(raw);
+                if (!isNaN(num) && num > meta.max) return;
+                setInputValue(raw);
+            };
 
             return (
                 <div>
                     <div className="q-row" style={{ marginBottom: 4 }}><p className="q-text">What is your {meta.label} score?</p></div>
                     <div className="input-group">
-                        <input className="chat-input" type="number" step={meta.step} min={meta.min} max={meta.max} placeholder={meta.placeholder} value={inputValue} onChange={e => setInputValue(e.target.value)} />
+                        <input
+                            className="chat-input"
+                            type="text"
+                            inputMode={meta.step < 1 ? 'decimal' : 'numeric'}
+                            placeholder={meta.placeholder}
+                            value={inputValue}
+                            onChange={e => handleEnglishScoreChange(e.target.value)}
+                        />
                     </div>
-                    <p style={{ fontSize: 11, color: '#aaa', marginTop: 6 }}>{meta.hint}</p>
-                    <button className="chat-submit" style={{ marginTop: 12 }} onClick={() => {
-                        if (!inputValue) return;
-                        submitAnswer(step.id, inputValue, `${answers.english_test?.label} ${inputValue}`);
-                    }}>Continue</button>
+                    {isInvalid ? (
+                        <p style={{ fontSize: 11, color: '#ef4444', marginTop: 6, fontWeight: 600 }}>
+                            {meta.label} score must be between {meta.min} and {meta.max}.
+                        </p>
+                    ) : (
+                        <p style={{ fontSize: 11, color: '#6b7280', marginTop: 6 }}>{meta.hint}</p>
+                    )}
+                    <button
+                        type="button"
+                        className="chat-submit"
+                        disabled={!isValid}
+                        style={{ marginTop: 12, opacity: isValid ? 1 : 0.5, cursor: isValid ? 'pointer' : 'not-allowed' }}
+                        onClick={() => {
+                            if (!isValid) return;
+                            submitAnswer(step.id, String(parsedVal), `${answers.english_test?.label || meta.label} ${parsedVal}`);
+                        }}
+                    >
+                        Continue
+                    </button>
                 </div>
             );
         }
 
         if (step.type === 'rupee') {
+            const rawDigits = inputValue.replace(/[^0-9]/g, '').slice(0, 8);
+            const hasAmount = rawDigits.length > 0 && parseInt(rawDigits, 10) > 0;
             return (
                 <div>
                     <div className="input-group">
                         <span className="input-prefix">₹</span>
-                        <input className="chat-input with-prefix" placeholder={step.placeholder} value={inputValue} onChange={e => {
-                            const raw = e.target.value.replace(/[^0-9]/g, '');
-                            setInputValue(raw ? parseInt(raw, 10).toLocaleString('en-IN') : '');
-                        }} />
+                        <input
+                            className="chat-input with-prefix"
+                            inputMode="numeric"
+                            placeholder={step.placeholder}
+                            value={inputValue}
+                            onChange={e => {
+                                const raw = e.target.value.replace(/[^0-9]/g, '').slice(0, 8);
+                                setInputValue(raw ? parseInt(raw, 10).toLocaleString('en-IN') : '');
+                            }}
+                        />
                     </div>
-                    <button className="chat-submit" style={{ marginTop: 12 }} onClick={() => {
-                        const raw = inputValue.replace(/[^0-9]/g, '');
-                        if (!raw) return;
-                        submitAnswer(step.id, raw, `₹${inputValue}`);
-                    }}>Continue</button>
+                    <p style={{ fontSize: 11, color: '#6b7280', marginTop: 6 }}>
+                        Maximum 8 digits (up to ₹9,99,99,999)
+                    </p>
+                    <button
+                        type="button"
+                        className="chat-submit"
+                        disabled={!hasAmount}
+                        style={{ marginTop: 12, opacity: hasAmount ? 1 : 0.5, cursor: hasAmount ? 'pointer' : 'not-allowed' }}
+                        onClick={() => {
+                            if (!hasAmount) return;
+                            submitAnswer(step.id, rawDigits, `₹${parseInt(rawDigits, 10).toLocaleString('en-IN')}`);
+                        }}
+                    >
+                        Continue
+                    </button>
                 </div>
             );
         }
@@ -3338,8 +3498,9 @@ export default function OnboardingPage() {
                 if (gap >= 5) score += 25; else if (gap >= 0) score += 20; else if (gap >= -3) score += 12; else score += 5;
             } else score += 12;
 
-            const kws = course.toLowerCase().split(/\s+/);
-            const hasMatch = u.courses.some((c: string) => kws.some(k => c.includes(k) || k.includes(c.split(' ')[0])));
+            const kws = course.toLowerCase().split(/\s+/).filter(Boolean);
+            const uCourses = Array.isArray(u.courses) ? u.courses : Array.isArray(u.popularCourses) ? u.popularCourses : [];
+            const hasMatch = uCourses.some((c: any) => typeof c === 'string' && kws.some(k => c.toLowerCase().includes(k) || k.includes(c.toLowerCase().split(' ')[0])));
             score += hasMatch ? 20 : 8;
 
             if (u.accept >= 50) score += 15; else if (u.accept >= 25) score += 10; else if (u.accept >= 10) score += 5;

@@ -1440,182 +1440,117 @@ export class EmailService {
       text: `Dear ${userName},\n\nYour loan application has been reviewed and processed by the VidyaLoan staff and has been successfully sent to ${bankName} for review.\n\nApplication Number: #${appNum}\nBank Partner: ${bankName}\nLoan Type: ${loanType}\nRequested Amount: ${amount}\nTarget Country: ${targetCountry}\nInstitution: ${university}\nCurrent Stage: Bank Review\nProgress: ${progress}%\n\nYou can track the progress of your application on the VidyaLoan dashboard: ${frontendUrl}/dashboard\n\nWarm regards,\nThe VidyaLoan Team`,
       html: `
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Application Shared with Bank</title>
-  <style>
-    body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: #f4f7f6;
-      margin: 0;
-      padding: 20px;
-    }
-    .email-container {
-      max-width: 600px;
-      margin: 0 auto;
-      background-color: #ffffff;
-      border-radius: 8px;
-      overflow: hidden;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-    }
-    .header {
-      background-color: #0d47a1;
-      color: #ffffff;
-      padding: 24px;
-      text-align: center;
-    }
-    .header h1 {
-      margin: 0;
-      font-size: 20px;
-      font-weight: 600;
-    }
-    .content {
-      padding: 24px;
-      color: #333333;
-      line-height: 1.6;
-    }
-    .badge {
-      display: inline-block;
-      background-color: #e3f2fd;
-      color: #1565c0;
-      padding: 6px 12px;
-      border-radius: 20px;
-      font-size: 13px;
-      font-weight: bold;
-      margin-bottom: 16px;
-    }
-    .details-card {
-      background-color: #f8f9fa;
-      border: 1px solid #e9ecef;
-      border-radius: 6px;
-      padding: 16px;
-      margin: 20px 0;
-    }
-    .details-table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    .details-row td {
-      padding: 8px 0;
-      border-bottom: 1px dashed #dee2e6;
-    }
-    .details-table tr:last-child td {
-      border-bottom: none;
-    }
-    .label {
-      color: #6c757d;
-      font-size: 14px;
-      text-align: left;
-    }
-    .value {
-      font-weight: 600;
-      color: #212529;
-      font-size: 14px;
-      text-align: right;
-    }
-    .btn-container {
-      text-align: center;
-      margin-top: 28px;
-    }
-    .btn {
-      background-color: #2563eb;
-      color: #ffffff !important;
-      text-decoration: none;
-      padding: 12px 28px;
-      border-radius: 6px;
-      font-weight: 600;
-      display: inline-block;
-    }
-    .footer {
-      background-color: #f8f9fa;
-      padding: 16px;
-      text-align: center;
-      font-size: 12px;
-      color: #6c757d;
-      border-top: 1px solid #e9ecef;
-    }
-  </style>
 </head>
-<body style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px;">
-
-  <div class="email-container" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);">
-    <!-- Header -->
-    <div class="header" style="background-color: #0d47a1; color: #ffffff; padding: 20px 24px; text-align: center;">
-      <table border="0" cellpadding="0" cellspacing="0" style="margin: 0 auto;">
-        <tr>
-          <td style="vertical-align: middle; padding-right: 12px;">
-            <img src="${this.getLogoUrl()}" alt="VidyaLoan Logo" width="36" height="36" style="display: block; border-radius: 6px; background: rgba(255,255,255,0.15); padding: 3px;" />
-          </td>
-          <td style="vertical-align: middle;">
-            <h1 style="margin: 0; font-size: 20px; font-weight: 600; color: #ffffff;">VidyaLoan</h1>
-          </td>
-        </tr>
-      </table>
-    </div>
-
-    <!-- Content Body -->
-    <div class="content" style="padding: 24px; color: #333333; line-height: 1.6;">
-      <span class="badge" style="display: inline-block; background-color: #e3f2fd; color: #1565c0; padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; margin-bottom: 16px;">📤 Application Forwarded</span>
-      
-      <h2 style="margin-top: 0; color: #111827; font-size: 20px;">Great news, ${userName || 'Applicant'}!</h2>
-      <p>Your education loan application has been successfully verified and shared with our banking partner for official evaluation.</p>
-
-      <!-- Details Card -->
-      <div class="details-card" style="background-color: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px; padding: 16px; margin: 20px 0;">
-        <table class="details-table" width="100%" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
-          <tr class="details-row">
-            <td class="label" style="color: #6c757d; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: left;">Application ID:</td>
-            <td class="value" style="font-weight: 600; color: #212529; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: right;">#${appNum}</td>
-          </tr>
-          <tr class="details-row">
-            <td class="label" style="color: #6c757d; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: left;">Partner Bank:</td>
-            <td class="value" style="font-weight: 600; color: #212529; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: right;">${bankName}</td>
-          </tr>
-          <tr class="details-row">
-            <td class="label" style="color: #6c757d; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: left;">Loan Type:</td>
-            <td class="value" style="font-weight: 600; color: #212529; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: right;">${loanType}</td>
-          </tr>
-          <tr class="details-row">
-            <td class="label" style="color: #6c757d; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: left;">Requested Amount:</td>
-            <td class="value" style="font-weight: 600; color: #10b981; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: right;">${amount}</td>
-          </tr>
-          <tr class="details-row">
-            <td class="label" style="color: #6c757d; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: left;">Target Country:</td>
-            <td class="value" style="font-weight: 600; color: #212529; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: right;">${targetCountry}</td>
-          </tr>
-          <tr class="details-row">
-            <td class="label" style="color: #6c757d; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: left;">Institution:</td>
-            <td class="value" style="font-weight: 600; color: #212529; font-size: 14px; padding: 8px 0; border-bottom: 1px dashed #dee2e6; text-align: right;">${university}</td>
-          </tr>
-          <tr class="details-row">
-            <td class="label" style="color: #6c757d; font-size: 14px; padding: 8px 0; text-align: left;">Status:</td>
-            <td class="value" style="font-weight: 600; color: #2e7d32; font-size: 14px; padding: 8px 0; text-align: right;">Under Bank Review</td>
+<body style="margin:0;padding:24px 16px;background-color:#F8FAFC;font-family:'Plus Jakarta Sans','Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0F172A;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,0.04);">
+    <!-- Compact Light Header -->
+    <tr>
+      <td style="padding:18px 24px;background-color:#FFFFFF;border-bottom:1px solid #E2E8F0;">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            <td style="vertical-align:middle;">
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="vertical-align:middle;padding-right:10px;">
+                    <img src="${this.getLogoUrl()}" alt="VidyaLoan" width="32" height="32" style="display:block;border-radius:8px;border:1px solid #E2E8F0;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <span style="font-size:16px;font-weight:700;color:#0F172A;letter-spacing:-0.02em;">VidyaLoan</span>
+                    <span style="display:block;font-size:11px;color:#64748B;font-weight:500;">Application Status Update</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+            <td style="vertical-align:middle;text-align:right;">
+              <span style="display:inline-block;padding:4px 10px;border-radius:9999px;background-color:#EEF2FF;border:1px solid #E0E7FF;color:#4F46E5;font-size:11px;font-weight:600;">
+                Submitted to Bank
+              </span>
+            </td>
           </tr>
         </table>
-      </div>
+      </td>
+    </tr>
 
-      <p>The bank's credit team will review your application and financial documents. You will receive updates directly as soon as there is progress.</p>
+    <!-- Content Body -->
+    <tr>
+      <td style="padding:24px;">
+        <h2 style="margin:0 0 8px;font-size:18px;font-weight:600;color:#0F172A;letter-spacing:-0.01em;">
+          Great news, ${userName || 'Applicant'}!
+        </h2>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">
+          Your education loan application has been verified by our team and forwarded to <strong style="color:#0F172A;">${bankName}</strong> for official credit evaluation.
+        </p>
 
-      <!-- Action Button -->
-      <div class="btn-container" style="text-align: center; margin-top: 28px;">
-        <a href="${frontendUrl}/dashboard" class="btn" style="background-color: #2563eb; color: #ffffff !important; text-decoration: none; padding: 12px 28px; border-radius: 6px; font-weight: 600; display: inline-block;">Track Application Progress</a>
-      </div>
-    </div>
+        <!-- Clean Light Details Card -->
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:20px;">
+          <tr>
+            <td style="padding:4px 16px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">
+                <tr>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:500;">Application ID</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;">#${appNum}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:500;">Partner Bank</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${bankName}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:500;">Loan Type</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${loanType}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:500;">Requested Amount</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:14px;color:#4F46E5;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;">${amount}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:500;">Target Country</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${targetCountry}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:12px;color:#64748B;font-weight:500;">Institution</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${university}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;font-size:12px;color:#64748B;font-weight:500;">Current Stage</td>
+                  <td style="padding:10px 0;font-size:12px;color:#4F46E5;font-weight:600;text-align:right;">Bank Review (${progress}%)</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin:0 0 24px;font-size:13px;line-height:1.6;color:#64748B;">
+          The bank's credit team will review your profile and documents. You can track real-time updates directly from your dashboard.
+        </p>
+
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            <td style="text-align:center;">
+              <a href="${frontendUrl}/dashboard" style="display:inline-block;padding:11px 24px;background-color:#4F46E5;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:13px;font-weight:600;">
+                Track Application Status
+              </a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
 
     <!-- Footer -->
-    <div class="footer" style="background-color: #f8f9fa; padding: 16px; text-align: center; font-size: 12px; color: #6c757d; border-top: 1px solid #e9ecef;">
-      <p style="margin: 0 0 8px;">Need help? Contact support at support@vidyaloans.in</p>
-      <p style="margin: 0;">&copy; ${year} VidyaLoans Pvt. Ltd. All rights reserved.<br>
-      <a href="${frontendUrl}/privacy-policy" style="color: #6c757d; text-decoration: underline;">Privacy Policy</a> &nbsp;·&nbsp;
-      <a href="${frontendUrl}/terms-conditions" style="color: #6c757d; text-decoration: underline;">Terms of Service</a></p>
-    </div>
-  </div>
-
+    <tr>
+      <td style="padding:14px 24px;background-color:#F8FAFC;border-top:1px solid #E2E8F0;text-align:center;font-size:11px;color:#64748B;">
+        &copy; ${year} VidyaLoans Pvt. Ltd. · support@vidyaloans.in<br/>
+        <a href="${frontendUrl}/privacy-policy" style="color:#64748B;text-decoration:underline;">Privacy Policy</a> &nbsp;·&nbsp;
+        <a href="${frontendUrl}/terms-conditions" style="color:#64748B;text-decoration:underline;">Terms of Service</a>
+      </td>
+    </tr>
+  </table>
 </body>
-</html>
-      `,
+</html>`,
     };
 
     try {
@@ -1728,22 +1663,22 @@ export class EmailService {
         : null;
       return `
       <tr>
-        <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#334155;">
-          <strong>${(doc.docName || doc.fileName || doc.docType || doc.name || 'Document').replace(/_/g, ' ')}</strong>
+        <td style="padding:10px 14px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;">
+          <span style="font-weight:600;">${(doc.docName || doc.fileName || doc.docType || doc.name || 'Document').replace(/_/g, ' ')}</span>
           <div style="margin-top:4px;">
-            ${viewUrl ? `<a href="${viewUrl}" style="font-size:11px;color:#4338ca;text-decoration:none;font-weight:700;margin-right:12px;" target="_blank">👁 View ↗</a>` : ''}
-            ${downloadUrl ? `<a href="${downloadUrl}" style="font-size:11px;color:#059669;text-decoration:none;font-weight:700;" target="_blank">⬇ Download</a>` : ''}
+            ${viewUrl ? `<a href="${viewUrl}" style="font-size:11px;color:#4F46E5;text-decoration:none;font-weight:600;margin-right:12px;" target="_blank">View File ↗</a>` : ''}
+            ${downloadUrl ? `<a href="${downloadUrl}" style="font-size:11px;color:#64748B;text-decoration:none;font-weight:600;" target="_blank">Download</a>` : ''}
           </div>
         </td>
-        <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;font-size:12px;text-align:right;">
-          <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:#dcfce7;color:#166534;text-transform:uppercase;">
-            ✓ ${(doc.status || 'Verified').toUpperCase()}
+        <td style="padding:10px 14px;border-bottom:1px solid #E2E8F0;font-size:12px;text-align:right;vertical-align:middle;">
+          <span style="display:inline-block;padding:3px 10px;border-radius:9999px;font-size:10px;font-weight:600;background:#EEF2FF;border:1px solid #E0E7FF;color:#4F46E5;text-transform:uppercase;letter-spacing:0.04em;">
+            ${(doc.status || 'Verified').toUpperCase()}
           </span>
         </td>
       </tr>
     `}).join('') : `
       <tr>
-        <td colspan="2" style="padding:10px 12px;text-align:center;color:#94a3b8;font-size:12px;">Documents uploaded and accessible in bank portal</td>
+        <td colspan="2" style="padding:12px 14px;text-align:center;color:#64748B;font-size:12px;">Documents uploaded and accessible in bank portal</td>
       </tr>
     `;
 
@@ -1764,232 +1699,255 @@ export class EmailService {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>New Loan Application Submitted - VidyaLoan</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;">
-  <div style="max-width:680px;margin:24px auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:16px;overflow:hidden;box-shadow:0 10px 25px -5px rgba(0,0,0,0.08);">
+<body style="margin:0;padding:24px 16px;background-color:#F8FAFC;font-family:'Plus Jakarta Sans','Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0F172A;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:680px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,0.04);">
     
-    <!-- Top Header Banner -->
-    <div style="background:linear-gradient(135deg,#1e1b4b 0%,#312e81 40%,#4338ca 100%);padding:32px 36px;color:#ffffff;text-align:left;">
-      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.15);padding-bottom:18px;margin-bottom:18px;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <img src="${this.getLogoUrl()}" alt="VidyaLoan" width="44" height="44" style="display:block;border:none;border-radius:10px;background:rgba(255,255,255,0.15);padding:3px;" />
-          <div>
-            <h1 style="margin:0;font-size:22px;font-weight:900;letter-spacing:-0.5px;color:#ffffff;">VidyaLoan</h1>
-            <p style="margin:4px 0 0;font-size:11px;opacity:0.85;text-transform:uppercase;letter-spacing:1.2px;color:#c7d2fe;">Partner Underwriting Desk · ${bankName}</p>
+    <!-- Compact Light Top Bar -->
+    <tr>
+      <td style="padding:18px 24px;background-color:#FFFFFF;border-bottom:1px solid #E2E8F0;">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            <td style="vertical-align:middle;">
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="vertical-align:middle;padding-right:12px;">
+                    <img src="${this.getLogoUrl()}" alt="VidyaLoan" width="36" height="36" style="display:block;border-radius:8px;border:1px solid #E2E8F0;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <span style="font-size:17px;font-weight:700;color:#0F172A;letter-spacing:-0.02em;">VidyaLoan</span>
+                    <span style="display:block;font-size:11px;color:#64748B;font-weight:500;">Partner Underwriting Desk · ${bankName}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+            <td style="vertical-align:middle;text-align:right;">
+              <span style="display:inline-block;padding:5px 12px;border-radius:9999px;background-color:#EEF2FF;border:1px solid #E0E7FF;color:#4F46E5;font-size:11px;font-weight:600;letter-spacing:0.02em;">
+                New Credit Dossier
+              </span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+
+    <!-- Main Content -->
+    <tr>
+      <td style="padding:24px;">
+        <!-- Case Header -->
+        <p style="margin:0 0 18px;font-size:14px;line-height:1.5;color:#475569;">
+          A verified student education loan application for <strong style="color:#0F172A;">${studentName}</strong> has been assigned and routed to <strong style="color:#0F172A;">${bankName}</strong> for credit underwriting.
+        </p>
+
+        <!-- High-Density 4-Column KPI Strip -->
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom:20px;border-collapse:separate;border-spacing:8px 0;">
+          <tr>
+            <td width="25%" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:12px;vertical-align:top;">
+              <div style="font-size:11px;font-weight:500;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Requested Loan</div>
+              <div style="font-size:16px;font-weight:700;color:#4F46E5;margin-top:4px;font-variant-numeric:tabular-nums;">${amount}</div>
+              <div style="font-size:11px;color:#64748B;margin-top:2px;">${loanType}</div>
+            </td>
+            <td width="25%" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:12px;vertical-align:top;">
+              <div style="font-size:11px;font-weight:500;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Application ID</div>
+              <div style="font-size:13px;font-weight:700;color:#0F172A;margin-top:4px;font-variant-numeric:tabular-nums;">#${appNum}</div>
+              <div style="font-size:11px;color:#4F46E5;margin-top:2px;font-weight:600;">${tenure}</div>
+            </td>
+            <td width="25%" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:12px;vertical-align:top;">
+              <div style="font-size:11px;font-weight:500;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Co-Applicant</div>
+              <div style="font-size:13px;font-weight:700;color:#0F172A;margin-top:4px;font-variant-numeric:tabular-nums;">${coAppIncome}</div>
+              <div style="font-size:11px;color:#64748B;margin-top:2px;">${coAppName} (${coAppRelation})</div>
+            </td>
+            <td width="25%" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:12px;vertical-align:top;">
+              <div style="font-size:11px;font-weight:500;color:#64748B;text-transform:uppercase;letter-spacing:0.04em;">Submitted By</div>
+              <div style="font-size:13px;font-weight:700;color:#0F172A;margin-top:4px;">${submittedBy || 'VidyaLoans Staff'}</div>
+              <div style="font-size:11px;color:#4F46E5;margin-top:2px;font-weight:600;">Priority Review</div>
+            </td>
+          </tr>
+        </table>
+
+        ${remarks ? `
+        <div style="background:#EEF2FF;border:1px solid #E0E7FF;border-radius:10px;padding:12px 14px;margin-bottom:20px;font-size:13px;color:#0F172A;">
+          <span style="font-size:11px;font-weight:600;color:#4F46E5;text-transform:uppercase;letter-spacing:0.04em;display:block;margin-bottom:2px;">Staff Routing Notes</span>
+          ${remarks}
+        </div>
+        ` : ''}
+
+        <!-- 1. Applicant Profile -->
+        <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:16px;overflow:hidden;">
+          <div style="padding:10px 16px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;font-size:12px;font-weight:600;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;">
+            1. Applicant (Student) Profile
+          </div>
+          <div style="padding:4px 16px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;border-collapse:collapse;">
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;width:170px;">Full Legal Name</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;">${studentName}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Email Address</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;">${studentEmail}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Mobile Number</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-variant-numeric:tabular-nums;">${studentPhone}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Date of Birth &amp; Gender</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-variant-numeric:tabular-nums;">${dob} · ${gender}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;color:#64748B;font-weight:500;">Permanent Address</td>
+                <td style="padding:8px 0;color:#0F172A;">${studentAddress}</td>
+              </tr>
+            </table>
           </div>
         </div>
-        <div style="background:rgba(255,255,255,0.12);padding:6px 14px;border-radius:20px;border:1px solid rgba(255,255,255,0.2);text-align:right;">
-          <span style="font-size:11px;font-weight:800;color:#38bdf8;text-transform:uppercase;letter-spacing:0.5px;">File Action: New Credit Dossier</span>
+
+        <!-- 2. Target University & Academic Scores -->
+        <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:16px;overflow:hidden;">
+          <div style="padding:10px 16px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;font-size:12px;font-weight:600;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;">
+            2. Target University &amp; Academic Scores
+          </div>
+          <div style="padding:4px 16px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;border-collapse:collapse;">
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;width:170px;">Target University</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;">${university}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Destination Country</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;">${country}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Degree &amp; Course</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;">${course}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Admission Offer Status</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#4F46E5;font-weight:600;">${admissionStatus}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Standardized Entrance</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;font-variant-numeric:tabular-nums;">${entranceStr}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">English Proficiency</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;font-variant-numeric:tabular-nums;">${englishStr}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Undergraduate GPA / %</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;font-variant-numeric:tabular-nums;">${gpaStr}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;color:#64748B;font-weight:500;">Academic Backlogs</td>
+                <td style="padding:8px 0;color:#0F172A;font-weight:600;font-variant-numeric:tabular-nums;">${backlogsStr}</td>
+              </tr>
+            </table>
+          </div>
         </div>
-      </div>
-      <p style="margin:0;font-size:14px;color:#e0e7ff;font-weight:500;">
-        A verified student education loan application has been routed to <strong>${bankName}</strong> for priority underwriting & sanction evaluation.
-      </p>
-    </div>
 
-    <div style="padding:32px 36px;line-height:1.6;">
-
-      <!-- Executive Overview Card -->
-      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:26px;">
-        <table cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;">
-          <tr>
-            <td style="padding:6px 0;color:#64748b;font-weight:600;width:160px;">Application Reference</td>
-            <td style="padding:6px 0;color:#0f172a;font-weight:800;font-family:monospace;font-size:14px;">#${appNum}</td>
-          </tr>
-          <tr>
-            <td style="padding:6px 0;color:#64748b;font-weight:600;">Sanction Requested</td>
-            <td style="padding:6px 0;color:#059669;font-weight:900;font-size:16px;">${amount}</td>
-          </tr>
-          <tr>
-            <td style="padding:6px 0;color:#64748b;font-weight:600;">Loan Category</td>
-            <td style="padding:6px 0;color:#0f172a;font-weight:700;">${loanType} (${tenure})</td>
-          </tr>
-          <tr>
-            <td style="padding:6px 0;color:#64748b;font-weight:600;">Submitted By Staff</td>
-            <td style="padding:6px 0;color:#4338ca;font-weight:700;">${submittedBy || 'VidyaLoans Staff Desk'}</td>
-          </tr>
-          ${remarks ? `
-          <tr>
-            <td style="padding:6px 0;color:#64748b;font-weight:600;vertical-align:top;">Staff Routing Notes</td>
-            <td style="padding:6px 0;color:#1e293b;font-style:italic;">"${remarks}"</td>
-          </tr>
-          ` : ''}
-        </table>
-      </div>
-
-      <!-- Applicant Details -->
-      <h3 style="margin:0 0 10px;font-size:13px;font-weight:800;color:#4338ca;text-transform:uppercase;letter-spacing:0.8px;">
-        👤 1. Applicant (Student) Profile
-      </h3>
-      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:24px;">
-        <table cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;">
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;width:160px;">Full Legal Name</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:700;">${studentName}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Email Address</td>
-            <td style="padding:5px 0;color:#0f172a;">${studentEmail}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Mobile Number</td>
-            <td style="padding:5px 0;color:#0f172a;font-family:monospace;">${studentPhone}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Date of Birth & Gender</td>
-            <td style="padding:5px 0;color:#0f172a;">${dob} · ${gender}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Permanent Address</td>
-            <td style="padding:5px 0;color:#0f172a;">${studentAddress}</td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- Academic & Target Program Details -->
-      <h3 style="margin:0 0 10px;font-size:13px;font-weight:800;color:#4338ca;text-transform:uppercase;letter-spacing:0.8px;">
-        🎓 2. Target University & Academic Scores
-      </h3>
-      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:24px;">
-        <table cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;">
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;width:160px;">Target University</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:700;">${university}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Destination Country</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:600;">${country}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Degree & Course</td>
-            <td style="padding:5px 0;color:#0f172a;">${course}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Admission Offer Status</td>
-            <td style="padding:5px 0;color:#059669;font-weight:700;">✓ ${admissionStatus}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Standardized Entrance Test</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:700;">${entranceStr}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">English Language Score</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:700;">${englishStr}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Undergraduate GPA / %</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:700;">${gpaStr}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Past Academic Backlogs</td>
-            <td style="padding:5px 0;color:#059669;font-weight:700;">${backlogsStr}</td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- Co-Applicant & Financials -->
-      <h3 style="margin:0 0 10px;font-size:13px;font-weight:800;color:#4338ca;text-transform:uppercase;letter-spacing:0.8px;">
-        👥 3. Primary Co-Applicant & Guarantor Details
-      </h3>
-      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:24px;">
-        <table cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;">
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;width:160px;">Co-Applicant Name</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:700;">${coAppName}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Relationship to Student</td>
-            <td style="padding:5px 0;color:#0f172a;">${coAppRelation}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Occupation & Industry</td>
-            <td style="padding:5px 0;color:#0f172a;">${coAppOccupation}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Annual Gross Income</td>
-            <td style="padding:5px 0;color:#059669;font-weight:800;font-size:14px;">${coAppIncome}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Co-Applicant PAN</td>
-            <td style="padding:5px 0;color:#0f172a;font-family:monospace;font-weight:700;">${coAppPan}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Contact Details</td>
-            <td style="padding:5px 0;color:#0f172a;">${coAppContact}</td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- Credit & Risk Profile -->
-      <h3 style="margin:0 0 10px;font-size:13px;font-weight:800;color:#4338ca;text-transform:uppercase;letter-spacing:0.8px;">
-        💳 4. Credit Score & Risk Assessment
-      </h3>
-      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:26px;">
-        <table cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;">
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;width:160px;">Bureau Credit Score</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:800;">${cibilStr}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Existing Debts / EMIs</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:700;">${debtsStr}</td>
-          </tr>
-          <tr>
-            <td style="padding:5px 0;color:#64748b;font-weight:600;">Collateral Pledged</td>
-            <td style="padding:5px 0;color:#0f172a;font-weight:600;">${collateralStr}</td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- Attached Documents -->
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <h3 style="margin:0;font-size:13px;font-weight:800;color:#4338ca;text-transform:uppercase;letter-spacing:0.8px;">
-          📎 5. Verified File Attachments
-        </h3>
-        ${zipUrl ? `
-        <a href="${zipUrl}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;padding:6px 14px;border-radius:6px;font-weight:700;font-size:11px;box-shadow:0 2px 6px rgba(5,150,105,0.25);" target="_blank">
-          📦 Download as ZIP
-        </a>
-        ` : ''}
-      </div>
-
-      ${zipUrl ? `
-      <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <div>
-          <strong style="color:#065f46;font-size:13px;display:block;">📦 Complete Document Archive</strong>
-          <span style="color:#047857;font-size:12px;">Download all student KYC, academic, and co-applicant documents in a single ZIP package.</span>
+        <!-- 3. Primary Co-Applicant & Guarantor -->
+        <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:16px;overflow:hidden;">
+          <div style="padding:10px 16px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;font-size:12px;font-weight:600;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;">
+            3. Primary Co-Applicant &amp; Guarantor
+          </div>
+          <div style="padding:4px 16px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;border-collapse:collapse;">
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;width:170px;">Co-Applicant Name</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;">${coAppName} (${coAppRelation})</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Occupation</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;">${coAppOccupation}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Annual Gross Income</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#4F46E5;font-weight:700;font-variant-numeric:tabular-nums;">${coAppIncome}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Co-Applicant PAN</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-variant-numeric:tabular-nums;font-weight:600;">${coAppPan}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;color:#64748B;font-weight:500;">Contact Details</td>
+                <td style="padding:8px 0;color:#0F172A;font-variant-numeric:tabular-nums;">${coAppContact}</td>
+              </tr>
+            </table>
+          </div>
         </div>
-        <a href="${zipUrl}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;padding:7px 14px;border-radius:6px;font-weight:700;font-size:11px;white-space:nowrap;" target="_blank">
-          ⬇ Download ZIP
-        </a>
-      </div>
-      ` : ''}
-      <div style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:30px;">
-        <table cellpadding="0" cellspacing="0" width="100%">
-          <tbody>
-            ${docRows}
-          </tbody>
+
+        <!-- 4. Credit Score & Risk Profile -->
+        <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:16px;overflow:hidden;">
+          <div style="padding:10px 16px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;font-size:12px;font-weight:600;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;">
+            4. Credit Score &amp; Risk Assessment
+          </div>
+          <div style="padding:4px 16px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;border-collapse:collapse;">
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;width:170px;">Bureau Credit Score</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;font-variant-numeric:tabular-nums;">${cibilStr}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#64748B;font-weight:500;">Existing Debts / EMIs</td>
+                <td style="padding:8px 0;border-bottom:1px solid #E2E8F0;color:#0F172A;font-weight:600;font-variant-numeric:tabular-nums;">${debtsStr}</td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0;color:#64748B;font-weight:500;">Collateral Pledged</td>
+                <td style="padding:8px 0;color:#0F172A;font-weight:600;">${collateralStr}</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+
+        <!-- 5. Verified File Attachments -->
+        <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:24px;overflow:hidden;">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#F8FAFC;border-bottom:1px solid #E2E8F0;">
+            <tr>
+              <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#0F172A;text-transform:uppercase;letter-spacing:0.05em;">
+                5. Verified File Attachments
+              </td>
+              <td style="padding:8px 16px;text-align:right;">
+                ${zipUrl ? `
+                <a href="${zipUrl}" style="display:inline-block;padding:5px 12px;border-radius:6px;background:#EEF2FF;border:1px solid #E0E7FF;color:#4F46E5;font-size:11px;font-weight:600;text-decoration:none;" target="_blank">
+                  Download All (ZIP)
+                </a>
+                ` : ''}
+              </td>
+            </tr>
+          </table>
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">
+            <tbody>
+              ${docRows}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Primary CTA -->
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom:8px;">
+          <tr>
+            <td style="text-align:center;">
+              <a href="${reviewUrl}" style="display:inline-block;padding:12px 28px;background-color:#4F46E5;color:#FFFFFF;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">
+                Open &amp; Review Dossier in Bank Portal
+              </a>
+              <p style="margin:10px 0 0;font-size:11px;color:#64748B;">
+                Direct Link: <a href="${reviewUrl}" style="color:#4F46E5;text-decoration:none;word-break:break-all;">${reviewUrl}</a>
+              </p>
+            </td>
+          </tr>
         </table>
-      </div>
+      </td>
+    </tr>
 
-      <!-- Call to Action Button -->
-      <div style="text-align:center;margin:32px 0;">
-        <a href="${reviewUrl}" style="display:inline-block;background:linear-gradient(135deg,#4338ca 0%,#6366f1 100%);color:#ffffff;text-decoration:none;padding:14px 34px;border-radius:10px;font-weight:800;font-size:14px;box-shadow:0 4px 14px rgba(67,56,202,0.35);letter-spacing:0.3px;">
-          🚀 Open & Review Dossier in Bank Portal
-        </a>
-        <p style="margin:10px 0 0;font-size:11px;color:#94a3b8;">
-          Direct Access: <a href="${reviewUrl}" style="color:#4338ca;word-break:break-all;">${reviewUrl}</a>
-        </p>
-      </div>
-
-      <p style="margin:0;font-size:12px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:20px;text-align:center;">
-        VidyaLoans Automated Underwriting Dispatch System · Support: support@vidyaloans.in<br/>
+    <!-- Footer -->
+    <tr>
+      <td style="padding:16px 24px;background-color:#F8FAFC;border-top:1px solid #E2E8F0;text-align:center;font-size:11px;color:#64748B;">
+        VidyaLoans Automated Underwriting Dispatch · support@vidyaloans.in<br/>
         Confidential Banking Document: This email contains privileged applicant KYC and credit data for authorized underwriting personnel only.
-      </p>
-    </div>
-  </div>
+      </td>
+    </tr>
+  </table>
 </body>
-</html>
-      `,
+</html>`,
     };
 
     try {

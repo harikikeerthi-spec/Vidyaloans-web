@@ -68,7 +68,7 @@ export class OpenRouterService {
         }
 
         const aiConfig = await this.getAiConfig();
-        const selectedModel = aiConfig.model || model || 'google/gemini-4-hydrogen';
+        const selectedModel = aiConfig.model || model || 'google/gemini-2.5-flash';
 
         const requestBody: any = {
             model: selectedModel,
@@ -139,7 +139,7 @@ export class OpenRouterService {
     async getJson<T>(
         prompt: string,
         model?: string,
-        options?: { maxTokens?: number; timeoutMs?: number; maxModels?: number; temperature?: number }
+        options?: { maxTokens?: number; timeoutMs?: number; maxModels?: number; temperature?: number; preferredModels?: string[] }
     ): Promise<T> {
         const jsonPrompt = `${prompt}\n\nIMPORTANT: Respond ONLY with valid JSON. Do not include markdown formatting.`;
         const apiKey = await this.getApiKey();
@@ -148,8 +148,13 @@ export class OpenRouterService {
         const aiConfig = await this.getAiConfig();
         const effectiveTemp = options?.temperature ?? aiConfig.temperature;
 
-        // Prioritize Admin Site Settings aiModel, then explicit caller model, then fallback list
-        const allModels = [aiConfig.model, model, ...this.FALLBACK_MODELS]
+        // Prioritize explicit preferredModels (if provided), then Admin Site Settings aiModel, explicit caller model, then fallback list
+        const allModels = [
+            ...(options?.preferredModels || []),
+            model,
+            aiConfig.model,
+            ...this.FALLBACK_MODELS,
+        ]
             .filter((m): m is string => Boolean(m && m.trim()))
             .filter((m, i, a) => a.indexOf(m) === i); // Remove duplicates
         const modelsToTry = options?.maxModels ? allModels.slice(0, options.maxModels) : allModels;
