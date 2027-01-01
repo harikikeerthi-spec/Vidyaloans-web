@@ -5350,19 +5350,22 @@ export default function AdminDashboardPage() {
                                                     <DetailRow label="Email Address" value={selectedApp.email || '—'} />
                                                     <div>
                                                         <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Phone Number</p>
-                                                        {(selectedApp.phone || selectedApp.mobile || selectedApp.phoneNumber) ? (
-                                                            <DialerCallButton
-                                                                phoneNumber={String(selectedApp.phone || selectedApp.mobile || selectedApp.phoneNumber)}
-                                                                leadId={String(selectedApp.id || "")}
-                                                                leadName={`${selectedApp.firstName || ''} ${selectedApp.lastName || ''}`.trim() || selectedApp.email}
-                                                                externalRef={String(selectedApp.id || "")}
-                                                                consentSource="vidyaloans_admin_application"
-                                                                size="xs"
-                                                                label="Call"
-                                                            />
-                                                        ) : (
-                                                            <p className="text-sm font-semibold text-gray-900">—</p>
-                                                        )}
+                                                        <div className="flex items-center gap-2.5 flex-wrap">
+                                                            <p className="text-sm font-semibold text-gray-900 font-mono">
+                                                                {selectedApp.phone || selectedApp.mobile || selectedApp.phoneNumber || '—'}
+                                                            </p>
+                                                            {(selectedApp.phone || selectedApp.mobile || selectedApp.phoneNumber) && (
+                                                                <DialerCallButton
+                                                                    phoneNumber={String(selectedApp.phone || selectedApp.mobile || selectedApp.phoneNumber)}
+                                                                    leadId={String(selectedApp.id || "")}
+                                                                    leadName={`${selectedApp.firstName || ''} ${selectedApp.lastName || ''}`.trim() || selectedApp.email}
+                                                                    externalRef={String(selectedApp.id || "")}
+                                                                    consentSource="vidyaloans_admin_application"
+                                                                    size="xs"
+                                                                    label="Call"
+                                                                />
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <DetailRow label="Date of Birth" value={(() => {
                                                         const rawDob = selectedApp.dateOfBirth || selectedApp.dob || selectedApp.user?.dateOfBirth || selectedApp.user?.dob;
@@ -6518,13 +6521,14 @@ export default function AdminDashboardPage() {
                                                             setNewUserQuery({
                                                                 ...newUserQuery,
                                                                 bank: selectedVal,
-                                                                firstName: newUserQuery.firstName || (selectedObj?.shortName || selectedVal)
+                                                                firstName: newUserQuery.firstName || (selectedObj?.shortName || selectedVal),
                                                             });
                                                         }}
-                                                        className={`w-full px-4 py-3 bg-white rounded-xl text-sm font-medium text-slate-800 outline-none appearance-none shadow-2xs pr-10 transition-all cursor-pointer ${!newUserQuery.bank
-                                                            ? 'border-2 border-red-400 focus:ring-2 focus:ring-red-100'
-                                                            : 'border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500'
-                                                            }`}
+                                                        className={`w-full appearance-none pl-4 pr-10 py-3 bg-white rounded-xl text-sm font-medium text-slate-800 focus:outline-none transition-all cursor-pointer ${
+                                                            !newUserQuery.bank
+                                                                ? 'border-2 border-red-400 focus:ring-2 focus:ring-red-100'
+                                                                : 'border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500'
+                                                        }`}
                                                     >
                                                         <option value="">-- Select Bank Partner ({bankPartners && bankPartners.length > 0 ? `${bankPartners.length} Active Partners` : '5 Active Partners'}) --</option>
                                                         {bankPartners && bankPartners.length > 0 ? (
@@ -7749,8 +7753,11 @@ export default function AdminDashboardPage() {
                                                             <div>
                                                                 <span className="text-slate-400 font-bold uppercase text-[9px] block">Email & Mobile</span>
                                                                 <p className="font-semibold text-slate-800">{selectedUserProfile.email}</p>
-                                                                {(selectedUserProfile.mobile || selectedUserProfile.phoneNumber || selectedUserProfile.phone) ? (
-                                                                    <div className="mt-1">
+                                                                <div className="flex items-center gap-2 flex-wrap mt-1">
+                                                                    <p className="text-slate-600 font-mono text-[11px] font-semibold">
+                                                                        {selectedUserProfile.mobile || selectedUserProfile.phoneNumber || selectedUserProfile.phone || '—'}
+                                                                    </p>
+                                                                    {(selectedUserProfile.mobile || selectedUserProfile.phoneNumber || selectedUserProfile.phone) && (
                                                                         <DialerCallButton
                                                                             phoneNumber={String(selectedUserProfile.mobile || selectedUserProfile.phoneNumber || selectedUserProfile.phone)}
                                                                             leadId={String(selectedUserProfile.id || "")}
@@ -7760,10 +7767,8 @@ export default function AdminDashboardPage() {
                                                                             size="xs"
                                                                             label="Call"
                                                                         />
-                                                                    </div>
-                                                                ) : (
-                                                                    <p className="text-slate-500 font-mono text-[10px]">—</p>
-                                                                )}
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                             <div>
                                                                 <span className="text-slate-400 font-bold uppercase text-[9px] block">Current Assigned Bank</span>
@@ -8023,19 +8028,22 @@ export default function AdminDashboardPage() {
                                                 <DetailRow label="Email" value={userCredentials?.email || selectedUserProfile.email || '—'} />
                                                 <div>
                                                     <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Phone</p>
-                                                    {(userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone) ? (
-                                                        <DialerCallButton
-                                                            phoneNumber={String(userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone)}
-                                                            leadId={String(selectedUserProfile?.id || "")}
-                                                            leadName={`${userCredentials?.firstName || selectedUserProfile?.firstName || ''} ${userCredentials?.lastName || selectedUserProfile?.lastName || ''}`.trim() || selectedUserProfile?.email}
-                                                            externalRef={String(selectedUserProfile?.id || "")}
-                                                            consentSource="vidyaloans_admin_user_profile"
-                                                            size="xs"
-                                                            label="Call"
-                                                        />
-                                                    ) : (
-                                                        <p className="text-sm font-semibold text-slate-900">—</p>
-                                                    )}
+                                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                                        <p className="text-sm font-semibold text-slate-900 font-mono">
+                                                            {userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone || '—'}
+                                                        </p>
+                                                        {(userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone) && (
+                                                            <DialerCallButton
+                                                                phoneNumber={String(userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone)}
+                                                                leadId={String(selectedUserProfile?.id || "")}
+                                                                leadName={`${userCredentials?.firstName || selectedUserProfile?.firstName || ''} ${userCredentials?.lastName || selectedUserProfile?.lastName || ''}`.trim() || selectedUserProfile?.email}
+                                                                externalRef={String(selectedUserProfile?.id || "")}
+                                                                consentSource="vidyaloans_admin_user_profile"
+                                                                size="xs"
+                                                                label="Call"
+                                                            />
+                                                        )}
+                                                    </div>
                                                 </div>
                                                 <DetailRow label="Role" value={(userCredentials?.role || selectedUserProfile?.role || 'USER').toUpperCase()} />
                                                 <DetailRow
