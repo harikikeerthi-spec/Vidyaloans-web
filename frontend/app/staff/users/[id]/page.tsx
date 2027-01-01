@@ -902,8 +902,7 @@ export default function ProfileTab() {
                         <div>
                             <span className="text-[10px] font-bold text-[#64748B] uppercase tracking-widest block mb-1.5">Phone Number</span>
                             <div className="flex items-center gap-2.5 flex-wrap">
-                                <span className="text-sm font-semibold text-slate-800">{getDisplayValue(userData.phoneNumber || userData.mobile || userData.phone)}</span>
-                                {(userData.phoneNumber || userData.mobile || userData.phone) && (
+                                {(userData.phoneNumber || userData.mobile || userData.phone) ? (
                                     <DialerCallButton
                                         phoneNumber={String(userData.phoneNumber || userData.mobile || userData.phone)}
                                         leadId={String(userData.id || "")}
@@ -913,6 +912,8 @@ export default function ProfileTab() {
                                         size="xs"
                                         label="Call"
                                     />
+                                ) : (
+                                    <span className="text-sm font-normal text-[#94A3B8]">Pending</span>
                                 )}
                             </div>
                         </div>
@@ -1167,7 +1168,22 @@ export default function ProfileTab() {
                                                 {coapplicantData?.relation && (
                                                     <div className="mb-1 text-[#64748B]">Relation: <span className="text-[#0F172A] font-semibold">{coapplicantData.relation}</span></div>
                                                 )}
-                                                <div className="mb-1 text-[#64748B]">Phone: <span className={coapplicantData?.phone ? "text-[#0F172A] font-medium font-mono" : "text-[#94A3B8] font-normal"}>{coapplicantData?.phone || "Pending"}</span></div>
+                                                <div className="mb-1 text-[#64748B] flex items-center gap-2">
+                                                    <span>Phone:</span>
+                                                    {coapplicantData?.phone ? (
+                                                        <DialerCallButton
+                                                            phoneNumber={String(coapplicantData.phone)}
+                                                            leadId={String(userData.id || "")}
+                                                            leadName={coApp1Name || "Co-Applicant"}
+                                                            externalRef={String(userData.id || "")}
+                                                            consentSource="vidyaloans_staff_coapplicant"
+                                                            size="xs"
+                                                            label="Call"
+                                                        />
+                                                    ) : (
+                                                        <span className="text-[#94A3B8] font-normal">Pending</span>
+                                                    )}
+                                                </div>
                                                 <div className="mb-1 text-[#64748B]">Email: <span className={coapplicantData?.email ? "text-[#0F172A] font-medium" : "text-[#94A3B8] font-normal"}>{coapplicantData?.email || "Pending"}</span></div>
                                                 <div className="mb-1 text-[#64748B]">Annual Income: <span className={coapplicantData?.income ? "text-[#0F172A] font-bold" : "text-[#94A3B8] font-normal"}>{(() => {
                                                     const raw = coapplicantData?.income;

@@ -10,6 +10,7 @@ import { aiApi, onboardingApi, documentApi, authApi, referenceApi } from '@/lib/
 import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { Landmark, GraduationCap, BarChart3, ArrowRight, Check } from "lucide-react";
 
 const COUNTRY_FLAGS: Record<string, string> = {
     'USA': '🇺🇸', 'UK': '🇬🇧', 'Canada': '🇨🇦', 'Australia': '🇦🇺', 'Germany': '🇩🇪', 'Ireland': '🇮🇪', 'Singapore': '🇸🇬', 'Other': '🌍'
@@ -290,13 +291,12 @@ const steps: any[] = [
     // ════════════════════════════════════════
     {
         id: 'goal',
-        header: "Looking for answers to your masters abroad questions?",
         q: "How can we support you with your master's?",
         type: 'goal_grid',
         options: [
-            { value: 'loan', label: 'Need help with an education loan', icon: 'payments', iconClass: 'icon-green', emoji: '🏦' },
-            { value: 'plan', label: 'Help me find the right university', icon: 'school', iconClass: 'icon-purple', emoji: '🎓' },
-            { value: 'compare', label: 'Evaluate my shortlisted universities', icon: 'compare_arrows', iconClass: 'icon-yellow', emoji: '📊' },
+            { value: 'loan', label: 'Need help with an education loan', subtitle: 'Compare 15+ banks & NBFCs, zero hassle', icon: 'payments', iconClass: 'icon-purple', emoji: '🏦' },
+            { value: 'plan', label: 'Help me find the right university', subtitle: 'AI shortlist based on your profile & budget', icon: 'school', iconClass: 'icon-purple', emoji: '🎓' },
+            { value: 'compare', label: 'Evaluate my shortlisted universities', subtitle: 'Check admission odds & ROI', icon: 'compare_arrows', iconClass: 'icon-purple', emoji: '📊' },
         ]
     },
 
@@ -720,8 +720,16 @@ export default function OnboardingPage() {
     const [ugSearch, setUgSearch] = useState('');
     const [showUgSearch, setShowUgSearch] = useState(false);
 
-    // Welcome screen state
-    const [hasStarted, setHasStarted] = useState(false);
+    // Welcome screen state (default true so onboarding card is immediately above the fold)
+    const [hasStarted, setHasStarted] = useState(true);
+
+    // Animated trust stats (initialized with real defaults so zeros never flash)
+    const [animatedStats, setAnimatedStats] = useState({
+        students: '1,000+',
+        loans: '₹2,500Cr+',
+        approval: '98%',
+        banks: '15+',
+    });
 
     // Platform stats state (dynamic students starting from 1000, countries, programs)
     const [platformStats, setPlatformStats] = useState({
@@ -1179,60 +1187,58 @@ export default function OnboardingPage() {
 
     }, [currentIdx, answers]);
 
-    // Stats counters
+    // Stats counters (animate smoothly on load with real defaults)
     useEffect(() => {
-        const counters = [
-            { id: 'stat1', target: platformStats.students },
-            { id: 'stat2', target: 2500 },
-            { id: 'stat3', target: 98 },
-            { id: 'stat4', target: 15 },
-        ];
-        let animated = false;
-        const obs = new IntersectionObserver(entries => {
-            if (entries[0].isIntersecting && !animated) {
-                animated = true;
-                counters.forEach(obj => {
-                    const el = document.getElementById(obj.id);
-                    if (!el) return;
-                    const duration = 1200, step = 16;
-                    const steps = duration / step;
-                    let current = 0;
-                    const inc = obj.target / steps;
-                    const timer = setInterval(() => {
-                        current = Math.min(current + inc, obj.target);
-                        if (obj.id === 'stat1') el.textContent = current >= 100000 ? (current / 100000).toFixed(1) + ' lakh' : Math.floor(current).toLocaleString() + '+';
-                        else if (obj.id === 'stat2') el.textContent = '₹' + Math.floor(current) + 'Cr+';
-                        else el.textContent = Math.floor(current) + (obj.id === 'stat4' ? '+' : '%');
-                        if (current >= obj.target) clearInterval(timer);
-                    }, step);
-                });
-            }
-        }, { threshold: 0.3 });
-        if (heroRef.current) obs.observe(heroRef.current);
-        return () => obs.disconnect();
-    }, [platformStats]);
+        const targets = {
+            students: platformStats.students || 1000,
+            loans: 2500,
+            approval: 98,
+            banks: 15,
+        };
+        const duration = 900;
+        const stepMs = 16;
+        const totalSteps = duration / stepMs;
+        let stepCount = 0;
+
+        const timer = setInterval(() => {
+            stepCount++;
+            const progress = Math.min(stepCount / totalSteps, 1);
+            const eased = 1 - Math.pow(1 - progress, 3);
+
+            const curStudents = Math.max(1, Math.round(targets.students * eased));
+            const curLoans = Math.max(1, Math.round(targets.loans * eased));
+            const curApproval = Math.max(1, Math.round(targets.approval * eased));
+            const curBanks = Math.max(1, Math.round(targets.banks * eased));
+
+            setAnimatedStats({
+                students: curStudents >= 100000 ? (curStudents / 100000).toFixed(1) + ' lakh' : curStudents.toLocaleString() + '+',
+                loans: '₹' + curLoans.toLocaleString() + 'Cr+',
+                approval: curApproval + '%',
+                banks: curBanks + '+',
+            });
+
+            if (progress >= 1) clearInterval(timer);
+        }, stepMs);
+
+        return () => clearInterval(timer);
+    }, [platformStats.students]);
 
     // Social proof toast cycling
     useEffect(() => {
         const toasts = [
-            { name: 'Priya S.', letter: 'P', msg: 'just got approved for <strong>₹35L</strong> 🎉', time: '2 min ago' },
-            { name: 'Arjun M.', letter: 'A', msg: 'received <strong>₹52L</strong> for MS in USA 🇺🇸', time: '5 min ago' },
-            { name: 'Sneha R.', letter: 'S', msg: 'got <strong>0% processing fee</strong> waived ✨', time: '8 min ago' },
-            { name: 'Karthik V.', letter: 'K', msg: 'loan approved in <strong>48 hours</strong> ⚡', time: '12 min ago' },
+            { name: 'Arjun M.', letter: 'A', msg: 'received <strong>₹52L</strong> for MS in USA', time: '5 min ago' },
+            { name: 'Priya S.', letter: 'P', msg: 'just got approved for <strong>₹35L</strong>', time: '2 min ago' },
+            { name: 'Sneha R.', letter: 'S', msg: 'got <strong>0% processing fee</strong> waived', time: '8 min ago' },
+            { name: 'Karthik V.', letter: 'K', msg: 'loan approved in <strong>48 hours</strong>', time: '12 min ago' },
         ];
-        let idx = 0;
-        const first = setTimeout(() => {
+        setToastData(toasts[0]);
+        let idx = 1;
+        const iv = setInterval(() => {
             setToastData(toasts[idx % toasts.length]);
             idx++;
-            const iv = setInterval(() => {
-                setToastData(toasts[idx % toasts.length]);
-                idx++;
-            }, 8000);
-            (window as any)._onb_toast_iv = iv;
-        }, 3000);
+        }, 6000);
         return () => {
-            clearTimeout(first);
-            clearInterval((window as any)._onb_toast_iv);
+            clearInterval(iv);
         };
     }, []);
 
@@ -2147,15 +2153,27 @@ export default function OnboardingPage() {
     const renderInteraction = (step: any, idx: number) => {
         if (step.type === 'goal_grid') {
             const o = step.options;
+            const renderGoalIcon = (val: string) => {
+                if (val === 'loan') return <Landmark className="w-5 h-5" strokeWidth={1.75} />;
+                if (val === 'plan') return <GraduationCap className="w-5 h-5" strokeWidth={1.75} />;
+                return <BarChart3 className="w-5 h-5" strokeWidth={1.75} />;
+            };
             return (
-                <div className="goal-grid-3">
+                <div className="flex flex-col gap-3 mt-3">
                     {o.map((opt: any) => (
-                        <button key={opt.value} className="goal-card-eq" onClick={() => submitAnswer(step.id, opt.value, opt.label)}>
-                            <div className={"goal-icon-circle " + opt.iconClass}>
-                                <span style={{ fontSize: 28 }}>{opt.emoji}</span>
+                        <button
+                            key={opt.value}
+                            onClick={() => submitAnswer(step.id, opt.value, opt.label)}
+                            className="group w-full flex items-center gap-4 p-4 rounded-xl border border-[#E8E5F8] bg-white text-left transition-all duration-150 hover:border-[#6D4AFF] hover:bg-[#F6F4FF] cursor-pointer"
+                        >
+                            <div className="w-11 h-11 rounded-xl bg-[#F3F0FF] text-[#6D4AFF] flex items-center justify-center shrink-0">
+                                {renderGoalIcon(opt.value)}
                             </div>
-                            <p className="goal-card-label">{opt.label}</p>
-                            <div className="goal-card-arrow">→</div>
+                            <div className="flex-1 min-w-0">
+                                <p className="text-[15px] font-semibold text-[#18182B] leading-snug">{opt.label}</p>
+                                {opt.subtitle && <p className="text-xs text-[#646482] mt-0.5">{opt.subtitle}</p>}
+                            </div>
+                            <ArrowRight className="w-4 h-4 text-[#646482] group-hover:text-[#6D4AFF] group-hover:translate-x-1 transition-all shrink-0" />
                         </button>
                     ))}
                 </div>
@@ -2355,8 +2373,8 @@ export default function OnboardingPage() {
                             type="range" min="1200000" max="20000000" step="100000"
                             value={loanSliderValue}
                             onChange={e => setLoanSliderValue(Number(e.target.value))}
-                            style={{ 
-                                width: '100%', 
+                            style={{
+                                width: '100%',
                                 accentColor: '#6605c7',
                                 background: `linear-gradient(to right, #6605c7 0%, #6605c7 ${((loanSliderValue - 1200000) / (20000000 - 1200000)) * 100}%, #f3f4f6 ${((loanSliderValue - 1200000) / (20000000 - 1200000)) * 100}%, #f3f4f6 100%)`
                             }}
@@ -3231,7 +3249,7 @@ export default function OnboardingPage() {
             const combinedResults: any[] = [...localMatches];
             if (aiSearchResults.length > 0) {
                 const indianStates = ['maharashtra', 'delhi', 'karnataka', 'tamil nadu', 'telangana', 'west bengal', 'uttar pradesh', 'gujarat', 'rajasthan', 'punjab', 'kerala', 'andhra pradesh', 'odisha', 'haryana', 'assam', 'bihar', 'jharkhand', 'chhattisgarh', 'uttarakhand', 'himachal pradesh', 'goa', 'jammu', 'kashmir', 'tripura', 'meghalaya', 'manipur', 'nagaland', 'mizoram', 'sikkim', 'puducherry', 'chandigarh'];
-                
+
                 aiSearchResults.forEach((aiRes: any) => {
                     const aiName = (aiRes.name || aiRes.title || '').trim();
                     const aiCountry = (aiRes.country || '').toLowerCase();
@@ -3621,21 +3639,12 @@ export default function OnboardingPage() {
     };
 
     return (
-        <main className="relative z-10 bg-white min-h-screen">
+        <main className="relative z-10 bg-[#FAFAFE] min-h-screen">
             <style jsx global>{`
-                .progress-track{position:fixed;top:80px;left:0;right:0;z-index:49;height:3px;background:rgba(102,5,199,0.05)}
-                .progress-fill{height:3px;background:linear-gradient(90deg,#7c3aed,#6605c7);transition:width 0.55s ease}
-                .page-wrap{min-height:100vh;padding-top:100px;padding-bottom:110px;overflow-x:hidden}
-                .welcome-hero{text-align:center;padding:36px 20px 32px;max-width:720px;margin:0 auto 8px;transition:all 0.5s ease}
-                .hero-badge{display:inline-flex;align-items:center;gap:6px;background:white;color:#6605c7;font-size:11px;font-weight:700;padding:4px 12px;border-radius:9999px;margin-bottom:16px;border:1px solid #6605c7/10;box-shadow:0 2px 10px rgba(102,5,199,0.05)}
-                .hero-title{font-size:28px;font-weight:bold;color:#1a1626;margin-bottom:12px;letter-spacing:-0.015em}
-                .hero-gradient{background:linear-gradient(135deg,#6605c7 0%,#a855f7 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-                .hero-sub{font-size:13px;color:#6b7280;line-height:1.6;max-width:460px;margin:0 auto 22px;font-weight:400}
-                .stats-row{display:flex;align-items:center;justify-content:center;gap:0;background:white;border:1px solid #f3f4f6;border-radius:16px;padding:20px;max-width:540px;margin:0 auto;box-shadow:0 4px 20px rgba(0,0,0,0.03)}
-                .stat-item{flex:1;text-align:center}
-                .stat-number{font-size:18px;font-weight:bold;color:#1a1626}
-                .stat-label{font-size:10px;font-weight:600;color:#9ca3af;margin-top:2px;text-transform:uppercase;letter-spacing:0.02em}
-                .chat-col{max-width:680px;margin:0 auto;padding:28px 20px 16px;overflow:visible}
+                .progress-track{position:fixed;top:60px;left:0;right:0;z-index:49;height:3px;background:rgba(109,74,255,0.08)}
+                .progress-fill{height:3px;background:#6D4AFF;transition:width 0.55s ease}
+                .page-wrap{min-height:calc(100vh - 60px);padding-top:36px;padding-bottom:80px;overflow-x:hidden}
+                .chat-col{max-width:680px;margin:0 auto;padding:24px 20px 16px;overflow:visible}
                 .q-row{margin-bottom:4px}
                 .q-text{font-size:14px;font-weight:600;color:#1a1626;line-height:1.5;padding:6px 0 2px}
                 .ans-row{display:flex;flex-direction:column;align-items:flex-end;margin-bottom:16px}
@@ -3720,85 +3729,133 @@ export default function OnboardingPage() {
                 .section-label::after{content:'';flex:1;height:1px;background:#f3f4f6}
                 .fade-in{animation:fadeIn 0.4s ease forwards}
                 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-                .sp-toast{position:fixed;bottom:90px;left:20px;z-index:9000;background:#fff;border:1px solid #f3f4f6;border-radius:16px;padding:10px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 30px rgba(0,0,0,0.06);max-width:260px;min-width:200px;transform:translateX(-120%);opacity:0;transition:all 0.5s cubic-bezier(0.175,0.885,0.32,1.275)}
+                .sp-toast{position:fixed;bottom:20px;left:20px;z-index:9000;background:#fff;border:1px solid #E8E5F8;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 28px rgba(24,24,43,0.08);max-width:280px;min-width:220px;transform:translateX(-120%);opacity:0;transition:all 0.5s cubic-bezier(0.175,0.885,0.32,1.275)}
                 .sp-toast.show{transform:translateX(0);opacity:1}
-                .sp-avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#a855f7,#6605c7);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-                .sp-name{font-size:11px;font-weight:700;color:#1a1626}
-                .sp-msg{font-size:10px;color:#9ca3af;line-height:1.3;margin-top:1px}
-                .sp-check{width:14px;height:14px;border-radius:50%;background:#dcfce7;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;flex-shrink:0}
+                .sp-avatar{width:28px;height:28px;border-radius:50%;background:#6D4AFF;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+                .sp-name{font-size:11px;font-weight:700;color:#18182B}
+                .sp-msg{font-size:11px;color:#646482;line-height:1.3;margin-top:1px}
+                .sp-check{width:16px;height:16px;border-radius:50%;background:#F3F0FF;color:#6D4AFF;display:flex;align-items:center;justify-content:center;flex-shrink:0}
             `}</style>
 
-            <div className="progress-track">
-                <div ref={progressRef} className="progress-fill" style={{ width: '0%' }} />
-            </div>
-
-            {!hasStarted ? (
-                <div className="welcome-screen" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: '20px', textAlign: 'center', background: 'linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%)' }}>
-                    <div style={{ maxWidth: '600px', background: 'white', padding: '40px', borderRadius: '24px', boxShadow: '0 10px 30px rgba(0,0,0,0.05)' }}>
-                        <div style={{ width: '80px', height: '80px', background: 'linear-gradient(135deg, #f3e8ff, #ede9fe)', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px', boxShadow: '0 8px 24px rgba(124,58,237,0.12)' }}>
-                            <img src={siteSettings?.logoLightUrl || "/images/vidyaloans-logo-transparent.png"} alt={`${siteSettings?.siteName || "VidyaLoans"} Logo`} style={{ width: '56px', height: '56px', objectFit: 'contain' }} />
-                        </div>
-                        <h2 style={{ fontSize: '16px', fontWeight: '700', color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>
-                            Welcome, {user?.firstName ? (user.lastName ? `${user.firstName} ${user.lastName}` : user.firstName) : 'Future Student'}! 👋
-                        </h2>
-                        <h1 style={{ fontSize: '28px', fontWeight: '800', color: '#1f2937', marginBottom: '12px', lineHeight: 1.3 }}>Looking for answers to your<br /><span style={{ background: 'linear-gradient(135deg,#6605c7,#a855f7)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>masters abroad</span> questions?</h1>
-                        <p style={{ fontSize: '16px', color: '#6b7280', lineHeight: '1.6', marginBottom: '32px' }}>
-                            We've helped over <strong style={{ color: '#7c3aed' }}>{platformStats.studentsFormatted}</strong> students across <strong style={{ color: '#7c3aed' }}>{platformStats.countriesFormatted}</strong> countries and <strong style={{ color: '#7c3aed' }}>{platformStats.programsFormatted}</strong> programs. Let's find the right path for you.
-                        </p>
-                        <button
-                            onClick={() => setHasStarted(true)}
-                            style={{
-                                background: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
-                                color: 'white',
-                                border: 'none',
-                                padding: '16px 40px',
-                                borderRadius: '100px',
-                                fontSize: '18px',
-                                fontWeight: '600',
-                                cursor: 'pointer',
-                                boxShadow: '0 4px 14px rgba(124, 58, 237, 0.3)',
-                                transition: 'transform 0.2s, box-shadow 0.2s'
-                            }}
-                            onMouseOver={e => e.currentTarget.style.transform = 'translateY(-2px)'}
-                            onMouseOut={e => e.currentTarget.style.transform = 'translateY(0)'}
-                        >
-                            Let's begin
-                        </button>
-                    </div>
+            {currentIdx > 0 && (
+                <div className="progress-track">
+                    <div ref={progressRef} className="progress-fill" style={{ width: '0%' }} />
                 </div>
-            ) : (
-                <div className="page-wrap">
-                    <div className="welcome-hero" ref={heroRef}>
-                        <div className="hero-badge">
-                            <span className="hero-badge-dot" style={{ width: 6, height: 6, background: '#a855f7', borderRadius: '50%' }} />
-                            AI-Powered Study Abroad Assistant
-                        </div>
-                        <h1 className="hero-title">Your <span className="hero-gradient">Masters Abroad</span><br />Journey Starts Here</h1>
-                        <p className="hero-sub">Answer a few quick questions — we'll match you with the best universities, loans, and admission chances in under 2 minutes.</p>
+            )}
 
-                        <div className="stats-row">
-                            <div className="stat-item">
-                                <div className="stat-number" id="stat1">0</div>
-                                <div className="stat-label">Students Helped</div>
+            <div className="page-wrap">
+                {currentIdx === 0 ? (
+                    <div ref={heroRef} className="max-w-6xl mx-auto px-5 sm:px-8 pt-1 pb-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+                            {/* Left Column (~45% width): Value & Trust */}
+                            <div className="lg:col-span-5 flex flex-col items-start text-left">
+                                <div className="inline-flex items-center gap-2 bg-[#F3F0FF] text-[#6D4AFF] text-[11px] font-semibold px-3 py-1.5 rounded-full border border-[#E8E5F8] mb-4">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#6D4AFF]" />
+                                    AI-Powered Study Abroad Assistant
+                                </div>
+
+                                <h1 className="text-3xl sm:text-[36px] font-extrabold text-[#18182B] tracking-tight leading-[1.15] mb-3">
+                                    Your <span className="text-[#6D4AFF]">Masters Abroad</span> Journey Starts Here
+                                </h1>
+
+                                <p className="text-sm sm:text-[15px] text-[#646482] leading-relaxed mb-6">
+                                    Get matched with universities, admission odds, and education loans in under 2 minutes.
+                                </p>
+
+                                {/* 2x2 Compact Trust Grid */}
+                                <div className="w-full bg-white border border-[#E8E5F8] rounded-2xl grid grid-cols-2 overflow-hidden shadow-[0_2px_12px_rgba(24,24,43,0.03)] mb-4">
+                                    <div className="p-4 border-b border-r border-[#E8E5F8]">
+                                        <div className="text-xl font-bold text-[#18182B] tabular-nums">{animatedStats.students}</div>
+                                        <div className="text-[11px] font-semibold text-[#646482] uppercase tracking-wide mt-0.5">Students Helped</div>
+                                    </div>
+                                    <div className="p-4 border-b border-[#E8E5F8]">
+                                        <div className="text-xl font-bold text-[#18182B] tabular-nums">{animatedStats.loans}</div>
+                                        <div className="text-[11px] font-semibold text-[#646482] uppercase tracking-wide mt-0.5">Loans Disbursed</div>
+                                    </div>
+                                    <div className="p-4 border-r border-[#E8E5F8]">
+                                        <div className="text-xl font-bold text-[#18182B] tabular-nums">{animatedStats.approval}</div>
+                                        <div className="text-[11px] font-semibold text-[#646482] uppercase tracking-wide mt-0.5">Approval Rate</div>
+                                    </div>
+                                    <div className="p-4">
+                                        <div className="text-xl font-bold text-[#18182B] tabular-nums">{animatedStats.banks}</div>
+                                        <div className="text-[11px] font-semibold text-[#646482] uppercase tracking-wide mt-0.5">Partner Banks</div>
+                                    </div>
+                                </div>
+
+                                {/* Quiet Rotating Trust Ticker */}
+                                {toastData && (
+                                    <div className="w-full bg-white border border-[#E8E5F8] rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-[0_2px_8px_rgba(24,24,43,0.02)]">
+                                        <div className="w-7 h-7 rounded-full bg-[#6D4AFF] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                            {toastData.letter}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="text-xs text-[#18182B] truncate">
+                                                <span className="font-semibold">{toastData.name}</span>{' '}
+                                                <span className="text-[#646482]" dangerouslySetInnerHTML={{ __html: sanitizeHtml(toastData.msg) }} />
+                                            </div>
+                                            <div className="text-[10px] text-[#646482]">{toastData.time}</div>
+                                        </div>
+                                        <div className="w-5 h-5 rounded-full bg-[#F3F0FF] text-[#6D4AFF] flex items-center justify-center shrink-0" title="Verified">
+                                            <Check className="w-3 h-3" strokeWidth={2.5} />
+                                        </div>
+                                    </div>
+                                )}
                             </div>
-                            <div style={{ width: 1, height: 36, background: '#ede9fe' }} />
-                            <div className="stat-item">
-                                <div className="stat-number" id="stat2">₹0 Cr+</div>
-                                <div className="stat-label">Loans Disbursed</div>
-                            </div>
-                            <div style={{ width: 1, height: 36, background: '#ede9fe' }} />
-                            <div className="stat-item">
-                                <div className="stat-number" id="stat3">0%</div>
-                                <div className="stat-label">Approval Rate</div>
-                            </div>
-                            <div style={{ width: 1, height: 36, background: '#ede9fe' }} />
-                            <div className="stat-item">
-                                <div className="stat-number" id="stat4">0</div>
-                                <div className="stat-label">Partner Banks</div>
+
+                            {/* Right Column (~55% width): Interactive Onboarding Card */}
+                            <div className="lg:col-span-7">
+                                <div className="bg-white border border-[#E8E5F8] rounded-[16px] shadow-[0_12px_36px_rgba(24,24,43,0.06)] p-6 sm:p-7">
+                                    {/* Top Progress Bar */}
+                                    <div className="mb-5">
+                                        <div className="flex items-center justify-between text-xs font-semibold mb-2">
+                                            <span className="text-[#6D4AFF]">Step 1 of 4</span>
+                                            <span className="text-[#646482]">Under 2 mins</span>
+                                        </div>
+                                        <div className="h-1.5 w-full bg-[#F3F0FF] rounded-full overflow-hidden">
+                                            <div className="h-full w-1/4 bg-[#6D4AFF] rounded-full transition-all duration-300" />
+                                        </div>
+                                    </div>
+
+                                    <h2 className="text-xl sm:text-[22px] font-bold text-[#18182B] leading-snug">
+                                        {steps[0].q}
+                                    </h2>
+                                    <p className="text-xs sm:text-sm text-[#646482] mt-1 mb-5">
+                                        Choose an option below to start your personalized match.
+                                    </p>
+
+                                    <div className="flex flex-col gap-3">
+                                        {steps[0].options.map((opt: any) => {
+                                            const icon =
+                                                opt.value === 'loan' ? <Landmark className="w-5 h-5" strokeWidth={1.75} /> :
+                                                    opt.value === 'plan' ? <GraduationCap className="w-5 h-5" strokeWidth={1.75} /> :
+                                                        <BarChart3 className="w-5 h-5" strokeWidth={1.75} />;
+                                            return (
+                                                <button
+                                                    key={opt.value}
+                                                    onClick={() => submitAnswer('goal', opt.value, opt.label)}
+                                                    className="group w-full flex items-center gap-4 p-4 rounded-xl border border-[#E8E5F8] bg-white text-left transition-all duration-150 hover:border-[#6D4AFF] hover:bg-[#F6F4FF] cursor-pointer"
+                                                >
+                                                    <div className="w-11 h-11 rounded-xl bg-[#F3F0FF] text-[#6D4AFF] flex items-center justify-center shrink-0">
+                                                        {icon}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="text-[15px] font-semibold text-[#18182B] leading-snug">
+                                                            {opt.label}
+                                                        </div>
+                                                        <div className="text-xs text-[#646482] mt-0.5">
+                                                            {opt.subtitle}
+                                                        </div>
+                                                    </div>
+                                                    <ArrowRight className="w-4 h-4 text-[#646482] group-hover:text-[#6D4AFF] group-hover:translate-x-1 transition-all shrink-0" />
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-
+                ) : (
                     <div className="chat-col">
                         {steps.map((step, idx) => {
                             if (idx > currentIdx) return null;
@@ -4027,22 +4084,26 @@ export default function OnboardingPage() {
                         })}
                         <div ref={chatEndRef} />
                     </div>
-                </div>
-            )}
-
-            <div className={`sp-toast ${toastData ? 'show' : ''}`} style={{ transitionDelay: '0.05s' }}>
-                {toastData && (
-                    <>
-                        <div className="sp-avatar"><span style={{ color: '#fff', fontWeight: 800 }}>{toastData.letter}</span></div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="sp-name">{toastData.name}</div>
-                            <div className="sp-msg" dangerouslySetInnerHTML={{ __html: sanitizeHtml(toastData.msg) }} />
-                            <div style={{ fontSize: 10, color: '#c4b5d4', marginTop: 2 }}>{toastData.time}</div>
-                        </div>
-                        <div className="sp-check">✓</div>
-                    </>
                 )}
             </div>
+
+            {currentIdx > 0 && (
+                <div className={`sp-toast ${toastData ? 'show' : ''}`} style={{ transitionDelay: '0.05s' }}>
+                    {toastData && (
+                        <>
+                            <div className="sp-avatar"><span style={{ color: '#fff', fontWeight: 800 }}>{toastData.letter}</span></div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <div className="sp-name">{toastData.name}</div>
+                                <div className="sp-msg" dangerouslySetInnerHTML={{ __html: sanitizeHtml(toastData.msg) }} />
+                                <div style={{ fontSize: 10, color: '#646482', marginTop: 2 }}>{toastData.time}</div>
+                            </div>
+                            <div className="sp-check">
+                                <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            </div>
+                        </>
+                    )}
+                </div>
+            )}
             {/* ══════════════ AI-POWERED UNIVERSITY DETAIL MODAL ══════════════ */}
             {selectedUniForModal && <UniDetailModal university={selectedUniForModal} answers={answers} onClose={() => setSelectedUniForModal(null)} />}
 

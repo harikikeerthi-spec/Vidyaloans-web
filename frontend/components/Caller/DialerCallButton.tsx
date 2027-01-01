@@ -96,10 +96,10 @@ export default function DialerCallButton({
       disabled={isBusy || !phoneNumber}
       title={
         isThisNumberActive
-          ? `${liveLabel} (${phoneNumber})`
+          ? liveLabel
           : isPaired
-            ? `Call ${phoneNumber} via paired Mobile APK`
-            : `Call ${phoneNumber} via Mobile APK Dialer`
+            ? `Call ${leadName || "contact"} via paired Mobile APK`
+            : `Call ${leadName || "contact"} via Mobile APK Dialer`
       }
       className={`inline-flex items-center font-semibold transition-colors shadow-2xs ${
         isThisNumberActive

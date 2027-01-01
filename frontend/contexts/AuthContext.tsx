@@ -313,28 +313,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const keys = getStorageKeys(portal);
         const storedUser = getStoredUser(portal);
 
-        // For Bank & Admin portals, require an active tab-scoped sessionStorage flag;
-        // if the user closed the tab, clear stale localStorage + HttpOnly cookies and require login.
-        if (isTabScopedPortal(portal)) {
-            const hasTabSession =
-                typeof window !== "undefined" &&
-                sessionStorage.getItem(getTabSessionKey(portal)) === "1";
-            if (!hasTabSession) {
-                const staleEmail =
-                    storedUser?.email || localStorage.getItem(keys.email) || "";
-                localStorage.removeItem(keys.email);
-                localStorage.removeItem(keys.userId);
-                localStorage.removeItem(keys.user);
-                if (staleEmail) {
-                    authApi.logout(staleEmail).catch(() => {});
-                }
-                setUser(null);
-                setToken(null);
-                setIsLoading(false);
-                return;
-            }
-        }
-
         if (storedUser) {
             setUser(storedUser);
             setToken("session-cookie");

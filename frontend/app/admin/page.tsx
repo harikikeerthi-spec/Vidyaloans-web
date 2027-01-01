@@ -22,6 +22,7 @@ import AdminBlogsSection from "@/components/Admin/AdminBlogsSection";
 import ProgressTracker from "@/components/ProgressTracker";
 import StudentEmailOtpVerifier from "@/components/StudentEmailOtpVerifier";
 import BankDialerToggle from "@/components/Caller/BankDialerToggle";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 import {
     Building2,
     X,
@@ -903,7 +904,7 @@ export default function AdminDashboardPage() {
     const [userLoans, setUserLoans] = useState<any[]>([]);
     const [userCredentials, setUserCredentials] = useState<any>(null);
     const [userProfileLoading, setUserProfileLoading] = useState(false);
-    const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(true);
+    const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(false);
 
     // ── Resignation Handover Modal ────────────────────────────────────────────
     const [resignModal, setResignModal] = useState<{
@@ -5347,7 +5348,22 @@ export default function AdminDashboardPage() {
                                                 <div className="grid grid-cols-2 gap-y-4 gap-x-6 bg-purple-50/30 p-6 rounded-lg border border-purple-100">
                                                     <DetailRow label="Full Name" value={`${selectedApp.firstName || ''} ${selectedApp.lastName || ''}`.trim() || '—'} />
                                                     <DetailRow label="Email Address" value={selectedApp.email || '—'} />
-                                                    <DetailRow label="Phone Number" value={selectedApp.phone || selectedApp.mobile || '—'} />
+                                                    <div>
+                                                        <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Phone Number</p>
+                                                        {(selectedApp.phone || selectedApp.mobile || selectedApp.phoneNumber) ? (
+                                                            <DialerCallButton
+                                                                phoneNumber={String(selectedApp.phone || selectedApp.mobile || selectedApp.phoneNumber)}
+                                                                leadId={String(selectedApp.id || "")}
+                                                                leadName={`${selectedApp.firstName || ''} ${selectedApp.lastName || ''}`.trim() || selectedApp.email}
+                                                                externalRef={String(selectedApp.id || "")}
+                                                                consentSource="vidyaloans_admin_application"
+                                                                size="xs"
+                                                                label="Call"
+                                                            />
+                                                        ) : (
+                                                            <p className="text-sm font-semibold text-gray-900">—</p>
+                                                        )}
+                                                    </div>
                                                     <DetailRow label="Date of Birth" value={(() => {
                                                         const rawDob = selectedApp.dateOfBirth || selectedApp.dob || selectedApp.user?.dateOfBirth || selectedApp.user?.dob;
                                                         if (!rawDob) return '—';
@@ -7733,7 +7749,21 @@ export default function AdminDashboardPage() {
                                                             <div>
                                                                 <span className="text-slate-400 font-bold uppercase text-[9px] block">Email & Mobile</span>
                                                                 <p className="font-semibold text-slate-800">{selectedUserProfile.email}</p>
-                                                                <p className="text-slate-500 font-mono text-[10px]">{selectedUserProfile.mobile || selectedUserProfile.phone || '—'}</p>
+                                                                {(selectedUserProfile.mobile || selectedUserProfile.phoneNumber || selectedUserProfile.phone) ? (
+                                                                    <div className="mt-1">
+                                                                        <DialerCallButton
+                                                                            phoneNumber={String(selectedUserProfile.mobile || selectedUserProfile.phoneNumber || selectedUserProfile.phone)}
+                                                                            leadId={String(selectedUserProfile.id || "")}
+                                                                            leadName={`${selectedUserProfile.firstName || ''} ${selectedUserProfile.lastName || ''}`.trim() || selectedUserProfile.email}
+                                                                            externalRef={String(selectedUserProfile.id || "")}
+                                                                            consentSource="vidyaloans_admin_user_profile"
+                                                                            size="xs"
+                                                                            label="Call"
+                                                                        />
+                                                                    </div>
+                                                                ) : (
+                                                                    <p className="text-slate-500 font-mono text-[10px]">—</p>
+                                                                )}
                                                             </div>
                                                             <div>
                                                                 <span className="text-slate-400 font-bold uppercase text-[9px] block">Current Assigned Bank</span>
@@ -7991,7 +8021,22 @@ export default function AdminDashboardPage() {
                                             <div className="grid grid-cols-2 gap-4 bg-indigo-50 p-6 rounded-lg border border-indigo-100">
                                                 <DetailRow label="Full Name" value={`${userCredentials?.firstName || selectedUserProfile.firstName || ''} ${userCredentials?.lastName || selectedUserProfile.lastName || ''}`.trim() || '—'} highlight />
                                                 <DetailRow label="Email" value={userCredentials?.email || selectedUserProfile.email || '—'} />
-                                                <DetailRow label="Phone" value={userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone || '—'} />
+                                                <div>
+                                                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Phone</p>
+                                                    {(userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone) ? (
+                                                        <DialerCallButton
+                                                            phoneNumber={String(userCredentials?.mobile || userCredentials?.phoneNumber || selectedUserProfile?.mobile || selectedUserProfile?.phone)}
+                                                            leadId={String(selectedUserProfile?.id || "")}
+                                                            leadName={`${userCredentials?.firstName || selectedUserProfile?.firstName || ''} ${userCredentials?.lastName || selectedUserProfile?.lastName || ''}`.trim() || selectedUserProfile?.email}
+                                                            externalRef={String(selectedUserProfile?.id || "")}
+                                                            consentSource="vidyaloans_admin_user_profile"
+                                                            size="xs"
+                                                            label="Call"
+                                                        />
+                                                    ) : (
+                                                        <p className="text-sm font-semibold text-slate-900">—</p>
+                                                    )}
+                                                </div>
                                                 <DetailRow label="Role" value={(userCredentials?.role || selectedUserProfile?.role || 'USER').toUpperCase()} />
                                                 <DetailRow
                                                     label="Assigned Bank"

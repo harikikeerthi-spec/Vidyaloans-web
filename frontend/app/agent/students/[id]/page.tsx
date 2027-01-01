@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAgent } from "../../AgentContext";
 import { agentApi } from "@/lib/api";
 import ProgressTracker from "@/components/ProgressTracker";
+import DialerCallButton from "@/components/Caller/DialerCallButton";
 
 interface PageProps {
     params?: Promise<{
@@ -157,7 +158,20 @@ export default function AgentStudentDetail({ params }: PageProps) {
                             </span>
                         </div>
                         <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">{selectedStudent.courseName} — {selectedStudent.collegeName} | Loan Amount: <strong className="text-gray-900">₹{selectedStudent.amount.toLocaleString()}</strong></p>
-                        <p className="text-[10px] text-gray-400">VL Ref Number: {selectedStudent.applicationNumber} | Last Updated: {selectedStudent.lastUpdated}</p>
+                        <div className="flex items-center gap-3 flex-wrap">
+                            <p className="text-[10px] text-gray-400">VL Ref Number: {selectedStudent.applicationNumber} | Last Updated: {selectedStudent.lastUpdated}</p>
+                            {selectedStudent.phoneNumber && (
+                                <DialerCallButton
+                                    phoneNumber={String(selectedStudent.phoneNumber)}
+                                    leadId={String(selectedStudent.userId || selectedStudent.id || "")}
+                                    leadName={`${selectedStudent.firstName || ""} ${selectedStudent.lastName || ""}`.trim()}
+                                    externalRef={String(selectedStudent.id || "")}
+                                    consentSource="vidyaloans_agent_student_detail"
+                                    size="xs"
+                                    label="Call"
+                                />
+                            )}
+                        </div>
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-3">

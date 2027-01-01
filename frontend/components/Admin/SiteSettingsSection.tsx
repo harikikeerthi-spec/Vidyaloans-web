@@ -137,7 +137,7 @@ const DEFAULT_FORM: SiteSettings = {
   address: "Jyothi Bose Complex, Bus Stand Road (Opposite to Municipal Office), Nuzvid, Krishna District, Andhra Pradesh 521201, India",
   currency: "INR",
   timezone: "Asia/Kolkata",
-  copyrightText: "© 2026 VidyaLoans Inc. All rights reserved.",
+  copyrightText: `© ${new Date().getFullYear()} VidyaLoans Inc. All rights reserved.`,
   logoLightUrl: "/images/vidyaloans-logo-transparent.png",
   logoDarkUrl: "/images/vidyaloans-logo-transparent.png",
   faviconUrl: "/favicon.ico",

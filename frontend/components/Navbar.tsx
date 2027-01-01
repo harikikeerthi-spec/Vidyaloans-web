@@ -35,7 +35,7 @@ const COLOR_CYCLE = [
     { color: "text-purple-600", bgColor: "bg-purple-500/10" },
 ];
 
-export default function Navbar({ hideMegaMenu = false }: { hideMegaMenu?: boolean } = {}) {
+export default function Navbar({ hideMegaMenu = false, compact = false }: { hideMegaMenu?: boolean; compact?: boolean } = {}) {
     const { user, isAuthenticated, logout } = useAuth();
     const { settings } = useSiteSettings();
     const router = useRouter();
@@ -249,9 +249,11 @@ export default function Navbar({ hideMegaMenu = false }: { hideMegaMenu?: boolea
     return (
         <nav
             id="mainNav"
-            className={`fixed top-0 w-full px-6 py-6 flex justify-center items-center z-50 transition-all duration-500 ${scrolled
-                ? "bg-white/90 backdrop-blur-xl border-b border-black/5 shadow-[0_4px_20px_rgba(0,0,0,0.05)] !py-4"
-                : "bg-transparent"
+            className={`fixed top-0 w-full px-6 flex justify-center items-center z-50 transition-all duration-500 ${compact
+                ? "h-[60px] py-0 bg-white/95 backdrop-blur-xl border-b border-[#E8E5F8]"
+                : scrolled
+                    ? "py-6 bg-white/90 backdrop-blur-xl border-b border-black/5 shadow-[0_4px_20px_rgba(0,0,0,0.05)] !py-4"
+                    : "py-6 bg-transparent"
                 }`}
         >
             <div className="w-full max-w-7xl flex justify-between items-center">

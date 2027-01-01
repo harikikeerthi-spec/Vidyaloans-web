@@ -221,6 +221,58 @@ export function DialerProvider({
     }
   }, [mockMode, status, mobileConnected, disconnect]);
 
+  // Poll / heartbeat while awaiting mobile APK pairing so UI updates immediately without page refresh
+  useEffect(() => {
+    if (mockMode || status !== "awaiting_pair") return;
+
+    let cancelled = false;
+    const checkPairingStatus = async () => {
+      if (cancelled) return;
+      const sdk = dialerRef.current;
+      if (!sdk) return;
+
+      try {
+        if (sdk.socket?.connected) {
+          sdk.socket.emit("heartbeat");
+        } else if (typeof sdk.connect === "function" && !sdk.socket) {
+          sdk.connect();
+        }
+      } catch {
+        // ignore socket heartbeat errors
+      }
+
+      if (typeof sdk.getMe === "function") {
+        try {
+          const me: any = await sdk.getMe();
+          if (cancelled) return;
+          const sessions = me?.sessions || me?.session || me;
+          const isPaired = Boolean(
+            sessions?.ready ||
+              sessions?.mobileConnected ||
+              me?.mobileConnected ||
+              me?.paired ||
+              me?.status === "paired" ||
+              me?.status === "connected"
+          );
+          if (isPaired) {
+            setWebConnected(true);
+            setMobileConnected(true);
+            setStatus("connected");
+            persistConnectedSession(sessionKey);
+          }
+        } catch {
+          // ignore transient getMe polling errors
+        }
+      }
+    };
+
+    const id = setInterval(checkPairingStatus, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [mockMode, status, sessionKey, persistConnectedSession]);
+
   // Countdown timer for 6-digit pairing code
   useEffect(() => {
     if (status !== "awaiting_pair" || !expiresAt) {
@@ -267,7 +319,26 @@ export function DialerProvider({
           if (typeof instance.on === "function") instance.on(event, handler);
         };
 
-        on("connect", () => setWebConnected(true));
+        on("connect", () => {
+          setWebConnected(true);
+          try {
+            if (instance?.socket?.connected) {
+              instance.socket.emit("heartbeat");
+            }
+          } catch {
+            // ignore
+          }
+        });
+        on("connected", (data: any) => {
+          setWebConnected(true);
+          const s = data?.sessions || data;
+          const isMobile = Boolean(s?.mobileConnected || s?.ready || s?.paired);
+          if (isMobile) {
+            setMobileConnected(true);
+            setStatus("connected");
+            persistConnectedSession(activeSessionKey);
+          }
+        });
         on("disconnect", () => {
           setWebConnected(false);
           setCampaignState((prev) =>
@@ -275,13 +346,15 @@ export function DialerProvider({
           );
         });
         on("sessionStatus", (s: any) => {
-          setWebConnected(!!s?.webConnected);
-          setMobileConnected(!!s?.mobileConnected);
-          if (s?.ready) {
+          const isWeb = Boolean(s?.webConnected ?? true);
+          const isMobile = Boolean(s?.mobileConnected || s?.ready);
+          setWebConnected(isWeb);
+          setMobileConnected(isMobile);
+          if (s?.ready || isMobile) {
             setStatus("connected");
             persistConnectedSession(activeSessionKey);
           }
-          if (s && !s.mobileConnected) {
+          if (s && !isMobile) {
             setCampaignState((prev) =>
               prev.active ? { ...prev, active: false, stopped: true, statusText: "Stopped (Mobile disconnected)" } : prev
             );

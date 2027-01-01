@@ -538,18 +538,6 @@ export default function CallerDashboard() {
                   </span>
                 </div>
                 <div className="flex items-center gap-3 mt-1 flex-wrap text-xs text-slate-600">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(activeLead.phone);
-                      showToast(`Copied ${activeLead.phone}`);
-                    }}
-                    className="inline-flex items-center gap-1 font-mono font-bold text-slate-800 hover:text-indigo-700 cursor-pointer"
-                    title="Copy phone number"
-                  >
-                    <span>{activeLead.phone}</span>
-                    <span className="material-symbols-outlined text-[14px] text-slate-400">content_copy</span>
-                  </button>
                   <DialerCallButton
                     phoneNumber={activeLead.phone}
                     leadId={activeLead.id}
@@ -845,18 +833,6 @@ export default function CallerDashboard() {
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(lead.phone);
-                              showToast(`Copied ${lead.phone}`);
-                            }}
-                            className="font-mono font-semibold text-slate-800 hover:text-indigo-700 inline-flex items-center gap-1.5 cursor-pointer"
-                            title="Copy phone number"
-                          >
-                            <span>{lead.phone}</span>
-                            <span className="material-symbols-outlined text-[13px] text-slate-400">content_copy</span>
-                          </button>
                           <DialerCallButton
                             phoneNumber={lead.phone}
                             leadId={lead.id}

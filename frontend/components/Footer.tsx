@@ -12,7 +12,11 @@ export default function Footer() {
     const tagline = settings?.tagline || "Empowering students with transparent, flexible, and accessible education financing solutions worldwide.";
     const supportEmail = settings?.supportEmail || "support@vidyaloans.in";
     const phone = settings?.phone || "+91 8143797779";
-    const copyrightText = settings?.copyrightText || `© ${new Date().getFullYear()} ${siteName}® Inc. All rights reserved.`;
+    const currentYear = new Date().getFullYear();
+    const rawCopyright = settings?.copyrightText || `© ${currentYear} ${siteName}® Inc. All rights reserved.`;
+    const copyrightText = rawCopyright
+        .replace(/\{\{?year\}?\}/gi, String(currentYear))
+        .replace(/\b20\d{2}\b/, String(currentYear));
 
     return (
         <footer className="bg-[#0c0714] text-white relative overflow-hidden">

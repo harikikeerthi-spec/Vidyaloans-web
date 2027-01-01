@@ -39,12 +39,12 @@ const GRADRIGHT_ONBOARDING =
 
 export default function OnboardingLayout({ children }: { children: React.ReactNode }) {
     return (
-        <div className="min-h-screen text-gray-900 bg-white relative overflow-x-hidden">
-            <Navbar />
+        <div className="min-h-screen text-[#18182B] bg-[#FAFAFE] relative overflow-x-hidden">
+            <Navbar compact />
 
             <ProfileGate>
                 <LoginWall>
-                    <main id="main-content" tabIndex={-1} className="relative z-10 pt-20 focus:outline-none">{children}</main>
+                    <main id="main-content" tabIndex={-1} className="relative z-10 pt-[60px] focus:outline-none">{children}</main>
                 </LoginWall>
             </ProfileGate>
         </div>

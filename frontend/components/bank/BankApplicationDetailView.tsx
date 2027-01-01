@@ -1151,27 +1151,8 @@ export default function BankApplicationDetailView({
                                             <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
                                                 Mobile / WhatsApp
                                             </span>
-                                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                <div className="inline-flex items-center gap-2">
-                                                    <span className="text-sm font-mono font-semibold text-[#0F172A] tabular-nums">
-                                                        {app.phone || app.mobile || app.phoneNumber || "N/A"}
-                                                    </span>
-                                                    {(app.phone || app.mobile || app.phoneNumber) && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleCopyField("phone", String(app.phone || app.mobile || app.phoneNumber))}
-                                                            className="p-1 rounded-md border border-[#E2E8F0] hover:bg-slate-50 text-[#64748B] hover:text-[#4F46E5] transition cursor-pointer"
-                                                            title="Copy phone"
-                                                        >
-                                                            {copiedField === "phone" ? (
-                                                                <Check className="w-3.5 h-3.5 text-[#4F46E5]" />
-                                                            ) : (
-                                                                <Copy className="w-3.5 h-3.5" />
-                                                            )}
-                                                        </button>
-                                                    )}
-                                                </div>
-                                                {(app.phone || app.mobile || app.phoneNumber) && (
+                                            <div className="flex items-center gap-2">
+                                                {(app.phone || app.mobile || app.phoneNumber) ? (
                                                     <DialerCallButton
                                                         phoneNumber={String(app.phone || app.mobile || app.phoneNumber)}
                                                         leadId={String(app.id || "")}
@@ -1182,6 +1163,8 @@ export default function BankApplicationDetailView({
                                                         label="Call"
                                                         className="!bg-[#EEF2FF] hover:!bg-indigo-100 !text-[#4338CA] border border-[#E0E7FF]"
                                                     />
+                                                ) : (
+                                                    <span className="text-sm font-semibold text-[#64748B]">N/A</span>
                                                 )}
                                             </div>
                                         </div>
@@ -1625,27 +1608,8 @@ export default function BankApplicationDetailView({
                                         <span className="text-[11px] font-medium text-[#64748B] uppercase tracking-[0.06em] block mb-0.5">
                                             Co-Applicant Contact
                                         </span>
-                                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                                            <div className="inline-flex items-center gap-1.5">
-                                                <span className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
-                                                    {coAppPhoneFormatted}
-                                                </span>
-                                                {coAppPhoneRaw && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleCopyField("coAppPhone", coAppPhoneRaw)}
-                                                        className="p-1 rounded-md border border-[#E2E8F0] hover:bg-slate-50 text-[#64748B] hover:text-[#4F46E5] transition cursor-pointer"
-                                                        title="Copy co-applicant phone"
-                                                    >
-                                                        {copiedField === "coAppPhone" ? (
-                                                            <Check className="w-3.5 h-3.5 text-[#4F46E5]" />
-                                                        ) : (
-                                                            <Copy className="w-3.5 h-3.5" />
-                                                        )}
-                                                    </button>
-                                                )}
-                                            </div>
-                                            {coAppPhoneRaw && (
+                                        <div className="flex items-center gap-2">
+                                            {coAppPhoneRaw ? (
                                                 <DialerCallButton
                                                     phoneNumber={String(coAppPhoneRaw)}
                                                     leadId={String(app.id || "")}
@@ -1656,6 +1620,8 @@ export default function BankApplicationDetailView({
                                                     label="Call"
                                                     className="!bg-[#EEF2FF] hover:!bg-indigo-100 !text-[#4338CA] border border-[#E0E7FF]"
                                                 />
+                                            ) : (
+                                                <span className="text-sm font-semibold text-[#64748B]">N/A</span>
                                             )}
                                         </div>
                                     </div>
